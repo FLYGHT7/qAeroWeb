@@ -10,8 +10,17 @@ import { createUsersRouter } from './users.ts'
 export function createApp(pool: pg.Pool, config: AppConfig) {
   const app = express()
   app.disable('x-powered-by')
+  // Nginx corre en la misma máquina. Solo a él se le cree la dirección de quien llama.
+  app.set('trust proxy', config.behindProxy ? 'loopback' : false)
   app.use('/api', (_req, res, next) => {
-    res.set('Cache-Control', 'no-store')
+    res.set({
+      'Cache-Control': 'no-store',
+      'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+      'Cross-Origin-Resource-Policy': 'same-origin',
+      'Referrer-Policy': 'no-referrer',
+      'X-Content-Type-Options': 'nosniff',
+      ...(config.secureCookies && { 'Strict-Transport-Security': 'max-age=31536000' }),
+    })
     next()
   })
 
@@ -27,9 +36,9 @@ export function createApp(pool: pg.Pool, config: AppConfig) {
   const auth = createAuthentication(pool, config)
   app.use('/api', protectWrites(config.origins), express.json({ limit: '32kb' }), auth.loadSession)
   app.use('/api/auth', auth.router)
-  // Todo lo que sigue requiere una sesión.
+  // Todo lo que sigue requiere una sesión con contraseña propia.
   app.use('/api', (_req, res, next) => {
-    currentUser(res)
+    if (currentUser(res).mustChangePassword) throw new HttpError(403, 'Cambia tu contraseña temporal para continuar.')
     next()
   })
   app.use('/api/projects', createProjectsRouter(pool), createLayersRouter(pool))

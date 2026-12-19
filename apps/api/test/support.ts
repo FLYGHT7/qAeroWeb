@@ -2,6 +2,7 @@ import type { AddressInfo } from 'node:net'
 import type pg from 'pg'
 import type { Role } from '../../../shared/viewer.ts'
 import { createApp } from '../src/app.ts'
+import type { AppConfig } from '../src/auth.ts'
 import { createPool } from '../src/db.ts'
 import { migrate } from '../src/migrations.ts'
 import { passwordHash } from '../src/password.ts'
@@ -30,8 +31,8 @@ export async function freshDatabase(): Promise<pg.Pool> {
 export interface Reply { status: number; headers: Headers; body: any }
 export type Client = (method: string, path: string, body?: unknown, headers?: Record<string, string>) => Promise<Reply>
 
-export async function startApi(pool: pg.Pool) {
-  const server = createApp(pool, { origins: [origin], secureCookies: false }).listen(0, '127.0.0.1')
+export async function startApi(pool: pg.Pool, config: Partial<AppConfig> = {}) {
+  const server = createApp(pool, { origins: [origin], secureCookies: false, behindProxy: false, ...config }).listen(0, '127.0.0.1')
   await new Promise((resolve) => server.once('listening', resolve))
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 

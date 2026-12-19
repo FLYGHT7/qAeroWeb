@@ -6,9 +6,11 @@ export interface SessionUser {
   id: string
   name: string
   role: Role
+  /** Entró con una contraseña temporal. Hasta cambiarla, la API no le da nada más. */
+  mustChangePassword: boolean
 }
 
-export interface Account extends SessionUser {
+export interface Account extends Omit<SessionUser, 'mustChangePassword'> {
   email: string
   active: boolean
 }

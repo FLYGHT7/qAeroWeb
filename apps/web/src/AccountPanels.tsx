@@ -20,6 +20,30 @@ export function Login({ onLogin }: { onLogin: (user: SessionUser) => void }) {
   )
 }
 
+/** Quien entra con la contraseña que le dio un Admin pone aquí la suya antes de ver nada más. */
+export function TemporaryPassword({ user, onChanged, onLogout }: {
+  user: SessionUser; onChanged: () => void; onLogout: () => void
+}) {
+  const [error, setError] = useState('')
+  return (
+    <main className="login">
+      <div className="glass card">
+        <h1>Crea tu contraseña</h1>
+        <p>Hola, {user.name}. Entraste con una contraseña temporal. Cámbiala para ver tus mapas.</p>
+        <ActionForm label="Crear contraseña" submit="Guardar y continuar" action={async (data) => {
+          await changePassword(String(data.get('current')), String(data.get('password')))
+          onChanged()
+        }}>
+          <Field label="Contraseña temporal" name="current" type="password" autoComplete="current-password" autoFocus />
+          <NewPasswordField label="Contraseña nueva" />
+        </ActionForm>
+        <button type="button" onClick={() => void logout().then(onLogout, (reason) => setError(messageOf(reason)))}>Cerrar sesión</button>
+        {error && <p className="error" role="alert">{error}</p>}
+      </div>
+    </main>
+  )
+}
+
 export function AccountPanel({ user, onClose, onLogout, onOpenUsers }: {
   user: SessionUser; onClose: () => void; onLogout: () => void; onOpenUsers: () => void
 }) {
@@ -112,7 +136,7 @@ export function UsersPanel({ user, onClose, onOwnChange }: {
             role: data.get('role') as Role, password: String(data.get('password')),
           })
           setAccounts((current) => [...current ?? [], created])
-          return `Cuenta de ${created.name} creada. Entrégale la contraseña temporal.`
+          return `Cuenta de ${created.name} creada. Entrégale la contraseña temporal: tendrá que cambiarla al entrar.`
         }}>
           <Field label="Nombre" name="name" maxLength={120} autoComplete="off" />
           <EmailField autoComplete="off" />

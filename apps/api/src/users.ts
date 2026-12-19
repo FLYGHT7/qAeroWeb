@@ -1,10 +1,10 @@
 import { Router } from 'express'
 import type pg from 'pg'
 import type { Account, Role } from '../../../shared/viewer.ts'
-import { badPassword } from './auth.ts'
+import { currentUser } from './auth.ts'
 import { inTransaction } from './db.ts'
 import { asName, asRecord, asUuid, HttpError, normalizeEmail } from './http.ts'
-import { acceptablePassword, passwordHash } from './password.ts'
+import { asNewPassword, passwordHash } from './password.ts'
 
 const columns = 'id, name, email, role, active'
 
@@ -27,11 +27,11 @@ export function createUsersRouter(pool: pg.Pool) {
     if (!email) throw new HttpError(422, 'Escribe un correo válido.')
     const name = asName(body.name)
     const role = asRole(body.role)
-    if (!acceptablePassword(body.password)) throw new HttpError(422, badPassword)
+    const password = asNewPassword(body.password, { email, name })
     const { rows: [account] } = await pool.query<Account>(
-      `INSERT INTO users (email, name, password_hash, role) VALUES ($1, $2, $3, $4)
+      `INSERT INTO users (email, name, password_hash, role, must_change_password) VALUES ($1, $2, $3, $4, true)
        ON CONFLICT (email) DO NOTHING RETURNING ${columns}`,
-      [email, name, await passwordHash(body.password), role],
+      [email, name, await passwordHash(password), role],
     )
     if (!account) throw new HttpError(409, 'Ya existe una cuenta con ese correo.')
     res.status(201).json(account)
@@ -43,8 +43,12 @@ export function createUsersRouter(pool: pg.Pool) {
     const role = body.role === undefined ? null : asRole(body.role)
     const active = body.active === undefined ? null : body.active
     if (active !== null && typeof active !== 'boolean') throw new HttpError(422, 'Indica si la cuenta está activa.')
-    if (body.password !== undefined && !acceptablePassword(body.password)) throw new HttpError(422, badPassword)
-    const password = body.password === undefined ? null : await passwordHash(body.password)
+    let password: string | null = null
+    if (body.password !== undefined) {
+      const { rows: [owner] } = await pool.query<{ email: string; name: string }>('SELECT email, name FROM users WHERE id = $1', [id])
+      if (!owner) throw new HttpError(404, 'Cuenta no encontrada.')
+      password = await passwordHash(asNewPassword(body.password, owner))
+    }
     if (role === null && active === null && password === null) throw new HttpError(422, 'Indica qué quieres cambiar.')
 
     const account = await inTransaction(pool, async (db) => {
@@ -60,9 +64,10 @@ export function createUsersRouter(pool: pg.Pool) {
       }
       const { rows: [changed] } = await db.query<Account>(
         `UPDATE users SET role = COALESCE($2, role), active = COALESCE($3, active),
-           password_hash = COALESCE($4, password_hash)
+           password_hash = COALESCE($4, password_hash),
+           must_change_password = CASE WHEN $4::text IS NULL THEN must_change_password ELSE $5 END
          WHERE id = $1 RETURNING ${columns}`,
-        [id, role, active, password],
+        [id, role, active, password, id !== currentUser(res).id],
       )
       if (changed.role === 'viewer') {
         await db.query("UPDATE project_access SET access = 'view' WHERE user_id = $1", [id])

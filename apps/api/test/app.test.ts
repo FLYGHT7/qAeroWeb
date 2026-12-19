@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { after, before, beforeEach, test } from 'node:test'
 import type pg from 'pg'
 import { createAdmin } from '../src/admin.ts'
+import { addressKey } from '../src/auth.ts'
+import { readConfig, refuseSuperuser } from '../src/config.ts'
 import { migrate } from '../src/migrations.ts'
 import { addProject, freshDatabase, grant, origin, password, startApi } from './support.ts'
 
@@ -209,7 +211,7 @@ test('Admin creates accounts and resets passwords', async () => {
   const send = api.client()
   assert.equal((await send('POST', '/api/auth/login', { email: input.email, password })).status, 200)
   await admin.send('PATCH', `/api/users/${created.body.id}`, { password: 'otra clave temporal' })
-  assert.equal((await send('GET', '/api/projects')).status, 401)
+  assert.equal((await send('GET', '/api/auth/session')).body.user, null)
   assert.equal((await send('POST', '/api/auth/login', { email: input.email, password })).status, 401)
   assert.equal((await send('POST', '/api/auth/login', { email: input.email, password: 'otra clave temporal' })).status, 200)
 })
@@ -233,7 +235,7 @@ test('login, session and logout', async () => {
   assert.deepEqual((await send('GET', '/api/auth/session')).body, { user: null })
   const reply = await send('POST', '/api/auth/login', { email: ' VIEWER@visor.test ', password })
   assert.match(reply.headers.get('set-cookie')!, /HttpOnly; SameSite=Lax/)
-  assert.deepEqual((await send('GET', '/api/auth/session')).body.user, { id: viewer.id, name: viewer.email, role: 'viewer' })
+  assert.deepEqual((await send('GET', '/api/auth/session')).body.user, { id: viewer.id, name: viewer.email, role: 'viewer', mustChangePassword: false })
   const { rows } = await pool.query('SELECT token_hash FROM sessions')
   const token = reply.headers.get('set-cookie')!.match(/=([^;]+)/)![1]
   assert.ok(rows.every(({ token_hash }) => token_hash !== token))
@@ -289,4 +291,97 @@ test('the first Admin is created once', async () => {
   assert.equal((await api.client()('POST', '/api/auth/login', { email: 'primero@visor.test', password })).status, 200)
   await pool.query('TRUNCATE users CASCADE')
   await assert.rejects(createAdmin(pool, { ...input, password: 'corta' }))
+})
+
+test('a temporary password only allows changing it', async () => {
+  const { admin, viewer } = await cast()
+  const temporary = 'clave temporal larga'
+  const { body: created } = await admin.send('POST', '/api/users', { email: 'nueva@visor.test', name: 'Nueva', role: 'admin', password: temporary })
+  const send = api.client()
+  const { body: { user } } = await send('POST', '/api/auth/login', { email: 'nueva@visor.test', password: temporary })
+  assert.equal(user.mustChangePassword, true)
+  for (const path of ['/api/projects', '/api/projects/propio', '/api/projects/propio/layers/area/geojson', '/api/users']) {
+    assert.equal((await send('GET', path)).status, 403, path)
+  }
+  assert.equal((await send('PATCH', `/api/users/${viewer.id}`, { active: false })).status, 403)
+  const change = (next: string) => send('POST', '/api/auth/password', { current: temporary, password: next })
+  assert.equal((await change(temporary)).status, 422)
+  assert.equal((await change('una clave mia y larga')).status, 204)
+  assert.equal((await send('GET', '/api/users')).status, 200)
+  assert.equal((await send('GET', '/api/auth/session')).body.user.mustChangePassword, false)
+  // Cambiar el rol no la vuelve temporal. Restablecerla, sí. La propia no.
+  await admin.send('PATCH', `/api/users/${created.id}`, { role: 'viewer' })
+  assert.equal((await send('GET', '/api/projects')).status, 200)
+  await admin.send('PATCH', `/api/users/${created.id}`, { password: temporary })
+  assert.equal((await send('POST', '/api/auth/login', { email: 'nueva@visor.test', password: temporary })).body.user.mustChangePassword, true)
+  await admin.send('PATCH', `/api/users/${admin.id}`, { password: 'otra clave del admin' })
+  assert.equal((await send('POST', '/api/auth/login', { email: admin.email, password: 'otra clave del admin' })).body.user.mustChangePassword, false)
+})
+
+test('predictable passwords are refused', async () => {
+  const { admin } = await cast()
+  const create = async (value: string) => (await admin.send('POST', '/api/users', {
+    email: 'marta.lopez@visor.test', name: 'Marta López', role: 'viewer', password: value,
+  })).status
+  for (const bad of ['password1234', 'Contraseña2026!', '123456789012', 'aaaaaaaaaaaaaa', 'MartaLopez2026', 'marta.lopez@visor.test', 'Fligh7-2026-2026']) {
+    assert.equal(await create(bad), 422, bad)
+  }
+  assert.equal(await create('mapa verde junto al rio'), 201)
+})
+
+test('behind the proxy, failed logins elsewhere do not lock the owner out', async () => {
+  const { viewer } = await cast()
+  const proxied = await startApi(pool, { behindProxy: true })
+  try {
+    const attempt = async (address: string, value: string) => (await proxied.client()(
+      'POST', '/api/auth/login', { email: viewer.email, password: value }, { 'x-forwarded-for': address },
+    )).status
+    for (let i = 0; i < 8; i++) assert.equal(await attempt('203.0.113.9', 'equivocada del todo'), 401)
+    assert.equal(await attempt('203.0.113.9', password), 429)
+    // La parte que escribe quien llama no cuenta: solo la que añade el proxy.
+    assert.equal(await attempt('198.51.100.1, 203.0.113.9', password), 429)
+    assert.equal(await attempt('198.51.100.1', password), 200)
+    await pool.query('UPDATE login_limits SET attempts = 100')
+    assert.equal(await attempt('198.51.100.2', password), 429)
+  } finally {
+    await proxied.close()
+  }
+})
+
+test('addresses are grouped by network in IPv6', () => {
+  assert.equal(addressKey('2001:db8:1:2::5'), addressKey('2001:0db8:1:2:ffff::1'))
+  assert.notEqual(addressKey('2001:db8:1:2::5'), addressKey('2001:db8:1:3::5'))
+  assert.equal(addressKey('::ffff:203.0.113.9'), '203.0.113.9')
+  assert.equal(addressKey('::1'), '0:0:0:0')
+})
+
+test('responses carry security headers', async () => {
+  const secure = await startApi(pool, { secureCookies: true })
+  try {
+    for (const path of ['/api/health', '/api/projects']) {
+      const { headers } = await secure.client()('GET', path)
+      assert.match(headers.get('content-security-policy')!, /frame-ancestors 'none'/)
+      assert.equal(headers.get('x-content-type-options'), 'nosniff')
+      assert.equal(headers.get('strict-transport-security'), 'max-age=31536000')
+    }
+    const { email } = await api.account('viewer', 'segura@visor.test')
+    const reply = await secure.client()('POST', '/api/auth/login', { email, password })
+    assert.match(reply.headers.get('set-cookie')!, /^__Host-viewer_session=.*; HttpOnly; Secure; SameSite=Lax/)
+  } finally {
+    await secure.close()
+  }
+  assert.equal((await api.client()('GET', '/api/health')).headers.get('strict-transport-security'), null)
+})
+
+test('the published viewer refuses an unsafe configuration', async () => {
+  assert.deepEqual(readConfig({ VIEWER_ORIGIN: 'https://visor.example.com/' }), {
+    origins: ['https://visor.example.com'], secureCookies: true, behindProxy: true,
+  })
+  assert.equal(readConfig({}).secureCookies, false)
+  assert.equal(readConfig({ VIEWER_ORIGIN: 'http://127.0.0.1:4175' }).behindProxy, false)
+  assert.throws(() => readConfig({ VIEWER_ORIGIN: 'http://visor.example.com' }), /https/)
+  assert.throws(() => readConfig({ NODE_ENV: 'production' }), /VIEWER_ORIGIN/)
+  const as = (rolsuper: boolean) => ({ query: async () => ({ rows: [{ rolsuper }] }) }) as unknown as pg.Pool
+  await assert.rejects(refuseSuperuser(as(true)), /superusuario/)
+  await refuseSuperuser(as(false))
 })
