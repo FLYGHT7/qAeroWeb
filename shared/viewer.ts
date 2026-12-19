@@ -43,3 +43,21 @@ export interface ViewerProject extends ProjectSummary {
   bounds: Bounds
   layers: LayerSummary[]
 }
+
+export interface ImportedLayer {
+  id: string
+  name: string
+  features: number
+  /** Geometrías inválidas que se corrigieron. */
+  repaired: number
+  /** Elementos sin una geometría que se pueda dibujar. */
+  skipped: number
+  bounds: Bounds
+}
+
+export interface ImportResult {
+  project: ViewerProject
+  layers: ImportedLayer[]
+  crs: string
+  warnings: string[]
+}

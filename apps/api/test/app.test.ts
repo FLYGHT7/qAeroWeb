@@ -49,6 +49,14 @@ test('every project route applies the same permission', async () => {
     ['PATCH', '/api/projects/propio', { name: 'Nuevo' },          [401, 200, 200, 403, 404]],
     ['PATCH', '/api/projects/ajeno', { name: 'Nuevo' },           [401, 200, 404, 404, 404]],
     ['POST', '/api/projects', { name: 'Otro', bounds },           [401, 201, 201, 403, 403]],
+    ['PATCH', '/api/projects/propio/layers/area', { name: 'Área' }, [401, 200, 200, 403, 404]],
+    ['PATCH', '/api/projects/ajeno/layers/area', { name: 'Área' }, [401, 200, 404, 404, 404]],
+    ['PUT', '/api/projects/propio/layers/order', { ids: ['area'] }, [401, 200, 200, 403, 404]],
+    ['PUT', '/api/projects/ajeno/layers/order', { ids: ['area'] }, [401, 200, 404, 404, 404]],
+    ['DELETE', '/api/projects/propio/layers/no-existe', undefined, [401, 404, 404, 403, 404]],
+    ['DELETE', '/api/projects/ajeno/layers/area', undefined,      [401, 200, 404, 404, 404]],
+    ['POST', '/api/projects/propio/imports?name=a.txt', undefined, [401, 422, 422, 403, 404]],
+    ['POST', '/api/projects/ajeno/imports?name=a.txt', undefined, [401, 422, 404, 404, 404]],
     ['GET', '/api/projects/propio/access', undefined,             [401, 200, 200, 403, 404]],
     ['GET', '/api/projects/ajeno/access', undefined,              [401, 200, 404, 404, 404]],
     ['POST', '/api/projects/propio/access', { email: 'viewer@visor.test', access: 'view' }, [401, 200, 200, 403, 404]],
@@ -100,17 +108,6 @@ test('an editor creates, configures and shares a project', async () => {
   assert.equal((await outsider.send('GET', path)).status, 404)
 })
 
-test('initial layer visibility is saved, and a bad layer changes nothing', async () => {
-  const { editor, viewer } = await cast()
-  const saved = await editor.send('PATCH', '/api/projects/propio', { visible: { area: false } })
-  assert.equal(saved.body.layers[0].visible, false)
-  assert.equal((await viewer.send('GET', '/api/projects/propio')).body.layers[0].visible, false)
-  const bad = await editor.send('PATCH', '/api/projects/propio', { name: 'No', visible: { area: true, falsa: true } })
-  assert.equal(bad.status, 422)
-  const after = (await editor.send('GET', '/api/projects/propio')).body
-  assert.deepEqual([after.name, after.layers[0].visible], ['propio', false])
-})
-
 test('invalid project data is rejected', async () => {
   const { editor } = await cast()
   for (const bounds of [undefined, [1, 2, 3], [-87, 15, -88, 16], [-88, 16, -87, 15], [-181, 15, -87, 16], [-88, 15, -87, 91], ['-88', 15, -87, 16]]) {
@@ -120,7 +117,6 @@ test('invalid project data is rejected', async () => {
     assert.equal((await editor.send('PATCH', '/api/projects/propio', { name })).status, 422)
   }
   assert.equal((await editor.send('PATCH', '/api/projects/propio', {})).status, 422)
-  assert.equal((await editor.send('PATCH', '/api/projects/propio', { visible: { area: 'no' } })).status, 422)
   assert.equal((await editor.send('GET', '/api/projects/%00')).status, 404)
   assert.equal((await editor.send('GET', '/api/projects/propio/layers/%00/geojson')).status, 404)
 })

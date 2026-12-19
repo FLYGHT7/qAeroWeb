@@ -18,13 +18,13 @@ function asBounds(value: unknown): Bounds {
   throw new HttpError(422, 'El encuadre no es válido.')
 }
 
-function slugFor(name: string): string {
+export function slugFor(name: string, fallback: string): string {
   const slug = name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-|-$/g, '')
-  return slug || 'proyecto'
+  return slug || fallback
 }
 
-async function readProject(db: Database, user: SessionUser, slug: string): Promise<ViewerProject> {
+export async function readProject(db: Database, user: SessionUser, slug: string): Promise<ViewerProject> {
   const { rows: [project] } = await db.query<Omit<ViewerProject, 'layers'>>(
     `SELECT p.slug, p.name, ${accessColumn} AS access, p.bounds FROM projects p WHERE p.slug = $3`,
     [user.id, user.role, slug],
@@ -55,7 +55,7 @@ export function createProjectsRouter(pool: pg.Pool) {
     const name = asName(body.name)
     const bounds = asBounds(body.bounds)
     const project = await inTransaction(pool, async (db) => {
-      const base = slugFor(name)
+      const base = slugFor(name, 'proyecto')
       let slug = base
       for (let suffix = 2; ; suffix++) {
         const { rowCount } = await db.query(
@@ -84,22 +84,11 @@ export function createProjectsRouter(pool: pg.Pool) {
     const body = asRecord(req.body)
     const name = body.name === undefined ? null : asName(body.name)
     const bounds = body.bounds === undefined ? null : asBounds(body.bounds)
-    const visible = body.visible === undefined ? [] : Object.entries(asRecord(body.visible))
-    if (!name && !bounds && !visible.length) throw new HttpError(422, 'Indica qué quieres cambiar.')
-    const project = await inTransaction(pool, async (db) => {
-      await db.query(
-        'UPDATE projects SET name = COALESCE($2, name), bounds = COALESCE($3, bounds) WHERE slug = $1', [slug, name, bounds],
-      )
-      for (const [id, value] of visible) {
-        if (typeof value !== 'boolean' || id.includes('\0')) throw new HttpError(422, 'La visibilidad de las capas no es válida.')
-        const { rowCount } = await db.query(
-          'UPDATE layers SET visible = $3 WHERE project_slug = $1 AND id = $2', [slug, id, value],
-        )
-        if (!rowCount) throw new HttpError(422, 'Una de las capas ya no existe en este proyecto.')
-      }
-      return readProject(db, user, slug)
-    })
-    res.json(project)
+    if (!name && !bounds) throw new HttpError(422, 'Indica qué quieres cambiar.')
+    await pool.query(
+      'UPDATE projects SET name = COALESCE($2, name), bounds = COALESCE($3, bounds) WHERE slug = $1', [slug, name, bounds],
+    )
+    res.json(await readProject(pool, user, slug))
   })
 
   router.get('/:slug/layers/:id/geojson', async (req, res) => {

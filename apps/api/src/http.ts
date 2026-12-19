@@ -2,10 +2,13 @@ import type { ErrorRequestHandler } from 'express'
 
 export class HttpError extends Error {
   readonly status: number
+  readonly details: object
 
-  constructor(status: number, message: string) {
+  /** `details` se añade a la respuesta, para que la web sepa cómo continuar. */
+  constructor(status: number, message: string, details: object = {}) {
     super(message)
     this.status = status
+    this.details = details
   }
 }
 
@@ -15,11 +18,15 @@ export const sendError: ErrorRequestHandler = (error: unknown, _req, res, next) 
     return
   }
   if (error instanceof HttpError) {
-    res.status(error.status).json({ error: error.message })
+    res.status(error.status).json({ error: error.message, ...error.details })
     return
   }
   // Errores de Express y del lector de JSON: rutas o cuerpos mal formados.
   const status = error instanceof Error && 'status' in error ? Number(error.status) : 500
+  if (status === 413) {
+    res.status(413).json({ error: 'El contenido supera el tamaño permitido. Los archivos pueden ocupar hasta 25 MB.' })
+    return
+  }
   if (status >= 400 && status < 500) {
     res.status(status).json({ error: 'La solicitud no es válida.' })
     return

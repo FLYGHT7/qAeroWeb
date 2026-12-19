@@ -41,8 +41,8 @@ export async function startApi(pool: pg.Pool) {
     return async (method, path, body, headers = {}) => {
       const res = await fetch(base + path, {
         method,
-        headers: { origin, ...(body === undefined ? {} : { 'content-type': 'application/json' }), cookie, ...headers },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: { origin, ...(body === undefined || body instanceof Uint8Array ? {} : { 'content-type': 'application/json' }), cookie, ...headers },
+        body: body === undefined ? undefined : body instanceof Uint8Array ? Buffer.from(body) : JSON.stringify(body),
       })
       const [set] = res.headers.getSetCookie()
       if (set) cookie = set.split(';')[0]

@@ -1,0 +1,225 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, before, beforeEach, test } from 'node:test'
+import type pg from 'pg'
+import { addProject, freshDatabase, grant, startApi } from './support.ts'
+import type { Client } from './support.ts'
+
+let pool: pg.Pool
+let api: Awaited<ReturnType<typeof startApi>>
+let send: Client
+let folder: string
+
+before(async () => {
+  folder = mkdtempSync(join(tmpdir(), 'viewer-test-'))
+  pool = await freshDatabase()
+  api = await startApi(pool)
+  send = (await api.account('web_editor', 'editor@visor.test')).send
+})
+beforeEach(async () => {
+  await pool.query('TRUNCATE projects CASCADE')
+  await addProject(pool, 'mapa')
+  await pool.query("INSERT INTO project_access SELECT 'mapa', id, 'edit' FROM users WHERE email = 'editor@visor.test'")
+})
+after(async () => {
+  await api?.close()
+  await pool?.end()
+  rmSync(folder, { recursive: true, force: true })
+})
+
+const sample = (name: string) => readFileSync(new URL(`../../../muestras/${name}`, import.meta.url))
+const upload = (name: string, body: Buffer | object | string, epsg?: number) => send(
+  'POST', `/api/projects/mapa/imports?name=${encodeURIComponent(name)}${epsg ? `&epsg=${epsg}` : ''}`,
+  Buffer.isBuffer(body) ? body : Buffer.from(typeof body === 'string' ? body : JSON.stringify(body)),
+)
+const geojson = async (id: string) => (await send('GET', `/api/projects/mapa/layers/${id}/geojson`)).body
+const point = (coordinates: unknown, properties: object = {}) =>
+  ({ type: 'Feature', properties, geometry: { type: 'Point', coordinates } })
+const collection = (...features: object[]) => ({ type: 'FeatureCollection', features })
+
+/** Reescribe el ZIP de muestra con Python, que también lo usa el servidor. */
+function zip(code: string): Buffer {
+  const path = join(folder, 'caso.zip')
+  execFileSync('python3', ['-I', '-c', `
+import sys, zipfile
+source = zipfile.ZipFile(sys.argv[1])
+files = {name: source.read(name) for name in source.namelist()}
+out = zipfile.ZipFile(sys.argv[2], 'w', zipfile.ZIP_DEFLATED)
+${code}
+out.close()
+`, new URL('../../../muestras/demo-epsg32616.zip', import.meta.url).pathname, path])
+  return readFileSync(path)
+}
+const without = (...names: string[]) =>
+  zip(`for name, data in files.items():\n  if name not in ${JSON.stringify(names)}: out.writestr(name, data)`)
+
+test('the projected Shapefile matches the GeoJSON sample and keeps its attributes', async () => {
+  const fromGeojson = await upload('demo.geojson', sample('demo.geojson'))
+  assert.equal(fromGeojson.status, 201, JSON.stringify(fromGeojson.body))
+  assert.deepEqual(fromGeojson.body.layers.map(({ id, features, repaired, skipped }: any) => [id, features, repaired, skipped]), [['demo', 2, 0, 0]])
+  const fromShapefile = await upload('muestra.zip', sample('demo-epsg32616.zip'))
+  assert.equal(fromShapefile.status, 201, JSON.stringify(fromShapefile.body))
+  assert.equal(fromShapefile.body.crs, 'EPSG:32616')
+  assert.equal(fromShapefile.body.layers[0].id, 'demo-2')
+
+  const [polygon, marker] = (await geojson('demo')).features
+  const [shape] = (await geojson('demo-2')).features
+  assert.deepEqual(shape.properties, { codigo: 'DEMO-01', nombre: 'Área ficticia', radio_km: 3 })
+  const corners = (feature: any) => feature.geometry.coordinates[0].map(String).sort()
+  assert.deepEqual(corners(shape), corners(polygon))
+  assert.deepEqual(marker, { type: 'Feature', properties: { codigo: 'DEMO-02', nombre: 'Punto ficticio' }, geometry: { type: 'Point', coordinates: [-86.295, 15.29, 120] } })
+  assert.deepEqual(fromGeojson.body.layers[0].bounds, [-86.32, 15.27, -86.27, 15.31])
+})
+
+test('KML keeps heights, attributes, folders and its first color', async () => {
+  const reply = await upload('demo.kml', sample('demo.kml'))
+  assert.equal(reply.status, 201, JSON.stringify(reply.body))
+  assert.equal(reply.body.project.layers[0].style.color, '#00a2ff')
+  assert.match(reply.body.warnings.join(), /alturas/)
+  const [line] = (await geojson('muestra-ficticia-fligh7')).features
+  assert.deepEqual(line.geometry.coordinates, [[-86.315, 15.275, 100], [-86.295, 15.29, 120], [-86.275, 15.305, 140]])
+
+  const folders = await upload('carpetas.kml', `<kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+    <Style id="n"><LineStyle><color>ff0000ff</color></LineStyle></Style>
+    <StyleMap id="m"><Pair><key>normal</key><styleUrl>#n</styleUrl></Pair></StyleMap>
+    <NetworkLink><Link><href>http://example.com/otro.kml</href></Link></NetworkLink>
+    <Folder><name>Uno</name><Placemark><name>Año</name><styleUrl>#m</styleUrl>
+      <ExtendedData><Data name="tipo"><value>pista</value></Data><SchemaData><SimpleData name="largo">12</SimpleData></SchemaData></ExtendedData>
+      <MultiGeometry><Point><coordinates>-87,15</coordinates></Point><Point><coordinates>-88,15</coordinates></Point></MultiGeometry></Placemark></Folder>
+    <Folder><name>Dos</name><Placemark><Polygon><outerBoundaryIs><LinearRing><coordinates>-87,15 -86,15 -86,16 -87,15</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+      <Placemark><name>Sin lugar</name></Placemark></Folder></Document></kml>`)
+  assert.equal(folders.status, 201, JSON.stringify(folders.body))
+  assert.deepEqual(folders.body.layers.map(({ name, features, skipped }: any) => [name, features, skipped]), [['Uno', 1, 0], ['Dos', 1, 1]])
+  assert.equal(folders.body.project.layers[0].style.color, '#ff0000')
+  assert.match(folders.body.warnings.join(), /NetworkLink/)
+  const [feature] = (await geojson('uno')).features
+  assert.deepEqual(feature.properties, { name: 'Año', tipo: 'pista', largo: '12' })
+  assert.deepEqual(feature.geometry, { type: 'MultiPoint', coordinates: [[-87, 15], [-88, 15]] })
+})
+
+test('invalid geometries are repaired or reported', async () => {
+  const bowtie = { type: 'Feature', properties: { id: 1 }, geometry: { type: 'Polygon', coordinates: [[[-87, 15], [-86, 16], [-86, 15], [-87, 16], [-87, 15]]] } }
+  const reply = await upload('mixto.geojson', collection(
+    bowtie, point([-87, 15]), { type: 'Feature', properties: {}, geometry: null },
+    { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 1]]] } }, point(['x', 1]),
+  ))
+  assert.equal(reply.status, 201, JSON.stringify(reply.body))
+  assert.deepEqual([reply.body.layers[0].features, reply.body.layers[0].repaired, reply.body.layers[0].skipped], [2, 1, 3])
+  const [repaired] = (await geojson('mixto')).features
+  assert.equal(repaired.geometry.type, 'MultiPolygon')
+  assert.deepEqual(repaired.properties, { id: 1 })
+})
+
+test('an unknown coordinate system asks for its EPSG code instead of guessing', async () => {
+  const reply = await upload('demo.zip', without('demo.prj'))
+  assert.deepEqual([reply.status, reply.body.needsEpsg], [422, true])
+  assert.match(reply.body.error, /\.prj/)
+  assert.equal((await upload('demo.zip', without('demo.prj'), 32616)).status, 201)
+  assert.deepEqual((await geojson('demo')).features[0].geometry.coordinates[0].map(String).includes('-86.32,15.27'), true)
+
+  const projected = collection(point([573000, 1688000]))
+  const unknown = await upload('utm.geojson', projected)
+  assert.deepEqual([unknown.status, unknown.body.needsEpsg], [422, true])
+  assert.equal((await upload('utm.geojson', projected, 32616)).status, 201)
+  assert.equal((await upload('utm.geojson', projected, 4326)).body.needsEpsg, true)
+  assert.equal((await upload('utm.geojson', projected, 999999)).body.needsEpsg, true)
+  const linked = { ...projected, crs: { type: 'name', properties: { name: 'http://example.com/crs' } } }
+  assert.equal((await upload('enlace.geojson', linked)).body.needsEpsg, true)
+})
+
+test('the qOLS export lands on its runway', async () => {
+  const reply = await upload('pista.geojson', {
+    ...collection({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[994757.33, 1010676.45, 2548], [991734.77, 1012959.67, 2548]] } }),
+    crs: { type: 'name', properties: { name: 'urn:ogc:def:crs:EPSG::3116' } },
+  })
+  assert.equal(reply.status, 201, JSON.stringify(reply.body))
+  const [[longitude, latitude, height]] = (await geojson('pista')).features[0].geometry.coordinates
+  assert.ok(Math.abs(longitude + 74.13) < 0.05 && Math.abs(latitude - 4.69) < 0.05, `${longitude}, ${latitude}`)
+  assert.equal(height, 2548)
+})
+
+test('damaged and unsafe files explain what to fix and leave nothing behind', async () => {
+  const cases: [string, string | Buffer, RegExp][] = [
+    ['a.zip', without('demo.dbf'), /Falta demo\.dbf/],
+    ['a.zip', without('demo.dbf', 'demo.shx'), /Falta demo\.shx y demo\.dbf/],
+    ['a.zip', without('demo.shp'), /ningún archivo \.shp/],
+    ['a.zip', zip("for name, data in files.items(): out.writestr('../' + name, data)"), /rutas/],
+    ['a.zip', zip("out.writestr('a.shp', bytes(101 * 1024 * 1024))"), /100 MB/],
+    ['a.zip', zip("for name, data in files.items(): out.writestr(name, b'roto' if name.endswith('.shp') else data)"), /dañad/],
+    ['a.zip', 'no es un zip', /ZIP válido/],
+    ['a.kml', '<kml><Document><Placemark></kml>', /mal formado en la línea 1/],
+    ['a.kml', '<html/>', /no es un KML/],
+    ['a.kml', '<kml><Document/></kml>', /no tiene elementos/],
+    ['a.geojson', '{"type": "FeatureCollection",\n "features": [}', /línea 2/],
+    ['a.geojson', '{"hola": 1}', /no es un GeoJSON/],
+    ['a.geojson', '[]', /no es un GeoJSON/],
+    ['a.geojson', '{"type":"FeatureCollection","features":[]}', /no tiene elementos/],
+    ['a.geojson', Buffer.from([0x7b, 0xff, 0xfe]), /UTF-8/],
+    ['a.geojson', sample('demo.kml'), /mal formado/],
+    ['a.geojson', JSON.stringify(collection(point([1, 1], { a: '\0' }))), /caracteres/],
+    ['a.geojson', '', /vacío/],
+    ['a.shp', 'x', /en un ZIP/],
+    ['a.kmz', 'x', /KML, GeoJSON/],
+    ['sinextension', 'x', /KML, GeoJSON/],
+  ]
+  for (const [name, body, message] of cases) {
+    const reply = await upload(name, body)
+    assert.equal(reply.status, 422, `${name}: ${JSON.stringify(reply.body)}`)
+    assert.match(reply.body.error, message)
+  }
+  assert.equal((await upload('a.kml', Buffer.alloc(26 * 1024 * 1024))).status, 413)
+  const bomb = `<!DOCTYPE kml [<!ENTITY a "${'x'.repeat(1000)}">${[...'bcdefgh'].map((name, i) => `<!ENTITY ${name} "${`&${'abcdefgh'[i]};`.repeat(20)}">`).join('')}]><kml><Document><name>&h;</name></Document></kml>`
+  assert.equal((await upload('bomba.kml', bomb)).status, 422)
+  assert.equal((await pool.query('SELECT 1 FROM imports')).rowCount, 0)
+  assert.equal((await pool.query('SELECT 1 FROM layers')).rowCount, 1)
+})
+
+test('layers can be renamed, styled, hidden, reordered and deleted', async () => {
+  await upload('demo.geojson', sample('demo.geojson'))
+  const imported = await upload('demo.geojson', sample('demo.geojson'))
+  const ids = (project: any) => project.layers.map(({ id }: any) => id)
+  assert.deepEqual(ids(imported.body.project), ['demo-2', 'demo', 'area'])
+
+  const path = '/api/projects/mapa/layers'
+  const ordered = await send('PUT', `${path}/order`, { ids: ['area', 'demo-2', 'demo'] })
+  assert.deepEqual(ids(ordered.body), ['area', 'demo-2', 'demo'])
+  for (const wrong of [['area', 'demo'], ['area', 'area', 'demo'], ['area', 'demo', 'otra']]) {
+    assert.equal((await send('PUT', `${path}/order`, { ids: wrong })).status, 409)
+  }
+  assert.equal((await send('PUT', `${path}/order`, { ids: 'area' })).status, 422)
+
+  const style = { color: '#FF8800', fillOpacity: 0.5, dashed: true }
+  const changed = await send('PATCH', `${path}/demo`, { name: 'Pistas', style, visible: false })
+  assert.deepEqual(changed.body.layers[2], { id: 'demo', name: 'Pistas', visible: false, style: { ...style, color: '#ff8800' } })
+  for (const bad of [{}, { name: '' }, { visible: 1 }, { style: { ...style, color: 'red' } }, { style: { ...style, fillOpacity: 2 } }, { style: { color: '#ffffff' } }]) {
+    assert.equal((await send('PATCH', `${path}/demo`, bad)).status, 422, JSON.stringify(bad))
+  }
+  assert.equal((await send('PATCH', `${path}/otra`, { visible: true })).status, 404)
+
+  assert.deepEqual(ids((await send('DELETE', `${path}/demo`)).body), ['area', 'demo-2'])
+  assert.equal((await pool.query('SELECT 1 FROM imports')).rowCount, 1)
+  assert.equal((await send('GET', `${path}/demo/geojson`)).status, 404)
+})
+
+test('the original file is kept until its last layer is deleted', async () => {
+  const two = `<kml><Folder><name>A</name><Placemark><Point><coordinates>1,1</coordinates></Point></Placemark></Folder>
+    <Folder><name>B</name><Placemark><Point><coordinates>1,1</coordinates></Point></Placemark></Folder></kml>`.replace('<kml>', '<kml><Document>').replace('</kml>', '</Document></kml>')
+  assert.equal((await upload('dos.kml', two)).status, 201)
+  const { rows: [saved] } = await pool.query('SELECT file_name, format, source_crs, original FROM imports')
+  assert.deepEqual([saved.file_name, saved.format, saved.source_crs, saved.original.toString()], ['dos.kml', 'kml', 'EPSG:4326', two])
+  await send('DELETE', '/api/projects/mapa/layers/a')
+  assert.equal((await pool.query('SELECT 1 FROM imports')).rowCount, 1)
+  await send('DELETE', '/api/projects/mapa/layers/b')
+  assert.equal((await pool.query('SELECT 1 FROM imports')).rowCount, 0)
+})
+
+test('simultaneous imports keep every layer and a clean order', async () => {
+  const replies = await Promise.all([1, 2, 3].map(() => upload('demo.geojson', sample('demo.geojson'))))
+  assert.deepEqual(replies.map(({ status }) => status), [201, 201, 201])
+  const { rows } = await pool.query('SELECT id, position FROM layers ORDER BY position')
+  assert.deepEqual(rows.map(({ position }) => position), [0, 1, 2, 3])
+  assert.equal(rows[3].id, 'area')
+})

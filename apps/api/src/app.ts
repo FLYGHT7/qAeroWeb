@@ -3,6 +3,7 @@ import type pg from 'pg'
 import { createAuthentication, currentUser, protectWrites, requireRole } from './auth.ts'
 import type { AppConfig } from './auth.ts'
 import { HttpError, sendError } from './http.ts'
+import { createLayersRouter } from './layers.ts'
 import { createProjectsRouter } from './projects.ts'
 import { createUsersRouter } from './users.ts'
 
@@ -31,7 +32,7 @@ export function createApp(pool: pg.Pool, config: AppConfig) {
     currentUser(res)
     next()
   })
-  app.use('/api/projects', createProjectsRouter(pool))
+  app.use('/api/projects', createProjectsRouter(pool), createLayersRouter(pool))
   app.use('/api/users', requireRole('admin'), createUsersRouter(pool))
   app.use('/api', () => {
     throw new HttpError(404, 'Ruta no encontrada.')
