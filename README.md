@@ -1,6 +1,6 @@
 # Fligh7 · Visor web de mapas
 
-Visor local de las Fases 1 a 4. React y Vite muestran el mapa de Cesium. La API de Node.js guarda cuentas, permisos, proyectos y capas en PostgreSQL.
+Visor local de las Fases 1 a 5. React y Vite muestran el mapa de Cesium. La API de Node.js guarda cuentas, permisos, proyectos y capas en PostgreSQL.
 
 ## Arranque local
 
@@ -66,17 +66,20 @@ La conversión está en `apps/api/src/convert.py`, en un proceso aparte, sin red
 - **Layers.** Enciende y apaga capas y muestra su leyenda. Estos cambios solo afectan a tu vista: al recargar vuelve lo guardado en el proyecto. Admin ve además el peso y los tiempos de cada capa.
 - **Ficha.** Al pulsar un elemento se resalta y se abre con todos sus atributos, tal como vienen en los datos. Si hay varios en ese punto, se listan hasta 20. Se cierra con **Escape**. El HTML de las descripciones KML se muestra como texto y nunca se ejecuta.
 - **Colores según un atributo.** En **Proyecto → Capas**, cada capa usa un color o uno por cada valor de un atributo, hasta 20 valores. El resto usa el color general. El número `5` y el texto `"5"` cuentan como el mismo valor. Los atributos con textos de más de 200 caracteres no se ofrecen.
-- **Contorno discontinuo.** En capas de más de 50 000 vértices la línea se simplifica con una tolerancia de 2 m para que cargue a tiempo. El relleno, la selección y los datos no cambian.
+- **Leyenda.** Cada valor puede llevar un texto propio, por ejemplo «Prohibida» en lugar de `P`.
+- **Iconos.** Los marcadores de una capa pueden mostrar un símbolo de la lista. Son de [Lucide](https://lucide.dev/license), con licencia ISC.
+- **Aviso.** Un proyecto puede mostrar un texto al abrirse, una vez por sesión en cada pestaña. Se vuelve a leer con el botón de información del mapa.
+- **Contorno.** Los polígonos van sin contorno, con uno continuo o con uno discontinuo. En capas de más de 50 000 vértices la línea se simplifica con una tolerancia de 2 m para que cargue a tiempo. El relleno, la selección y los datos no cambian.
 
-## Santa Rosa y prueba de carga
+## Proyectos del piloto
 
-Con la base en marcha, ejecuta `npm run db:seed:pilot` desde otra terminal. Este paso usa Python 3 y el módulo `osgeo` para descargar y preparar las muestras del piloto. Si ya descargaste los GeoJSON de origen, indica el directorio absoluto. [GDAL para Python](https://gdal.org/en/stable/api/python/python_bindings.html) · [Inventario del piloto](planes/00-alcance-del-piloto.md)
+Con la base en marcha, ejecuta `npm run db:seed:pilot` desde otra terminal. Descarga las fuentes y añade **Honduras Drone Map**, con sus nueve capas, y **Santa Rosa**. Si ya tienes los GeoJSON de origen, indica el directorio absoluto:
 
 ```sh
 npm run db:seed:pilot -- /ruta/a/los/geojson
 ```
 
-Recarga el visor. **Santa Rosa** usa el polígono original de 3 km y el marcador AIP como capas independientes. **Prueba de carga** permite activar la capa de Áreas Protegidas bajo demanda. La preparación del piloto excluye de la muestra los polígonos que GDAL marca como inválidos y conserva intactos los archivos de origen. La carga de muestras solo añade los proyectos que falten y no modifica los existentes.
+Solo añade los proyectos que falten y no modifica los existentes. Un Santa Rosa cargado antes de la Fase 5 se queda sin aviso ni icono; puedes ponerlos desde **Proyecto**. [Procedencia, comparación con el original y guion de la demo](planes/05-piloto-y-demo.md)
 
 ## Verificación
 
@@ -92,14 +95,14 @@ curl -fsS http://127.0.0.1:3005/api/health
 Con la API local activa, puedes abrir también la compilación usando `npm exec -w @fligh7/viewer-web -- vite preview --port 4175`.
 
 1. En **Santa Rosa**, desactiva el marcador y cambia de 2D a 3D y de vuelta a 2D. El área azul debe seguir en pantalla y el marcador debe continuar desactivado hasta que lo vuelvas a activar.
-2. En **Prueba de carga**, activa Áreas Protegidas. El panel muestra el tamaño recibido, el tiempo de descarga y el tiempo desde la solicitud hasta el render. Las mediciones requieren entrar como Admin. Cambia de proyecto y vuelve tres veces para medir ambos casos con el mismo equipo. Registra la mediana, el navegador y si WebGL está usando la GPU o software.
-3. Si Áreas Protegidas supera una mediana de 5 s hasta dibujarse, usa la medición para evaluar simplificación por nivel de zoom en la Fase 3.
+2. En **Honduras Drone Map**, mira Áreas Protegidas en **Layers**. El panel muestra el tamaño recibido, el tiempo de descarga y el tiempo desde la solicitud hasta el render. Las mediciones requieren entrar como Admin. Cambia de proyecto y vuelve tres veces para medir ambos casos con el mismo equipo. Registra la mediana, el navegador y si WebGL está usando la GPU o software.
+3. Si Áreas Protegidas supera una mediana de 5 s hasta dibujarse, evalúa simplificarla según el nivel de zoom.
 
 La API de esta fase solo está prevista para uso local y escucha en loopback. Antes de publicarla detrás de Nginx (Fase 6) hay que definir `VIEWER_ORIGIN` y `trust proxy`; sin este último, el límite de intentos de inicio de sesión por dirección cuenta a todas las personas juntas. Nginx deberá permitir cuerpos de 25 MB en la ruta de importación y el servidor necesitará `python3-gdal`.
 
 ### Estado de la verificación
 
-Verificado con PostgreSQL 17 en Docker, Chrome 159 en Linux y WebGL por GPU (NVIDIA RTX 3050 Laptop vía ANGLE). Tipado, pruebas (28 de la API y 7 de la interfaz) y compilación correctos. `/api/health` responde con la base en estado `ok`.
+Verificado con PostgreSQL 17 en Docker, Chrome 159 en Linux y WebGL por GPU (NVIDIA RTX 3050 Laptop vía ANGLE). Tipado, pruebas (30 de la API y 8 de la interfaz) y compilación correctos. `/api/health` responde con la base en estado `ok`.
 
 - **Santa Rosa:** el área azul y el marcador se dibujan en su posición. Al mover el mapa, apagar el marcador y cambiar entre 2D y 3D, se conservan la vista y las capas. La primera versión volvía al encuadre del proyecto al pasar de 2D a 3D; se corrigió en la Fase 2.
 - **Prueba de carga (Áreas Protegidas):** 6612,7 kB. La API la entrega en unos 0,05 s y el navegador reporta una descarga de 0,1 s. Tres mediciones de solicitud a render: 2 s, 1,4 s y 1,3 s. Mediana de 1,4 s, por debajo del umbral de 5 s, así que no hace falta simplificación por zoom por ahora.
@@ -124,3 +127,5 @@ Medianas locales hasta dibujarse, en Chrome 159 sin ventana con la GPU NVIDIA:
 - Áreas Protegidas sin contorno: 2,6 s. Con 19 colores por categoría: 2,7 s.
 - Áreas Protegidas con contorno: 4,1 s (4,8 s antes de simplificar la línea).
 - Las nueve capas a la vez: 3 s sin contorno en Áreas Protegidas y 4,2 s con él.
+
+**Fase 5.** Los dos proyectos del piloto se compararon con sus fuentes y con el mapa original, y la demo se recorrió completa con las tres cuentas. Medianas de cinco cargas de Honduras Drone Map con contorno continuo: 4,1 s con las siete capas iniciales y 4,2 s con las nueve. Se corrigió un fallo anterior: al apagar y encender una capa de marcadores, no reaparecían hasta mover el mapa. [Detalle](planes/05-piloto-y-demo.md)

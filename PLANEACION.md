@@ -75,17 +75,20 @@ Los proyectos nuevos nacen sin capas. El orden, el nombre y el estilo de las cap
 
 [Uso y verificación](README.md)
 
-Queda para la Fase 5: contorno continuo de polígonos, iconos propios de aeropuertos y plantas, y avisos del mapa original. Áreas Protegidas trae tildes dañadas desde su fuente («Islas de la Bahoa»); corregirlas exige una fuente mejor.
+Áreas Protegidas trae tildes dañadas desde su fuente («Islas de la Bahoa»); corregirlas exige una fuente mejor.
 
 ## Fase 5 · Piloto y demo
 
-- [ ] Configurar Honduras Drone Map y Santa Rosa como proyectos independientes dentro de la misma aplicación.
-- [ ] Comparar encuadre, geometría, atributos y simbología con las fuentes. Verificar que se muestran los avisos aplicables del mapa original. [Honduras Drone Map](https://flyght7.com/hondurasdronemap/map.html)
-- [ ] Demostrar el flujo completo. Admin o WebEditor crea un proyecto, importa los tres formatos iniciales y da acceso a una cuenta Viewer. Viewer inicia sesión, abre un proyecto compartido, cambia entre 2D y 3D y alterna capas desde **Layers**.
-- [ ] Probar una importación inválida, un intento de edición como Viewer y un acceso directo a datos sin permiso. Registrar los ajustes pendientes para uso real.
+- [x] Configurar Honduras Drone Map y Santa Rosa como proyectos independientes dentro de la misma aplicación.
+- [x] Comparar encuadre, geometría, atributos y simbología con las fuentes. Verificar que se muestran los avisos aplicables del mapa original. [Honduras Drone Map](https://flyght7.com/hondurasdronemap/map.html)
+- [x] Demostrar el flujo completo. Admin o WebEditor crea un proyecto, importa los tres formatos iniciales y da acceso a una cuenta Viewer. Viewer inicia sesión, abre un proyecto compartido, cambia entre 2D y 3D y alterna capas desde **Layers**.
+- [x] Probar una importación inválida, un intento de edición como Viewer y un acceso directo a datos sin permiso. Registrar los ajustes pendientes para uso real.
+
+[Procedencia, comparación, guion de la demo y pendientes](planes/05-piloto-y-demo.md)
 
 ## Fase 6 · Publicación y despliegue
 
+- [ ] Permitir eliminar proyectos desde la interfaz, con confirmación.
 - [ ] Confirmar el repositorio de destino en Fligh7 y subir el código cuando exista una demo útil o una versión terminada. Usar únicamente la cuenta del usuario y su identidad como autor, sin coautoría.
 - [ ] Completar las pruebas de acceso compartido, permisos y rendimiento con el volumen acordado. Documentar el arranque local y cómo crear y compartir un proyecto.
 - [ ] Preparar dominio, servicio y base PostgreSQL del visor en la VPS. Verificar HTTPS, migraciones y el recorrido principal después del despliegue.
