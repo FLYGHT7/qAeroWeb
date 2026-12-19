@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
-import type { Access, Bounds, ProjectMember, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
+import type { RefObject } from 'react'
+import type { Access, Bounds, ImportResult, ProjectMember, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
+import { LayersSection } from './LayersSection.tsx'
+import type { MapHandle } from './map-types.ts'
 import { addMember, createProject, listMembers, removeMember, updateProject } from './api.ts'
 import { ActionForm, EmailField, Field, messageOf, Panel } from './forms.tsx'
 
 const honduras: Bounds = [-89.45, 12.95, -82.8, 17.3]
 const degrees = new Intl.NumberFormat('es', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
-export type CurrentView = () => Bounds | null
 
 export function NewProjectPanel({ currentView, onClose, onCreated }: {
-  currentView: CurrentView; onClose: () => void; onCreated: (project: ViewerProject) => void
+  currentView: () => Bounds | null; onClose: () => void; onCreated: (project: ViewerProject) => void
 }) {
   return (
     <Panel id="new-project" title="Nuevo proyecto" onClose={onClose}>
@@ -78,9 +80,9 @@ function Members({ slug, isAdmin }: { slug: string; isAdmin: boolean }) {
   )
 }
 
-export function ProjectPanel({ project, user, currentView, onClose, onSaved }: {
-  project: ViewerProject; user: SessionUser; currentView: CurrentView
-  onClose: () => void; onSaved: (project: ViewerProject) => void
+export function ProjectPanel({ project, user, map, onClose, onSaved, onImported }: {
+  project: ViewerProject; user: SessionUser; map: RefObject<MapHandle | null>
+  onClose: () => void; onSaved: (project: ViewerProject) => void; onImported: (result: ImportResult) => void
 }) {
   const [bounds, setBounds] = useState(project.bounds)
   const [viewNote, setViewNote] = useState('')
@@ -92,9 +94,6 @@ export function ProjectPanel({ project, user, currentView, onClose, onSaved }: {
         onSaved(await updateProject(project.slug, {
           name: String(data.get('name')),
           bounds,
-          ...(project.layers.length > 0 && {
-            visible: Object.fromEntries(project.layers.map(({ id }) => [id, data.has(`layer:${id}`)])),
-          }),
         }))
         setViewNote('')
         return 'Proyecto guardado.'
@@ -104,22 +103,14 @@ export function ProjectPanel({ project, user, currentView, onClose, onSaved }: {
           <legend>Encuadre inicial</legend>
           <p>Longitud {west} a {east}<br />Latitud {south} a {north}</p>
           <button type="button" onClick={() => {
-            const view = currentView()
+            const view = map.current?.readView() ?? null
             if (view) setBounds(view)
             setViewNote(view ? 'Vista tomada. Guarda el proyecto para aplicarla.' : 'Acerca el mapa para poder tomar la vista.')
           }}>Usar vista actual</button>
           <small role="status">{viewNote}</small>
         </fieldset>
-        <fieldset>
-          <legend>Capas visibles al abrir</legend>
-          {project.layers.length === 0 && <p>Este proyecto aún no tiene capas.</p>}
-          {project.layers.map((layer) => (
-            <label key={layer.id} className="check">
-              <input type="checkbox" name={`layer:${layer.id}`} defaultChecked={layer.visible} />{layer.name}
-            </label>
-          ))}
-        </fieldset>
       </ActionForm>
+      <LayersSection project={project} map={map} onSaved={onSaved} onImported={onImported} />
       <Members slug={project.slug} isAdmin={user.role === 'admin'} />
     </Panel>
   )

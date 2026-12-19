@@ -5,15 +5,17 @@ import {
   ImageryLayer, JulianDate, Math as CesiumMath, OpenStreetMapImageryProvider, PolylineDashMaterialProperty,
   Rectangle, SceneMode, UrlTemplateImageryProvider, Viewer,
 } from 'cesium'
-import type { Bounds, LayerSummary, ViewerProject } from '../../../shared/viewer.ts'
+import type { Bounds, LayerSummary } from '../../../shared/viewer.ts'
 import { getLayer } from './api.ts'
-import type { Basemap, LayerReport, MapMode } from './map-types.ts'
+import type { Basemap, LayerReport, MapHandle, MapMode } from './map-types.ts'
 
 interface Props {
-  /** Cambiar este objeto reinicia el mapa. */
-  project: ViewerProject
-  /** Recibe la función que lee el encuadre en pantalla. */
-  view: RefObject<(() => Bounds | null) | null>
+  /** Cambiar el proyecto o su encuadre reinicia el mapa. Cambiar las capas no. */
+  slug: string
+  initialBounds: Bounds
+  /** La primera se dibuja encima. */
+  layers: readonly LayerSummary[]
+  map: RefObject<MapHandle | null>
   enabled: ReadonlySet<string>
   mode: MapMode
   basemap: Basemap
@@ -23,8 +25,20 @@ interface Props {
 }
 
 interface LoadedLayer {
+  style: string
   source?: GeoJsonDataSource
+  /** Dibujo con el estilo anterior. Se retira cuando el nuevo está listo. */
+  previous?: GeoJsonDataSource
   failed?: boolean
+}
+
+function goTo(viewer: Viewer, [west, south, east, north]: Bounds) {
+  // Un punto no tiene extensión: se deja un margen mínimo a su alrededor.
+  const margin = Math.max((east - west) * 0.15, (north - south) * 0.15, 0.005)
+  viewer.camera.setView({ destination: Rectangle.fromDegrees(
+    Math.max(west - margin, -180), Math.max(south - margin, -90), Math.min(east + margin, 180), Math.min(north + margin, 90),
+  ) })
+  viewer.scene.requestRender()
 }
 
 function readView(viewer: Viewer): Bounds | null {
@@ -52,7 +66,11 @@ function styleSource(source: GeoJsonDataSource, layer: LayerSummary, color: Colo
     if (entity.billboard) {
       entity.billboard.heightReference = new ConstantProperty(HeightReference.CLAMP_TO_GROUND)
     }
-    if (!layer.style.dashed || !entity.polygon) continue
+    if (!layer.style.dashed) continue
+    if (entity.polyline) {
+      entity.polyline.material = new PolylineDashMaterialProperty({ color, dashLength: 12 })
+    }
+    if (!entity.polygon) continue
     const hierarchy = entity.polygon.hierarchy?.getValue(now)
     if (!hierarchy?.positions.length) continue
     const positions: Cartesian3[] = hierarchy.positions
@@ -101,12 +119,12 @@ function waitForFrame(viewer: Viewer, signal: AbortSignal): Promise<void> {
 }
 
 export default function MapView({
-  project, view, enabled, mode, basemap, onLayerReport, onBasemapError, onMapError,
+  slug, initialBounds, layers, map, enabled, mode, basemap, onLayerReport, onBasemapError, onMapError,
 }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const activeViewer = useRef<Viewer | null>(null)
   const loaded = useRef(new Map<string, LoadedLayer>())
-  const activeLayers = useRef(enabled)
+  const current = useRef({ layers, enabled })
   const pending = useRef<AbortController | null>(null)
 
   useEffect(() => {
@@ -114,7 +132,7 @@ export default function MapView({
     container.className = 'map-canvas'
     host.current?.append(container)
     const abort = new AbortController()
-    const layers = loaded.current
+    const entries = loaded.current
     let viewer: Viewer
     try {
       viewer = new Viewer(container, {
@@ -124,7 +142,7 @@ export default function MapView({
         infoBox: false, baseLayer: false, terrainProvider: new EllipsoidTerrainProvider(),
         sceneMode: SceneMode.SCENE2D, requestRenderMode: true, maximumRenderTimeChange: Infinity,
       })
-      viewer.camera.setView({ destination: Rectangle.fromDegrees(...project.bounds) })
+      viewer.camera.setView({ destination: Rectangle.fromDegrees(...initialBounds) })
     } catch (error) {
       console.error(error)
       onMapError('No se pudo iniciar el mapa. Verifica que WebGL esté disponible.')
@@ -133,18 +151,18 @@ export default function MapView({
     }
     pending.current = abort
     activeViewer.current = viewer
-    const read = () => readView(viewer)
-    view.current = read
+    const handle: MapHandle = { readView: () => readView(viewer), goTo: (bounds) => goTo(viewer, bounds) }
+    map.current = handle
     return () => {
-      if (view.current === read) view.current = null
+      if (map.current === handle) map.current = null
       abort.abort()
-      layers.clear()
+      entries.clear()
       activeViewer.current = null
       pending.current = null
       viewer.destroy()
       container.remove()
     }
-  }, [project, view, onMapError])
+  }, [slug, initialBounds, map, onMapError])
 
   useEffect(() => {
     const viewer = activeViewer.current
@@ -152,12 +170,12 @@ export default function MapView({
     const target = mode === '2D' ? SceneMode.SCENE2D : SceneMode.SCENE3D
     if (viewer.scene.mode === target) return
 
-    const bounds = Rectangle.fromDegrees(...(readView(viewer) ?? project.bounds))
+    const bounds = Rectangle.fromDegrees(...(readView(viewer) ?? initialBounds))
     if (target === SceneMode.SCENE2D) viewer.scene.morphTo2D(0)
     else viewer.scene.morphTo3D(0)
     viewer.camera.setView({ destination: bounds })
     viewer.scene.requestRender()
-  }, [mode, project])
+  }, [mode, slug, initialBounds])
 
   useEffect(() => {
     const viewer = activeViewer.current
@@ -183,35 +201,67 @@ export default function MapView({
         viewer.scene.requestRender()
       }
     }
-  }, [basemap, project, onBasemapError])
+  }, [basemap, slug, initialBounds, onBasemapError])
 
   useEffect(() => {
-    activeLayers.current = enabled
+    current.current = { layers, enabled }
     const viewer = activeViewer.current
     const signal = pending.current?.signal
     if (!viewer || !signal) return
-    const scene = viewer.scene
-    const current = loaded.current
+    const { scene, dataSources } = viewer
+    const entries = loaded.current
 
-    for (const layer of project.layers) {
+    function discard(entry: LoadedLayer) {
+      for (const source of [entry.source, entry.previous]) if (source) dataSources.remove(source, true)
+      entry.source = entry.previous = undefined
+    }
+
+    /** Deja arriba la primera capa de la lista. */
+    function sort() {
+      for (const { id } of [...current.current.layers].reverse()) {
+        const entry = entries.get(id)
+        for (const source of [entry?.previous, entry?.source]) {
+          if (source && dataSources.contains(source)) dataSources.raiseToTop(source)
+        }
+      }
+    }
+
+    const ids = new Set(layers.map(({ id }) => id))
+    for (const [id, entry] of entries) {
+      if (ids.has(id)) continue
+      entries.delete(id)
+      discard(entry)
+    }
+
+    for (const layer of layers) {
       const visible = enabled.has(layer.id)
-      const existing = current.get(layer.id)
+      const style = JSON.stringify(layer.style)
+      let existing = entries.get(layer.id)
+      if (existing && !visible && (existing.failed || existing.style !== style)) {
+        entries.delete(layer.id)
+        discard(existing)
+        existing = undefined
+      }
       if (existing?.source) existing.source.show = visible
-      if (existing?.failed && !visible) current.delete(layer.id)
-      if (!visible || existing) continue
+      if (existing?.previous) existing.previous.show = visible
+      if (!visible || existing?.style === style) continue
 
-      const entry: LoadedLayer = {}
-      current.set(layer.id, entry)
+      if (existing?.source && existing.previous) dataSources.remove(existing.previous, true)
+      const entry: LoadedLayer = { style, previous: existing?.source ?? existing?.previous }
+      entries.set(layer.id, entry)
       onLayerReport(layer.id, { state: 'loading' })
       void loadLayer(layer, entry)
     }
+    sort()
     scene.requestRender()
 
     async function loadLayer(layer: LayerSummary, entry: LoadedLayer) {
       if (!viewer || !signal) return
+      // La capa pudo eliminarse o cambiar de estilo mientras se descargaba.
+      const stale = () => signal.aborted || entries.get(layer.id) !== entry
       const start = performance.now()
       try {
-        const res = await getLayer(project.slug, layer.id, signal)
+        const res = await getLayer(slug, layer.id, signal)
         const bytes = await res.arrayBuffer()
         const downloadMs = performance.now() - start
         const data: object = JSON.parse(new TextDecoder().decode(bytes))
@@ -224,20 +274,27 @@ export default function MapView({
           strokeWidth: 1.5,
           fill: color.withAlpha(layer.style.fillOpacity),
         })
-        if (signal.aborted) return
+        if (stale()) return
         styleSource(source, layer, color)
         entry.source = source
-        source.show = activeLayers.current.has(layer.id)
-        await viewer.dataSources.add(source)
-        if (signal.aborted) return
+        source.show = current.current.enabled.has(layer.id)
+        await dataSources.add(source)
+        if (stale()) {
+          if (!signal.aborted && entry.source) dataSources.remove(entry.source, true)
+          return
+        }
+        sort()
         await waitForFrame(viewer, signal)
+        if (stale()) return
+        if (entry.previous) dataSources.remove(entry.previous, true)
+        entry.previous = undefined
+        scene.requestRender()
         onLayerReport(layer.id, {
           state: 'ready', bytes: bytes.byteLength, downloadMs, renderMs: performance.now() - start,
         })
       } catch (error) {
-        if (signal.aborted) return
-        if (entry.source) viewer.dataSources.remove(entry.source, true)
-        entry.source = undefined
+        if (stale()) return
+        discard(entry)
         entry.failed = true
         onLayerReport(layer.id, {
           state: 'error', message: error instanceof Error ? error.message : 'No se pudo cargar la capa.',
@@ -245,7 +302,7 @@ export default function MapView({
         scene.requestRender()
       }
     }
-  }, [project, enabled, onLayerReport])
+  }, [slug, initialBounds, layers, enabled, onLayerReport])
 
   return <div ref={host} className="map-host" aria-label="Mapa del proyecto" />
 }

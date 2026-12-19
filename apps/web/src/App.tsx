@@ -1,11 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import type { ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
+import type { ImportResult, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
 import { AccountPanel, Login, UsersPanel } from './AccountPanels.tsx'
 import { ApiError, getProject, getSession, listProjects, watchSession } from './api.ts'
-import type { Basemap, LayerReport, MapMode } from './map-types.ts'
+import type { Basemap, LayerReport, MapHandle, MapMode } from './map-types.ts'
 import { NewProjectPanel, ProjectPanel } from './ProjectPanels.tsx'
-import type { CurrentView } from './ProjectPanels.tsx'
 
 const MapView = lazy(() => import('./MapView.tsx'))
 const number = new Intl.NumberFormat('es', { maximumFractionDigits: 1 })
@@ -14,12 +13,12 @@ const seconds = (ms: number) => `${number.format(ms / 1000)} s`
 /** Solo hay un panel abierto a la vez. */
 type PanelName = 'layers' | 'project' | 'new' | 'account' | 'users' | null
 
-function ProjectMap({ project: saved, user, panel, setPanel, view, onSaved }: {
+function ProjectMap({ project, user, panel, setPanel, map, onSaved }: {
   project: ViewerProject; user: SessionUser; panel: PanelName; setPanel: (panel: PanelName) => void
-  view: RefObject<CurrentView | null>; onSaved: (project: ViewerProject) => void
+  map: RefObject<MapHandle | null>; onSaved: (project: ViewerProject) => void
 }) {
-  // Guardar la configuración no debe reiniciar el mapa ni cambiar las capas encendidas.
-  const [project] = useState(saved)
+  // Guardar otro encuadre no debe mover el mapa abierto.
+  const [initialBounds] = useState(project.bounds)
   const [mode, setMode] = useState<MapMode>('2D')
   const [basemap, setBasemap] = useState<Basemap>('satellite')
   const [basemapError, setBasemapError] = useState('')
@@ -39,11 +38,16 @@ function ProjectMap({ project: saved, user, panel, setPanel, view, onSaved }: {
     })
   }
 
+  function imported({ project: next, layers }: ImportResult) {
+    onSaved(next)
+    setEnabled((current) => new Set([...current, ...layers.map(({ id }) => id)]))
+  }
+
   return (
     <>
       <Suspense fallback={<p className="notice status-center" role="status">Cargando mapa…</p>}>
         <MapView
-          project={project} view={view} enabled={enabled} mode={mode} basemap={basemap}
+          slug={project.slug} initialBounds={initialBounds} layers={project.layers} map={map} enabled={enabled} mode={mode} basemap={basemap}
           onLayerReport={onLayerReport} onBasemapError={setBasemapError} onMapError={setMapError}
         />
       </Suspense>
@@ -61,17 +65,16 @@ function ProjectMap({ project: saved, user, panel, setPanel, view, onSaved }: {
           type="button" className="glass layers-button" aria-expanded={panel === 'layers'} aria-controls="layers"
           onClick={() => setPanel(panel === 'layers' ? null : 'layers')}
         >{panel === 'layers' ? 'Ocultar Layers' : 'Mostrar Layers'}</button>
-        {saved.access === 'edit' && (
+        {project.access === 'edit' && (
           <button
             type="button" className="glass layers-button" aria-expanded={panel === 'project'}
             onClick={() => setPanel(panel === 'project' ? null : 'project')}
           >Proyecto</button>
         )}
       </div>
-      {panel === 'project' && saved.access === 'edit' && (
+      {panel === 'project' && project.access === 'edit' && (
         <ProjectPanel
-          project={saved} user={user} currentView={() => view.current?.() ?? null}
-          onClose={() => setPanel(null)} onSaved={onSaved}
+          project={project} user={user} map={map} onClose={() => setPanel(null)} onSaved={onSaved} onImported={imported}
         />
       )}
       <aside className="glass layers" id="layers" aria-label="Layers" hidden={panel !== 'layers'}>
@@ -115,7 +118,7 @@ function Workspace({ user, onLogout, onOwnChange }: {
   const [error, setError] = useState('')
   const [catalogLoaded, setCatalogLoaded] = useState(false)
   const [reload, setReload] = useState(0)
-  const view = useRef<CurrentView | null>(null)
+  const map = useRef<MapHandle | null>(null)
   const canCreate = user.role !== 'viewer'
 
   useEffect(() => {
@@ -185,7 +188,7 @@ function Workspace({ user, onLogout, onOwnChange }: {
           <button type="button" onClick={() => setReload((current) => current + 1)}>Actualizar</button>
         </div>
       ) : project?.slug === slug ? (
-        <ProjectMap key={project.slug} project={project} user={user} panel={panel} setPanel={setPanel} view={view} onSaved={saved} />
+        <ProjectMap key={project.slug} project={project} user={user} panel={panel} setPanel={setPanel} map={map} onSaved={saved} />
       ) : (
         <p className="notice status-center" role="status">
           {!catalogLoaded || slug ? 'Cargando proyecto…'
@@ -193,7 +196,7 @@ function Workspace({ user, onLogout, onOwnChange }: {
         </p>
       )}
       {panel === 'new' && canCreate && (
-        <NewProjectPanel currentView={() => view.current?.() ?? null} onClose={() => setPanel(null)} onCreated={created} />
+        <NewProjectPanel currentView={() => map.current?.readView() ?? null} onClose={() => setPanel(null)} onCreated={created} />
       )}
       {panel === 'account' && (
         <AccountPanel user={user} onClose={() => setPanel(null)} onLogout={onLogout} onOpenUsers={() => setPanel('users')} />

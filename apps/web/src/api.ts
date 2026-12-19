@@ -1,13 +1,16 @@
 import type {
-  Access, Account, Bounds, ProjectMember, ProjectSummary, Role, SessionUser, ViewerProject,
+  Access, Account, Bounds, ImportResult, LayerSummary, ProjectMember, ProjectSummary, Role, SessionUser, ViewerProject,
 } from '../../../shared/viewer.ts'
 
 export class ApiError extends Error {
   readonly status: number
+  /** El archivo no dice en qué sistema de coordenadas está. */
+  readonly needsEpsg: boolean
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, needsEpsg = false) {
     super(message)
     this.status = status
+    this.needsEpsg = needsEpsg
   }
 }
 
@@ -21,8 +24,8 @@ async function call(path: string, options: RequestInit = {}): Promise<Response> 
   const res = await fetch(path, options)
   if (res.ok) return res
   if (res.status === 401 && path !== '/api/auth/login') onSessionLost()
-  const body: { error?: string } | null = await res.json().catch(() => null)
-  throw new ApiError(res.status, body?.error ?? 'No se pudo consultar la API del visor.')
+  const body: { error?: string; needsEpsg?: boolean } | null = await res.json().catch(() => null)
+  throw new ApiError(res.status, body?.error ?? 'No se pudo consultar la API del visor.', body?.needsEpsg)
 }
 
 const read = async <T>(path: string, signal?: AbortSignal): Promise<T> => (await call(path, { signal })).json()
@@ -48,10 +51,24 @@ export const changePassword = (current: string, password: string) =>
 export const listProjects = (signal: AbortSignal) => read<ProjectSummary[]>('/api/projects', signal)
 export const getProject = (slug: string, signal: AbortSignal) => read<ViewerProject>(projectPath(slug), signal)
 export const createProject = (name: string, bounds: Bounds) => write<ViewerProject>('POST', '/api/projects', { name, bounds })
-export const updateProject = (slug: string, changes: { name: string; bounds: Bounds; visible?: Record<string, boolean> }) =>
+export const updateProject = (slug: string, changes: { name: string; bounds: Bounds }) =>
   write<ViewerProject>('PATCH', projectPath(slug), changes)
-export const getLayer = (slug: string, id: string, signal: AbortSignal) =>
-  call(`${projectPath(slug)}/layers/${encodeURIComponent(id)}/geojson`, { signal })
+
+const layerPath = (slug: string, id: string) => `${projectPath(slug)}/layers/${encodeURIComponent(id)}`
+
+export const getLayer = (slug: string, id: string, signal: AbortSignal) => call(`${layerPath(slug, id)}/geojson`, { signal })
+export const updateLayer = (slug: string, id: string, changes: Partial<Omit<LayerSummary, 'id'>>) =>
+  write<ViewerProject>('PATCH', layerPath(slug, id), changes)
+export const deleteLayer = (slug: string, id: string) => write<ViewerProject>('DELETE', layerPath(slug, id))
+export const orderLayers = (slug: string, ids: string[]) =>
+  write<ViewerProject>('PUT', `${projectPath(slug)}/layers/order`, { ids })
+export async function importFile(slug: string, file: File, epsg: string): Promise<ImportResult> {
+  const query = new URLSearchParams({ name: file.name, ...(epsg && { epsg }) })
+  const res = await call(`${projectPath(slug)}/imports?${query}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file,
+  })
+  return res.json()
+}
 
 export const listMembers = (slug: string, signal: AbortSignal) => read<ProjectMember[]>(`${projectPath(slug)}/access`, signal)
 export const addMember = (slug: string, email: string, access: Access) =>
