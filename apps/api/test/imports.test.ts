@@ -162,8 +162,8 @@ test('damaged and unsafe files explain what to fix and leave nothing behind', as
     ['a.geojson', JSON.stringify(collection(point([1, 1], { a: '\0' }))), /caracteres/],
     ['a.geojson', '', /vacío/],
     ['a.shp', 'x', /en un ZIP/],
-    ['a.kmz', 'x', /KML, GeoJSON/],
-    ['sinextension', 'x', /KML, GeoJSON/],
+    ['a.gpx', 'x', /KML, KMZ, GeoJSON/],
+    ['sinextension', 'x', /KML, KMZ, GeoJSON/],
   ]
   for (const [name, body, message] of cases) {
     const reply = await upload(name, body)
@@ -270,4 +270,38 @@ test('simultaneous imports keep every layer and a clean order', async () => {
   const { rows } = await pool.query('SELECT id, position FROM layers ORDER BY position')
   assert.deepEqual(rows.map(({ position }) => position), [0, 1, 2, 3])
   assert.equal(rows[3].id, 'area')
+})
+
+test('a KMZ gives the same layers as its KML', async () => {
+  const kmz = (...names: string[]) => zip(`import pathlib
+kml = pathlib.Path(sys.argv[1]).with_name('demo.kml').read_bytes()
+for name in ${JSON.stringify(names)}: out.writestr(name, kml if 'otro' not in name else b'<kml/>')`)
+  const plain = await upload('demo.kml', sample('demo.kml'))
+  const packed = await upload('Demo.KMZ', kmz('images/icono.png', 'otro/otro.kml', 'doc.kml'))
+  assert.equal(packed.status, 201)
+  assert.deepEqual(await geojson(packed.body.layers[0].id), await geojson(plain.body.layers[0].id))
+  assert.equal((await upload('demo.kmz', kmz('carpeta/mapa.kml', 'carpeta/mas/otro.kml'))).status, 201)
+  for (const [body, message] of [
+    [kmz('foto.png'), /no contiene ningún archivo \.kml/],
+    [kmz('doc.kml').subarray(0, 300), /mal formado|dañado/],
+    [zip(`out.writestr('doc.kml', b' ' * (101 * 1024 * 1024))`), /supera 100 MB/],
+  ] as const) {
+    const reply = await upload('malo.kmz', body)
+    assert.equal(reply.status, 422)
+    assert.match(reply.body.error, message)
+  }
+})
+
+test('deleting a project removes its layers, originals and access', async () => {
+  await upload('demo.geojson', sample('demo.geojson'))
+  // A quien solo edita un proyecto ajeno se le compartió: no puede borrarlo.
+  assert.equal((await send('GET', '/api/projects/mapa')).body.canDelete, false)
+  assert.equal((await send('DELETE', '/api/projects/mapa')).status, 403)
+  await pool.query("UPDATE projects SET created_by = (SELECT id FROM users WHERE email = 'editor@visor.test')")
+  assert.equal((await send('GET', '/api/projects/mapa')).body.canDelete, true)
+  assert.equal((await send('DELETE', '/api/projects/mapa')).status, 204)
+  assert.equal((await send('GET', '/api/projects/mapa')).status, 404)
+  const { rows: [left] } = await pool.query(
+    'SELECT (SELECT count(*) FROM layers)::int + (SELECT count(*) FROM imports)::int + (SELECT count(*) FROM project_access)::int AS total')
+  assert.equal(left.total, 0)
 })

@@ -1,7 +1,10 @@
+import { useDeferredValue, useState } from 'react'
 import type { LayerIcon, LayerStyle, LayerSummary } from '../../../shared/viewer.ts'
 import { Panel } from './forms.tsx'
 import { iconChoices } from './icons.tsx'
-import type { LayerReport } from './map-types.ts'
+import type { Feature, LayerReport } from './map-types.ts'
+import { maximumResults } from './search.ts'
+import type { search } from './search.ts'
 import { isLight } from './symbology.ts'
 
 const number = new Intl.NumberFormat('es', { maximumFractionDigits: 1 })
@@ -39,16 +42,43 @@ function Legend({ style: { color, by, icon }, name, others }: { style: LayerStyl
   )
 }
 
-export function LayersPanel({ layers, enabled, reports, showMetrics, onToggle, onClose }: {
+export function LayersPanel({ layers, enabled, reports, showMetrics, find, onToggle, onFound, onClose }: {
   layers: readonly LayerSummary[]; enabled: ReadonlySet<string>; reports: Readonly<Record<string, LayerReport>>
   /** Pesos y tiempos de carga, para medir el visor. */
   showMetrics: boolean
+  find: (query: string) => ReturnType<typeof search>
+  onFound: (feature: Feature) => void
   onToggle: (id: string, checked: boolean) => void; onClose: () => void
 }) {
+  const [query, setQuery] = useState('')
+  const deferred = useDeferredValue(query.trim())
+  const { results, total } = find(deferred)
+
   return (
     <Panel id="layers" title="Layers" onClose={onClose}>
-      {layers.length === 0 && <p>Este proyecto aún no tiene capas.</p>}
-      <ul className="layer-list">
+      {layers.length === 0 ? <p>Este proyecto aún no tiene capas.</p> : (
+        <div className="field">
+          <label htmlFor="layer-search">Buscar en las capas encendidas</label>
+          <input id="layer-search" type="search" value={query} maxLength={100} autoComplete="off" spellCheck={false}
+            placeholder="Nombre, código, departamento…" onChange={(event) => setQuery(event.currentTarget.value)} />
+        </div>
+      )}
+      {deferred && (
+        <div className="picks">
+          <small role="status">
+            {total === 0 ? 'Sin resultados. Puede estar en una capa apagada.'
+              : total > maximumResults ? `Primeros ${maximumResults} de ${total} resultados`
+                : total === 1 ? '1 resultado' : `${total} resultados`}
+          </small>
+          {results.map(({ feature, title, where }) => (
+            <button key={`${feature.layerId}:${feature.index}`} type="button" onClick={() => onFound(feature)}>
+              <span>{title}{where && <small>{where.field}: {where.value}</small>}</span>
+              <small>{layers.find(({ id }) => id === feature.layerId)?.name}</small>
+            </button>
+          ))}
+        </div>
+      )}
+      <ul className="layer-list" hidden={deferred !== ''}>
         {layers.map((layer) => {
           const report = reports[layer.id]
           const visible = enabled.has(layer.id)

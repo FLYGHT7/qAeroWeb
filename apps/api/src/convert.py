@@ -6,6 +6,7 @@ Escribe layer-N.json en la carpeta de salida y describe el resultado por la sali
 Un problema del archivo se informa como {"error": ...} y termina con código 0.
 """
 
+import io
 import json
 import math
 import re
@@ -13,6 +14,7 @@ import resource
 import sys
 import xml.etree.ElementTree as ElementTree
 import zipfile
+import zlib
 from pathlib import Path, PurePosixPath
 
 MAX_UNPACKED = 100 * 1024 * 1024
@@ -186,9 +188,31 @@ def kml_color(style):
     return None
 
 
-def read_kml(path, name, epsg, warnings):
+def open_kml(path):
+    """Un KMZ es un ZIP con un KML dentro. Google Earth lo llama doc.kml; si no está, vale el primero más cercano a la raíz."""
+    if not zipfile.is_zipfile(path):
+        return path
     try:
-        root = ElementTree.parse(path).getroot()
+        with zipfile.ZipFile(path) as archive:
+            entries = [entry for entry in archive.infolist() if entry.filename.lower().endswith(".kml")
+                       and "__MACOSX" not in entry.filename and not entry.is_dir()]
+            if not entries:
+                raise ImportProblem("El KMZ no contiene ningún archivo .kml.")
+            entry = min(entries, key=lambda entry: (entry.filename.lower() != "doc.kml", entry.filename.count("/")))
+            if entry.file_size > MAX_UNPACKED:
+                raise ImportProblem("El contenido del KMZ supera 100 MB. Divide o simplifica la capa.")
+            return io.BytesIO(archive.read(entry))
+    except (RuntimeError, NotImplementedError):
+        raise ImportProblem("El KMZ tiene contraseña o usa una compresión que no se admite.")
+    except (zipfile.BadZipFile, zlib.error, EOFError, OSError, ValueError) as error:
+        print(error, file=sys.stderr)
+        raise ImportProblem("El KMZ está dañado. Vuelve a exportarlo.")
+
+
+def read_kml(path, name, epsg, warnings):
+    source = open_kml(path)
+    try:
+        root = ElementTree.parse(source).getroot()
     except ElementTree.ParseError as error:
         line, column = error.position
         raise ImportProblem(f"El KML está mal formado en la línea {line}, columna {column + 1}.")

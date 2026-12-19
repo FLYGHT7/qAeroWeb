@@ -96,7 +96,7 @@ test('the catalog lists only accessible projects and says which can be edited', 
 test('an editor creates, configures and shares a project', async () => {
   const { editor, outsider } = await cast()
   const created = await editor.send('POST', '/api/projects', { name: ' Aviación Ñandú ', bounds: [-88, 15, -87, 16] })
-  assert.deepEqual(created.body, { slug: 'aviacion-nandu', name: 'Aviación Ñandú', access: 'edit', bounds: [-88, 15, -87, 16], notice: '', layers: [] })
+  assert.deepEqual(created.body, { slug: 'aviacion-nandu', name: 'Aviación Ñandú', access: 'edit', canDelete: true, bounds: [-88, 15, -87, 16], notice: '', layers: [] })
   assert.equal((await editor.send('POST', '/api/projects', { name: 'Aviación Ñandú', bounds: [-88, 15, -87, 16] })).body.slug, 'aviacion-nandu-2')
   assert.equal((await editor.send('POST', '/api/projects', { name: '東京', bounds: [139, 35, 140, 36] })).body.slug, 'proyecto')
 
@@ -384,4 +384,23 @@ test('the published viewer refuses an unsafe configuration', async () => {
   const as = (rolsuper: boolean) => ({ query: async () => ({ rows: [{ rolsuper }] }) }) as unknown as pg.Pool
   await assert.rejects(refuseSuperuser(as(true)), /superusuario/)
   await refuseSuperuser(as(false))
+})
+
+test('only Admin or the editor who created a project can delete it', async () => {
+  const { admin, editor, viewer, outsider, anonymous } = await cast()
+  const remove = async ({ send }: { send: typeof admin.send }, slug: string) => (await send('DELETE', `/api/projects/${slug}`)).status
+  assert.equal(await remove(anonymous, 'propio'), 401)
+  assert.equal(await remove(outsider, 'propio'), 404)
+  assert.equal(await remove(viewer, 'propio'), 403)
+  assert.equal(await remove(editor, 'propio'), 403)
+  assert.equal(await remove(editor, 'ajeno'), 404)
+  const { body: own } = await editor.send('POST', '/api/projects', { name: 'Mío', bounds: [-88, 15, -87, 16] })
+  assert.equal(own.canDelete, true)
+  // Sin acceso, haberlo creado no basta.
+  await pool.query('DELETE FROM project_access WHERE project_slug = $1', [own.slug])
+  assert.equal(await remove(editor, own.slug), 404)
+  await grant(pool, own.slug, editor.id, 'edit')
+  assert.equal(await remove(editor, own.slug), 204)
+  assert.equal(await remove(admin, 'propio'), 204)
+  assert.deepEqual((await admin.send('GET', '/api/projects')).body.map(({ slug }: { slug: string }) => slug), ['ajeno'])
 })

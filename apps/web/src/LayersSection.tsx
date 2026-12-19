@@ -43,8 +43,8 @@ function ImportForm({ project, map, onImported }: {
           throw error
         }
       }}>
-        <Field label="Archivo" name="file" type="file" accept=".kml,.zip,.geojson,.json"
-          hint="KML, GeoJSON o Shapefile en ZIP, hasta 25 MB."
+        <Field label="Archivo" name="file" type="file" accept=".kml,.kmz,.zip,.geojson,.json"
+          hint="KML, KMZ, GeoJSON o Shapefile en ZIP, hasta 25 MB."
           onChange={() => { setNeedsEpsg(false); setResult(null) }} />
         {needsEpsg && (
           <Field label="Código EPSG del archivo" name="epsg" inputMode="numeric" pattern="\s*\d{4,6}\s*" autoComplete="off" autoFocus

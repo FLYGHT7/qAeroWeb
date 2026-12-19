@@ -11,7 +11,7 @@ import { inTransaction } from './db.ts'
 import { asName, asRecord, HttpError } from './http.ts'
 import { readProject, slugFor } from './projects.ts'
 
-const formats: Record<string, ImportFormat> = { kml: 'kml', zip: 'shapefile', geojson: 'geojson', json: 'geojson' }
+const formats: Record<string, ImportFormat> = { kml: 'kml', kmz: 'kml', zip: 'shapefile', geojson: 'geojson', json: 'geojson' }
 const palette = ['#00a2ff', '#f04452', '#ffb300', '#3ddc84', '#b36bff', '#ff7ac6']
 
 function asFile(value: unknown): { fileName: string; name: string; format: ImportFormat } {
@@ -22,7 +22,7 @@ function asFile(value: unknown): { fileName: string; name: string; format: Impor
   if (/^(shp|shx|dbf|prj|cpg)$/i.test(extension)) {
     throw new HttpError(422, 'Sube el Shapefile en un ZIP con sus archivos .shp, .shx, .dbf y .prj.')
   }
-  throw new HttpError(422, 'Sube un archivo KML, GeoJSON o un Shapefile en ZIP.')
+  throw new HttpError(422, 'Sube un archivo KML, KMZ, GeoJSON o un Shapefile en ZIP.')
 }
 
 function asEpsg(value: unknown): number | undefined {

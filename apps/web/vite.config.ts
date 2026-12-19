@@ -59,6 +59,8 @@ export default defineConfig(({ mode }) => {
         },
       },
     ],
+    // Del .env de la raíz, el navegador solo recibe las variables que empiezan por VITE_.
+    envDir: fileURLToPath(new URL('../../', import.meta.url)),
     define: { CESIUM_BASE_URL: JSON.stringify('/cesium/') },
     server: {
       host: '127.0.0.1',
@@ -73,6 +75,9 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       rolldownOptions: {
+        // Los controles de Cesium no se usan. Sin esto se incluirían igual, con una librería que evalúa texto
+        // como código, algo que la política de contenido (CSP) bloquea.
+        treeshake: { moduleSideEffects: [{ test: /@cesium[\\/]widgets/, sideEffects: false }] },
         output: { codeSplitting: { groups: [{ name: 'cesium', test: /node_modules[\\/](cesium|@cesium)[\\/]/ }] } },
       },
     },

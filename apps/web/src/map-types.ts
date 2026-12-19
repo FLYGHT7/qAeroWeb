@@ -19,6 +19,8 @@ export interface Feature {
   properties: Properties
 }
 
+export type Position = [longitude: number, latitude: number]
+
 /** Lo que los paneles pueden pedirle al mapa abierto. */
 export interface MapHandle {
   readView: () => Bounds | null
@@ -29,4 +31,7 @@ export interface MapHandle {
   zoom: (direction: 'in' | 'out') => void
   /** Quita la inclinación y el giro en 3D, sin cambiar de lugar. */
   topView: () => void
+  /** Atributos de los elementos de una capa ya dibujada. */
+  propertiesOf: (layerId: string) => readonly Properties[]
+  goToFeature: (feature: Feature) => void
 }

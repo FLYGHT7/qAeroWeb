@@ -29,6 +29,8 @@ npm run admin:create
 
 Si ya hay un Admin, el comando no cambia nada. Las demás cuentas se crean desde **Cuenta → Usuarios** con una contraseña temporal que cada persona puede cambiar.
 
+`VITE_CESIUM_ION_TOKEN` es opcional y solo hace falta en producción. El mapa funciona sin él. El navegador lo recibe, así que debe limitarse al dominio del visor y al permiso `assets:read`. Las demás variables de `.env` no llegan al navegador.
+
 | Rol | Proyectos | Compartir |
 | --- | --- | --- |
 | Admin | Ve y edita todos. | Da consulta a cuentas Viewer y edición a cuentas WebEditor. |
@@ -49,7 +51,7 @@ Admin y WebEditor importan desde **Proyecto → Capas**. El archivo se guarda co
 | --- | --- | --- |
 | GeoJSON (`.geojson`, `.json`) | Geometrías y atributos. Acepta el CRS declarado con un código EPSG o CRS84. | Estilos. |
 | Shapefile en ZIP | Geometrías y atributos. Requiere `.shp`, `.shx` y `.dbf`. Cada Shapefile del ZIP crea una capa. | Simbología `.sld`, `.lyr` y medidas M. |
-| KML | Geometrías, nombre, descripción y `ExtendedData`. Cada carpeta con elementos crea una capa. | Iconos, estilos por elemento, imágenes y enlaces a otros archivos. Se toma un color por capa. |
+| KML y KMZ | Geometrías, nombre, descripción y `ExtendedData`. Cada carpeta con elementos crea una capa. Del KMZ se lee `doc.kml` o, si no está, el `.kml` más cercano a la raíz. | Iconos, estilos por elemento, imágenes y enlaces a otros archivos. Se toma un color por capa. |
 
 - **Coordenadas.** Todo se convierte a WGS 84 con siete decimales. Si el archivo no declara su sistema o las coordenadas no encajan, el visor pide el código EPSG en lugar de adivinarlo.
 - **Alturas.** Se guardan como vienen en el archivo y el mapa dibuja las capas sobre el suelo. No se comprueba ni se convierte su referencia vertical.
@@ -66,6 +68,9 @@ La conversión está en `apps/api/src/convert.py`, en un proceso aparte, sin red
 - **Layers.** Enciende y apaga capas y muestra su leyenda. Estos cambios solo afectan a tu vista: al recargar vuelve lo guardado en el proyecto. Admin ve además el peso y los tiempos de cada capa.
 - **Ficha.** Al pulsar un elemento se resalta y se abre con todos sus atributos, tal como vienen en los datos. Si hay varios en ese punto, se listan hasta 20. Se cierra con **Escape**. El HTML de las descripciones KML se muestra como texto y nunca se ejecuta.
 - **Inclinación en 3D.** Arrastra con el botón derecho, con Ctrl + botón izquierdo o con dos dedos para inclinar y girar, como en `arcgis_qOLS`. También sirve el botón central. **Ver desde arriba** quita la inclinación sin cambiar de lugar. El terreno es plano, sin relieve. **Usar vista actual** guarda el lugar visto desde arriba, no la inclinación.
+- **Buscar.** El buscador de **Layers** revisa los nombres y atributos de las capas encendidas, sin distinguir tildes ni mayúsculas. Al elegir un resultado, el mapa lo encuadra y abre su ficha. Muestra hasta 50.
+- **Regla.** Mide por el suelo la distancia entre los puntos que pulses, en metros o kilómetros y en millas náuticas, en 2D y 3D. Se cierra con **Escape**.
+- **Eliminar proyecto.** En **Proyecto**, Admin y quien lo creó pueden borrarlo, con confirmación. Se borran sus capas, los archivos originales y los accesos. No se puede deshacer.
 - **Colores según un atributo.** En **Proyecto → Capas**, cada capa usa un color o uno por cada valor de un atributo, hasta 20 valores. El resto usa el color general. El número `5` y el texto `"5"` cuentan como el mismo valor. Los atributos con textos de más de 200 caracteres no se ofrecen.
 - **Leyenda.** Cada valor puede llevar un texto propio, por ejemplo «Prohibida» en lugar de `P`.
 - **Iconos.** Los marcadores de una capa pueden mostrar un símbolo de la lista. Son de [Lucide](https://lucide.dev/license), con licencia ISC.

@@ -54,6 +54,8 @@ export const createProject = (name: string, bounds: Bounds) => write<ViewerProje
 export const updateProject = (slug: string, changes: { name: string; bounds: Bounds; notice: string }) =>
   write<ViewerProject>('PATCH', projectPath(slug), changes)
 
+export const deleteProject = (slug: string) => write<void>('DELETE', projectPath(slug))
+
 const layerPath = (slug: string, id: string) => `${projectPath(slug)}/layers/${encodeURIComponent(id)}`
 
 export const getLayer = (slug: string, id: string, signal: AbortSignal) => call(`${layerPath(slug, id)}/geojson`, { signal })

@@ -1,20 +1,24 @@
 import { useEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 import {
-  CameraEventType, Cartesian2, Cartesian3, Cartographic, Color, ColorMaterialProperty, ConstantProperty, CustomDataSource,
-  EllipsoidTerrainProvider, GeoJsonDataSource, HeightReference, ImageryLayer, JulianDate, KeyboardEventModifier, Math as CesiumMath,
+  CameraEventType, Cartesian2, Cartesian3, Cartographic, CesiumWidget, Color, ColorMaterialProperty, ConstantProperty, CustomDataSource,
+  EllipsoidTerrainProvider, GeoJsonDataSource, HeightReference, ImageryLayer, Ion, JulianDate, KeyboardEventModifier, Math as CesiumMath,
   OpenStreetMapImageryProvider, PinBuilder, PolylineDashMaterialProperty, Rectangle, SceneMode, ScreenSpaceEventType,
-  UrlTemplateImageryProvider, VerticalOrigin, Viewer,
+  UrlTemplateImageryProvider, VerticalOrigin,
 } from 'cesium'
 import type { Entity, MaterialProperty, PolygonHierarchy, ScreenSpaceEventHandler } from 'cesium'
 import type { Bounds, LayerStyle, LayerSummary } from '../../../shared/viewer.ts'
 import { getLayer } from './api.ts'
 import { maximumPicks } from './map-types.ts'
 import { drawMarker, loadGlyphs, markerSize } from './markers.ts'
-import type { Basemap, Feature, LayerReport, MapHandle, MapMode } from './map-types.ts'
+import type { Basemap, Feature, LayerReport, MapHandle, MapMode, Position } from './map-types.ts'
+import { drawRuler } from './ruler.ts'
 import { simplify } from './simplify.ts'
 import { colorizer, hasOthers } from './symbology.ts'
 import type { Properties } from './symbology.ts'
+
+// Sin token propio no se usa el de demostración que trae Cesium.
+Ion.defaultAccessToken = import.meta.env.VITE_CESIUM_ION_TOKEN ?? ''
 
 interface Props {
   /** Cambiar el proyecto o su encuadre reinicia el mapa. Cambiar las capas no. */
@@ -27,6 +31,9 @@ interface Props {
   mode: MapMode
   basemap: Basemap
   selected: Feature | null
+  /** Puntos de la regla, o null si no se está midiendo. Mientras se mide, pulsar añade un punto. */
+  ruler: readonly Position[] | null
+  onRulerPoint: (point: Position) => void
   /** Elementos bajo el punto pulsado, de arriba abajo. Vacío si no hay ninguno. */
   onPick: (features: Feature[]) => void
   onLayerReport: (id: string, report: LayerReport) => void
@@ -44,7 +51,7 @@ interface LoadedLayer {
   failed?: boolean
 }
 
-function goTo(viewer: Viewer, [west, south, east, north]: Bounds) {
+function goTo(viewer: CesiumWidget, [west, south, east, north]: Bounds) {
   // Un punto no tiene extensión: se deja un margen mínimo a su alrededor.
   const margin = Math.max((east - west) * 0.15, (north - south) * 0.15, 0.005)
   viewer.camera.setView({ destination: Rectangle.fromDegrees(
@@ -54,7 +61,7 @@ function goTo(viewer: Viewer, [west, south, east, north]: Bounds) {
 }
 
 /** Punto del suelo en el centro de la vista 3D. Si ahí solo se ve cielo, el que está bajo la cámara. */
-function lookPoint(viewer: Viewer) {
+function lookPoint(viewer: CesiumWidget) {
   const { camera, canvas, globe } = viewer.scene
   const ray = camera.getPickRay(new Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2))
   const ground = ray && globe.pick(ray, viewer.scene)
@@ -63,18 +70,18 @@ function lookPoint(viewer: Viewer) {
 }
 
 /** Posición de la cámara para ver desde arriba lo que está en el centro, a la misma distancia. */
-function above(viewer: Viewer) {
+function above(viewer: CesiumWidget) {
   const { position, distance } = lookPoint(viewer)
   return Cartesian3.fromRadians(position.longitude, position.latitude, distance)
 }
 
-function topView(viewer: Viewer) {
+function topView(viewer: CesiumWidget) {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches
   viewer.camera.flyTo({ destination: above(viewer), duration: still ? 0 : 0.6 })
   viewer.scene.requestRender()
 }
 
-function zoom(viewer: Viewer, direction: 'in' | 'out') {
+function zoom(viewer: CesiumWidget, direction: 'in' | 'out') {
   const { camera, mode } = viewer.scene
   const distance = mode === SceneMode.SCENE2D ? camera.getMagnitude() : lookPoint(viewer).distance
   if (direction === 'in') camera.zoomIn(distance / 2)
@@ -82,7 +89,7 @@ function zoom(viewer: Viewer, direction: 'in' | 'out') {
   viewer.scene.requestRender()
 }
 
-function readView(viewer: Viewer): Bounds | null {
+function readView(viewer: CesiumWidget): Bounds | null {
   const { camera, canvas, mode } = viewer.scene
   let view: Rectangle | undefined
   if (mode === SceneMode.SCENE2D) {
@@ -170,6 +177,26 @@ function styleSource(
   }
 }
 
+/** Lugar del suelo bajo un punto de la pantalla. */
+function groundAt(viewer: CesiumWidget, position: Cartesian2): Position | null {
+  const { camera, globe, mode } = viewer.scene
+  const ray = mode === SceneMode.SCENE2D ? undefined : camera.getPickRay(position)
+  const ground = ray ? globe.pick(ray, viewer.scene) : camera.pickEllipsoid(position)
+  if (!ground) return null
+  const { longitude, latitude } = Cartographic.fromCartesian(ground)
+  return [CesiumMath.toDegrees(longitude), CesiumMath.toDegrees(latitude)]
+}
+
+function boundsOf(source: GeoJsonDataSource | undefined, index: number): Bounds | null {
+  const positions = (source?.entities.values ?? []).filter((entity) => featureIndex(entity) === index).flatMap((entity): Cartesian3[] => {
+    const point = entity.billboard && entity.position?.getValue(now)
+    return point ? [point] : entity.polyline?.positions?.getValue(now) ?? entity.polygon?.hierarchy?.getValue(now)?.positions ?? []
+  })
+  if (!positions.length) return null
+  const { west, south, east, north } = Rectangle.fromCartesianArray(positions)
+  return [west, south, east, north].map(CesiumMath.toDegrees) as Bounds
+}
+
 const ringsOf = ({ positions, holes }: PolygonHierarchy): Cartesian3[][] => [positions, ...holes.flatMap(ringsOf)]
 
 /** Dibuja en blanco el elemento elegido, encima de todas las capas. */
@@ -210,7 +237,7 @@ function highlight(target: CustomDataSource, source: GeoJsonDataSource | undefin
  * Cesium prepara las imágenes de los marcadores después del primer fotograma. Como el mapa solo se dibuja
  * cuando se pide, sin estos fotogramas el marcador no aparecería hasta mover la cámara.
  */
-function renderUntilSettled(viewer: Viewer) {
+function renderUntilSettled(viewer: CesiumWidget) {
   let frames = 10
   const unsubscribe = viewer.scene.postRender.addEventListener(() => {
     if (--frames > 0) viewer.scene.requestRender()
@@ -219,7 +246,7 @@ function renderUntilSettled(viewer: Viewer) {
   viewer.scene.requestRender()
 }
 
-function waitForFrame(viewer: Viewer, signal: AbortSignal): Promise<void> {
+function waitForFrame(viewer: CesiumWidget, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     let ready = false
     function cleanUp() {
@@ -253,16 +280,21 @@ function waitForFrame(viewer: Viewer, signal: AbortSignal): Promise<void> {
 }
 
 export default function MapView({
-  slug, initialBounds, layers, map, enabled, mode, basemap, selected, onPick, onLayerReport, onBasemapError, onMapError,
+  slug, initialBounds, layers, map, enabled, mode, basemap, selected, ruler, onRulerPoint, onPick, onLayerReport, onBasemapError, onMapError,
 }: Props) {
   const host = useRef<HTMLDivElement>(null)
-  const activeViewer = useRef<Viewer | null>(null)
+  const activeViewer = useRef<CesiumWidget | null>(null)
   const loaded = useRef(new Map<string, LoadedLayer>())
   const current = useRef({ layers, enabled })
   const pending = useRef<AbortController | null>(null)
   const selection = useRef<CustomDataSource | null>(null)
+  const rulerMarks = useRef<CustomDataSource | null>(null)
   const pick = useRef(onPick)
-  useEffect(() => { pick.current = onPick }, [onPick])
+  const addPoint = useRef<((point: Position) => void) | null>(null)
+  useEffect(() => {
+    pick.current = onPick
+    addPoint.current = ruler && onRulerPoint
+  }, [onPick, ruler, onRulerPoint])
 
   useEffect(() => {
     const container = document.createElement('div')
@@ -270,13 +302,11 @@ export default function MapView({
     host.current?.append(container)
     const abort = new AbortController()
     const entries = loaded.current
-    let viewer: Viewer
+    let viewer: CesiumWidget
     try {
-      viewer = new Viewer(container, {
-        animation: false, timeline: false, baseLayerPicker: false,
-        homeButton: false, geocoder: false, fullscreenButton: false,
-        sceneModePicker: false, navigationHelpButton: false, selectionIndicator: false,
-        infoBox: false, baseLayer: false, terrainProvider: new EllipsoidTerrainProvider(),
+      // Viewer añade controles que no se usan y una librería que la política de contenido (CSP) bloquea.
+      viewer = new CesiumWidget(container, {
+        baseLayer: false, terrainProvider: new EllipsoidTerrainProvider(),
         sceneMode: SceneMode.SCENE2D, requestRenderMode: true, maximumRenderTimeChange: Infinity,
       })
       viewer.camera.setView({ destination: Rectangle.fromDegrees(...initialBounds) })
@@ -298,9 +328,17 @@ export default function MapView({
     const marks = new CustomDataSource('Selección')
     selection.current = marks
     void viewer.dataSources.add(marks)
+    const measures = new CustomDataSource('Regla')
+    rulerMarks.current = measures
+    void viewer.dataSources.add(measures)
     // El doble clic de Cesium sigue a la entidad con la cámara.
     viewer.screenSpaceEventHandler.removeInputAction(ScreenSpaceEventType.LEFT_DOUBLE_CLICK)
     viewer.screenSpaceEventHandler.setInputAction(({ position }: ScreenSpaceEventHandler.PositionedEvent) => {
+      if (addPoint.current) {
+        const point = groundAt(viewer, position)
+        if (point) addPoint.current(point)
+        return
+      }
       const places = new Map(current.current.layers.map(({ id }, place) => [id, place]))
       const features = new Map<string, { feature: Feature; place: number }>()
       for (const { id: entity } of viewer.scene.drillPick(position, maximumPicks * 2, 5, 5) as { id?: Entity }[]) {
@@ -324,6 +362,11 @@ export default function MapView({
       },
       zoom: (direction) => zoom(viewer, direction),
       topView: () => topView(viewer),
+      propertiesOf: (layerId) => entries.get(layerId)?.source ? entries.get(layerId)?.properties ?? [] : [],
+      goToFeature: ({ layerId, index }) => {
+        const bounds = boundsOf(entries.get(layerId)?.source, index)
+        if (bounds) goTo(viewer, bounds)
+      },
     }
     map.current = handle
     return () => {
@@ -332,6 +375,7 @@ export default function MapView({
       entries.clear()
       activeViewer.current = null
       selection.current = null
+      rulerMarks.current = null
       pending.current = null
       viewer.destroy()
       container.remove()
@@ -398,7 +442,7 @@ export default function MapView({
           if (source && dataSources.contains(source)) dataSources.raiseToTop(source)
         }
       }
-      if (selection.current && dataSources.contains(selection.current)) dataSources.raiseToTop(selection.current)
+      for (const marks of [selection.current, rulerMarks.current]) if (marks && dataSources.contains(marks)) dataSources.raiseToTop(marks)
     }
 
     const ids = new Set(layers.map(({ id }) => id))
@@ -487,6 +531,14 @@ export default function MapView({
     highlight(selection.current, entry?.source ?? entry?.previous, selected?.index ?? -1)
     renderUntilSettled(viewer)
   }, [selected, slug, initialBounds])
+
+  useEffect(() => {
+    const viewer = activeViewer.current
+    if (!viewer || !rulerMarks.current) return
+    drawRuler(rulerMarks.current, ruler ?? [])
+    viewer.canvas.style.cursor = ruler ? 'crosshair' : ''
+    renderUntilSettled(viewer)
+  }, [ruler, slug, initialBounds])
 
   return <div ref={host} className="map-host" aria-label="Mapa del proyecto" />
 }

@@ -25,7 +25,7 @@ button[aria-pressed="true"] { background: #0071e3; border-color: #439af5; color:
 .viewer, .map-host, .map-canvas { position: absolute; inset: 0; overflow: hidden; }
 /* Espacio que los paneles acoplados quitan al mapa. Los controles y los créditos se apartan. */
 .viewer { isolation: isolate; --map-left: 8px; --map-right: 8px; }
-.cesium-viewer-bottom { left: var(--map-left) !important; right: var(--map-right) !important; }
+.cesium-widget-credits { left: var(--map-left) !important; right: var(--map-right) !important; }
 /* Mismo material que arcgis_qOLS: oscuro para que el texto se lea sobre un mapa claro. */
 .glass, .notice {
   background: linear-gradient(180deg, rgb(255 255 255 / 7%), transparent 7rem) rgb(28 28 32 / 84%);
@@ -93,6 +93,24 @@ select option { background: #24242a; }
 .status-center button { margin-top: 9px; }
 .map-notice { position: absolute; left: calc(var(--map-left) + 2px); bottom: 44px; max-width: min(360px, calc(100% - 20px)); font-size: .86rem; }
 
+.ruler {
+  position: absolute;
+  z-index: 2;
+  bottom: 44px;
+  left: var(--map-left);
+  right: var(--map-right);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  width: fit-content;
+  max-width: 540px;
+  margin-inline: auto;
+  padding: 10px 14px;
+  border-radius: 22px;
+}
+.ruler p { font-variant-numeric: tabular-nums; }
+
 .panel {
   position: absolute;
   z-index: 3;
@@ -125,6 +143,8 @@ select option { background: #24242a; }
 .picks, .pick-list { display: grid; gap: 4px; }
 .pick-list { max-height: 190px; overflow-y: auto; }
 .pick-list button:focus-visible { outline-offset: -2px; }
+.picks button small { display: block; }
+.picks button > small { text-align: right; }
 .picks button {
   display: flex;
   align-items: center;
@@ -181,6 +201,8 @@ legend { padding: 0 0 6px; font-weight: 600; }
 .primary { background: #0071e3; border-color: #439af5; color: #fff; min-height: 38px; padding-inline: 16px; }
 .primary:hover { background-color: #1a82ee; }
 .primary:disabled { opacity: .6; cursor: progress; }
+.danger { color: #ffc2c8; border-color: #ff8f9a80; }
+.danger:hover { background-color: #f0445240; }
 .result:empty, fieldset small:empty { display: none; }
 .error { color: #ffc2c8; }
 

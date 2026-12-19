@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { LayerSummary } from '../../../shared/viewer.ts'
+import { distanceText } from '../src/distance.ts'
+import { maximumResults, search } from '../src/search.ts'
+
+const layer = (id: string): LayerSummary => ({ id, name: id, visible: true, style: { color: '#ffffff', fillOpacity: 1, outline: 'none' } })
+const data: Record<string, object[]> = {
+  aero: [{ Nombre: 'La Ceiba', OACI: 'MHLC' }, { Nombre: 'Golosón', Departamento: 'La Ceiba' }, { Nombre: 'Aeródromo Ceiba Sur' }],
+  zonas: [{ radio: 5 }, { description: 'ceiba '.repeat(60) }],
+}
+const find = (query: string) => search(query, [layer('aero'), layer('zonas')], (id) => data[id] as Record<string, unknown>[])
+
+test('search ignores accents and case and puts names first', () => {
+  assert.deepEqual(find('  CEIBA ').results.map(({ title, where }) => [title, where?.field]),
+    [['La Ceiba', undefined], ['Aeródromo Ceiba Sur', undefined], ['Golosón', 'Departamento']])
+  assert.equal(find('la ce').results[0].title, 'La Ceiba')
+  assert.equal(find('goloson').results[0].feature.index, 1)
+  assert.deepEqual(find('mhlc').results[0].where, { field: 'OACI', value: 'MHLC' })
+  assert.deepEqual(find('5').results.map(({ title, feature }) => [title, feature.layerId]), [['Elemento 1', 'zonas']])
+  assert.equal(find('   ').total, 0)
+})
+
+test('long result lists are cut but counted', () => {
+  const many = Array.from({ length: 80 }, (_, index) => ({ name: `Punto ${index}` }))
+  const { results, total } = search('punto', [layer('a')], () => many)
+  assert.deepEqual([results.length, total], [maximumResults, 80])
+})
+
+test('distances use metres, kilometres and nautical miles', () => {
+  assert.equal(distanceText(0), '0 m · 0,00 NM')
+  assert.equal(distanceText(926), '926 m · 0,50 NM')
+  assert.equal(distanceText(3000), '3,00 km · 1,62 NM')
+  assert.equal(distanceText(250_000), '250,0 km · 135,0 NM')
+})

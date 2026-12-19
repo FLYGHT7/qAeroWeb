@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import type { ImportResult, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
-import { ArrowDownToDot, CircleUser, FolderPlus, Info, Layers, Minus, Plus, RotateCcw, SlidersHorizontal } from 'lucide-react'
+import { ArrowDownToDot, CircleUser, FolderPlus, Info, Layers, Minus, Plus, RotateCcw, Ruler, SlidersHorizontal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { AccountPanel, Login, TemporaryPassword, UsersPanel } from './AccountPanels.tsx'
 import { ApiError, getProject, getSession, listProjects, watchSession } from './api.ts'
@@ -9,8 +9,10 @@ import { forgetNotices, markRead, NoticeDialog, wasRead } from './NoticeDialog.t
 import { FeaturePanel } from './FeaturePanel.tsx'
 import type { Picked } from './FeaturePanel.tsx'
 import { LayersPanel } from './LayersPanel.tsx'
-import type { Basemap, Feature, LayerReport, MapHandle, MapMode } from './map-types.ts'
+import type { Basemap, Feature, LayerReport, MapHandle, MapMode, Position } from './map-types.ts'
 import { NewProjectPanel, ProjectPanel } from './ProjectPanels.tsx'
+import { RulerBar } from './RulerBar.tsx'
+import { search } from './search.ts'
 import { useMediaQuery } from './use-media-query.ts'
 
 const MapView = lazy(() => import('./MapView.tsx'))
@@ -18,10 +20,10 @@ const MapView = lazy(() => import('./MapView.tsx'))
 /** Solo hay un panel abierto a la vez. */
 type PanelName = 'layers' | 'project' | 'new' | 'account' | 'users' | null
 
-function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, onSaved }: {
+function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, onSaved, onDeleted }: {
   project: ViewerProject; user: SessionUser; panel: PanelName; setPanel: (panel: PanelName) => void
   map: RefObject<MapHandle | null>; picked: Picked | null; setPicked: (picked: Picked | null) => void
-  onSaved: (project: ViewerProject) => void
+  onSaved: (project: ViewerProject) => void; onDeleted: () => void
 }) {
   // Guardar otro encuadre no debe mover el mapa abierto.
   const [initialBounds] = useState(project.bounds)
@@ -36,6 +38,8 @@ function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, on
     setReports((current) => ({ ...current, [id]: report }))
   }, [])
   const onPick = useCallback((features: Feature[]) => setPicked(features.length ? { features, index: 0 } : null), [setPicked])
+  const [ruler, setRuler] = useState<Position[] | null>(null)
+  const addPoint = useCallback((point: Position) => setRuler((current) => current && [...current, point]), [])
   const closeFeature = useCallback(() => setPicked(null), [setPicked])
 
   // La ficha solo trata de lo que se ve: ocultar o eliminar una capa quita sus elementos.
@@ -45,6 +49,9 @@ function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, on
     if (shown.length === picked.features.length) return
     setPicked(shown.length ? { features: shown, index: Math.max(0, shown.indexOf(picked.features[picked.index])) } : null)
   }, [picked, enabled, project.layers, setPicked])
+
+  const find = (query: string) =>
+    search(query, project.layers.filter(({ id }) => enabled.has(id)), (id) => map.current?.propertiesOf(id) ?? [])
 
   function toggle(id: string, checked: boolean) {
     setEnabled((current) => {
@@ -72,6 +79,7 @@ function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, on
         <MapView
           slug={project.slug} initialBounds={initialBounds} layers={project.layers} map={map} enabled={enabled} mode={mode} basemap={basemap}
           selected={picked ? picked.features[picked.index] : null} onPick={onPick}
+          ruler={ruler} onRulerPoint={addPoint}
           onLayerReport={onLayerReport} onBasemapError={setBasemapError} onMapError={setMapError}
         />
       </Suspense>
@@ -96,6 +104,10 @@ function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, on
           <button type="button" className="icon" aria-label="Vista inicial" title="Vista inicial" onClick={() => map.current?.show(project.bounds)}>
             <RotateCcw aria-hidden size={16} />
           </button>
+          <button type="button" className="icon" aria-label="Medir distancia" title="Medir distancia" aria-pressed={ruler !== null}
+            onClick={() => { setRuler(ruler ? null : []); closeFeature() }}>
+            <Ruler aria-hidden size={16} />
+          </button>
           {mode === '3D' && (
             <button type="button" className="icon" aria-label="Ver desde arriba" title="Ver desde arriba" onClick={() => map.current?.topView()}>
               <ArrowDownToDot aria-hidden size={16} />
@@ -112,12 +124,13 @@ function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, on
       </div>
       {panel === 'project' && project.access === 'edit' && (
         <ProjectPanel
-          project={project} user={user} map={map} onClose={() => setPanel(null)} onSaved={onSaved} onImported={imported}
+          project={project} user={user} map={map} onClose={() => setPanel(null)} onSaved={onSaved} onImported={imported} onDeleted={onDeleted}
         />
       )}
       {panel === 'layers' && (
         <LayersPanel
           layers={project.layers} enabled={enabled} reports={reports} showMetrics={user.role === 'admin'}
+          find={find} onFound={(feature) => { setPicked({ features: [feature], index: 0 }); map.current?.goToFeature(feature) }}
           onToggle={toggle} onClose={() => setPanel(null)}
         />
       )}
@@ -133,7 +146,10 @@ function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, on
           setNoticeOpen(false)
         }} />
       )}
-      {notice && <p className="notice map-notice" role="status">{notice}</p>}
+      {ruler && (
+        <RulerBar points={ruler} onUndo={() => setRuler(ruler.slice(0, -1))} onClear={() => setRuler([])} onClose={() => setRuler(null)} />
+      )}
+      {notice && !ruler && <p className="notice map-notice" role="status">{notice}</p>}
     </>
   )
 }
@@ -197,6 +213,13 @@ function Workspace({ user, onLogout, onOwnChange }: {
     setPanel('project')
   }
 
+  function deleted() {
+    const rest = projects.filter((entry) => entry.slug !== slug)
+    setProjects(rest)
+    setSlug(rest[0]?.slug ?? '')
+    setPanel(null)
+  }
+
   // En pantallas angostas la ficha ocupa el lugar del panel, que vuelve al cerrarla.
   const covered = narrow && picked !== null
   const open = covered ? null : panel
@@ -239,7 +262,7 @@ function Workspace({ user, onLogout, onOwnChange }: {
       ) : shown ? (
         <ProjectMap
           key={shown.slug} project={shown} user={user} panel={panel} setPanel={setPanel} map={map}
-          picked={picked} setPicked={setPicked} onSaved={saved}
+          picked={picked} setPicked={setPicked} onSaved={saved} onDeleted={deleted}
         />
       ) : (
         <p className="notice status-center" role="status">

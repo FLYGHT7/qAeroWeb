@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { RefObject } from 'react'
 import type { Access, Bounds, ImportResult, ProjectMember, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
+import { DeleteProject } from './DeleteProject.tsx'
 import { LayersSection } from './LayersSection.tsx'
 import type { MapHandle } from './map-types.ts'
 import { addMember, createProject, listMembers, removeMember, updateProject } from './api.ts'
@@ -80,9 +81,10 @@ function Members({ slug, isAdmin }: { slug: string; isAdmin: boolean }) {
   )
 }
 
-export function ProjectPanel({ project, user, map, onClose, onSaved, onImported }: {
+export function ProjectPanel({ project, user, map, onClose, onSaved, onImported, onDeleted }: {
   project: ViewerProject; user: SessionUser; map: RefObject<MapHandle | null>
   onClose: () => void; onSaved: (project: ViewerProject) => void; onImported: (result: ImportResult) => void
+  onDeleted: () => void
 }) {
   const [bounds, setBounds] = useState(project.bounds)
   const [viewNote, setViewNote] = useState('')
@@ -117,6 +119,7 @@ export function ProjectPanel({ project, user, map, onClose, onSaved, onImported 
       </ActionForm>
       <LayersSection project={project} map={map} onSaved={onSaved} onImported={onImported} />
       <Members slug={project.slug} isAdmin={user.role === 'admin'} />
+      {project.canDelete && <DeleteProject project={project} onDeleted={onDeleted} />}
     </Panel>
   )
 }

@@ -35,7 +35,7 @@ Diferencias:
 - Las líneas tienen 2 px y son opacas. En el original las de las zonas miden 1 px y todas son algo transparentes.
 - El mapa en 2D usa otra proyección, así que las formas se ven un 3,5 % más anchas respecto a su altura que en el original.
 - El mapa base es Satélite o Calles. El original abre con uno oscuro de CARTO que el 19 de diciembre de 2026 mostraba «API KEY REQUIRED» sobre todo el mapa.
-- No incluye la regla, la ubicación del usuario ni la carga temporal de archivos locales.
+- No incluye la ubicación del usuario ni la carga temporal de archivos locales.
 
 ## Guion de la demo
 
@@ -53,7 +53,6 @@ El recorrido se probó completo en Chrome sobre una base desechable. Las cuentas
 
 ## Pendientes para uso real
 
-- Eliminar proyectos desde la interfaz. Hoy no se puede.
 - Elegir elementos del mapa con el teclado. Los paneles, los controles y el aviso sí se recorren con él.
 - Una fuente de Áreas Protegidas con las tildes correctas.
 - Confirmar la vigencia de los datos aeronáuticos y quién los actualiza.

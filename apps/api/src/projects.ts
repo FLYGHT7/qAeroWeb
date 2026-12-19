@@ -32,9 +32,14 @@ export function slugFor(name: string, fallback: string): string {
   return slug || fallback
 }
 
+/** Solo Admin y quien creó el proyecto pueden borrarlo. A quien solo lo edita se le compartió. $1 es la cuenta y $2 su rol. */
+const deleteColumn = `($2 = 'admin' OR ($2 = 'web_editor' AND p.created_by = $1 AND EXISTS (
+  SELECT 1 FROM project_access a WHERE a.project_slug = p.slug AND a.user_id = $1 AND a.access = 'edit'
+))) IS TRUE`
+
 export async function readProject(db: Database, user: SessionUser, slug: string): Promise<ViewerProject> {
   const { rows: [project] } = await db.query<Omit<ViewerProject, 'layers'>>(
-    `SELECT p.slug, p.name, ${accessColumn} AS access, p.bounds, p.notice FROM projects p WHERE p.slug = $3`,
+    `SELECT p.slug, p.name, ${accessColumn} AS access, ${deleteColumn} AS "canDelete", p.bounds, p.notice FROM projects p WHERE p.slug = $3`,
     [user.id, user.role, slug],
   )
   if (!project?.access) throw new HttpError(404, 'Proyecto no encontrado.')
@@ -99,6 +104,15 @@ export function createProjectsRouter(pool: pg.Pool) {
       [slug, name, bounds, notice],
     )
     res.json(await readProject(pool, user, slug))
+  })
+
+  router.delete('/:slug', async (req, res) => {
+    const user = currentUser(res)
+    const slug = await requireAccess(pool, user, req.params.slug, 'edit')
+    // Las capas, los archivos originales y los accesos se borran con él.
+    const { rowCount } = await pool.query(`DELETE FROM projects p WHERE p.slug = $3 AND ${deleteColumn}`, [user.id, user.role, slug])
+    if (!rowCount) throw new HttpError(403, 'Solo Admin o quien creó el proyecto puede eliminarlo.')
+    res.sendStatus(204)
   })
 
   router.get('/:slug/layers/:id/geojson', async (req, res) => {
