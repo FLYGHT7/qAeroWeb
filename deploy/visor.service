@@ -1,0 +1,50 @@
+[Unit]
+Description=Fligh7 web viewer API (Node)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=visor
+Group=visor
+WorkingDirectory=/srv/visor/current/apps/api
+# systemd lo lee como root: el proceso no puede abrirlo.
+EnvironmentFile=/etc/visor/visor.env
+Environment=NODE_ENV=production
+ExecStart=/usr/local/bin/node src/server.ts
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=15
+UMask=0077
+
+# El visor y el conversor de archivos solo hablan con Nginx y PostgreSQL, en esta misma máquina.
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+InaccessiblePaths=-/srv/flight7 -/srv/checklists -/srv/qols -/etc/flight7 -/etc/checklists -/etc/qols -/etc/visor -/srv/visor/backups
+MemoryMax=1G
+TasksMax=128
+# MemoryDenyWriteExecute no se usa: el motor de JavaScript necesita memoria ejecutable.
+
+[Install]
+WantedBy=multi-user.target

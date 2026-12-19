@@ -13,7 +13,7 @@
     "db:seed": "npm run seed -w @fligh7/viewer-api",
     "db:seed:pilot": "npm run seed -w @fligh7/viewer-api -- --pilot",
     "typecheck": "tsc --noEmit && npm run typecheck --workspaces",
-    "build": "npm run build -w @fligh7/viewer-web",
+    "build": "npm run build -w @fligh7/viewer-web && node --env-file-if-exists=.env scripts/check-build.ts",
     "test": "npm test --workspaces"
   },
   "devDependencies": {

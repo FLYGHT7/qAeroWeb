@@ -1,0 +1,1 @@
+visor-deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart visor.service

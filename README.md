@@ -145,3 +145,7 @@ Medianas locales hasta dibujarse, en Chrome 159 sin ventana con la GPU NVIDIA:
 - Las nueve capas a la vez: 3 s sin contorno en Áreas Protegidas y 4,2 s con él.
 
 **Fase 5.** Los dos proyectos del piloto se compararon con sus fuentes y con el mapa original, y la demo se recorrió completa con las tres cuentas. Medianas de cinco cargas de Honduras Drone Map con contorno continuo: 4,1 s con las siete capas iniciales y 4,2 s con las nueve. Se corrigió un fallo anterior: al apagar y encender una capa de marcadores, no reaparecían hasta mover el mapa. [Detalle](planes/05-piloto-y-demo.md)
+
+## Despliegue
+
+La instalación en la VPS y cómo publicar una versión están en [`deploy/README.md`](deploy/README.md). `npm run build` falla si el resultado contiene un token ajeno, un valor privado de `.env` o mapas de código.

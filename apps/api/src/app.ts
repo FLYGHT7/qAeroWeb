@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import express from 'express'
 import type pg from 'pg'
 import { createAuthentication, currentUser, protectWrites, requireRole } from './auth.ts'
@@ -14,8 +15,18 @@ const pendingMessages = {
   setup: 'Configura la verificación en dos pasos para continuar.',
 }
 
+/** El commit publicado. El instalador lo escribe y lo comprueba después de arrancar. */
+function readRevision(): string | undefined {
+  try {
+    return readFileSync(new URL('../../../REVISION', import.meta.url), 'utf8').trim()
+  } catch {
+    return undefined
+  }
+}
+
 export function createApp(pool: pg.Pool, config: AppConfig) {
   const app = express()
+  const revision = readRevision()
   app.disable('x-powered-by')
   // Nginx corre en la misma máquina. Solo a él se le cree la dirección de quien llama.
   app.set('trust proxy', config.behindProxy ? 'loopback' : false)
@@ -34,7 +45,7 @@ export function createApp(pool: pg.Pool, config: AppConfig) {
   app.get('/api/health', async (_req, res) => {
     try {
       await pool.query('SELECT 1')
-      res.json({ status: 'ok', db: 'ok' })
+      res.json({ status: 'ok', db: 'ok', revision })
     } catch {
       res.status(503).json({ status: 'unavailable', db: 'unavailable' })
     }

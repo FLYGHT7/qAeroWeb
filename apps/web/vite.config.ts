@@ -25,6 +25,17 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       {
+        // Cesium incluye un token de demostración de su cuenta. El visor usa el suyo o ninguno.
+        name: 'viewer-without-demo-token',
+        apply: 'build',
+        transform(code, id) {
+          if (!/@cesium[\\/]engine[\\/]Source[\\/]Core[\\/]Ion\.js$/.test(id)) return
+          const clean = code.replace(/"eyJ[\w.-]+"/, '""')
+          if (clean === code) this.error('No se encontró el token de demostración de Cesium. Revisa dónde está ahora.')
+          return { code: clean, map: null }
+        },
+      },
+      {
         name: 'viewer-cesium-assets',
         configureServer(server) {
           server.middlewares.use('/cesium', (req, res, next) => {
