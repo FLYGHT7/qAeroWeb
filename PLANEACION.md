@@ -83,6 +83,7 @@ Los proyectos nuevos nacen sin capas. El orden, el nombre y el estilo de las cap
 - [x] Comparar encuadre, geometría, atributos y simbología con las fuentes. Verificar que se muestran los avisos aplicables del mapa original. [Honduras Drone Map](https://flyght7.com/hondurasdronemap/map.html)
 - [x] Demostrar el flujo completo. Admin o WebEditor crea un proyecto, importa los tres formatos iniciales y da acceso a una cuenta Viewer. Viewer inicia sesión, abre un proyecto compartido, cambia entre 2D y 3D y alterna capas desde **Layers**.
 - [x] Probar una importación inválida, un intento de edición como Viewer y un acceso directo a datos sin permiso. Registrar los ajustes pendientes para uso real.
+- [x] Inclinar y girar la vista 3D con los mismos gestos que `arcgis_qOLS`, y volver a verla desde arriba.
 
 [Procedencia, comparación, guion de la demo y pendientes](planes/05-piloto-y-demo.md)
 

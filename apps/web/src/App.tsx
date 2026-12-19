@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import type { ImportResult, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
-import { CircleUser, FolderPlus, Info, Layers, Minus, Plus, RotateCcw, SlidersHorizontal } from 'lucide-react'
+import { ArrowDownToDot, CircleUser, FolderPlus, Info, Layers, Minus, Plus, RotateCcw, SlidersHorizontal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { AccountPanel, Login, UsersPanel } from './AccountPanels.tsx'
 import { ApiError, getProject, getSession, listProjects, watchSession } from './api.ts'
@@ -78,7 +78,8 @@ function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, on
       <div className="map-controls">
         <div className="glass control-group" role="group" aria-label="Vista del mapa">
           {(['2D', '3D'] as const).map((value) => (
-            <button key={value} type="button" aria-pressed={mode === value} onClick={() => setMode(value)}>{value}</button>
+            <button key={value} type="button" aria-pressed={mode === value}
+              title={value === '3D' ? 'Inclina y gira con el botón derecho, Ctrl + arrastrar o dos dedos' : undefined} onClick={() => setMode(value)}>{value}</button>
           ))}
         </div>
         <div className="glass control-group" role="group" aria-label="Mapa base">
@@ -95,6 +96,11 @@ function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, on
           <button type="button" className="icon" aria-label="Vista inicial" title="Vista inicial" onClick={() => map.current?.show(project.bounds)}>
             <RotateCcw aria-hidden size={16} />
           </button>
+          {mode === '3D' && (
+            <button type="button" className="icon" aria-label="Ver desde arriba" title="Ver desde arriba" onClick={() => map.current?.topView()}>
+              <ArrowDownToDot aria-hidden size={16} />
+            </button>
+          )}
         </div>
         {project.notice && (
           <div className="glass control-group">

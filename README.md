@@ -65,6 +65,7 @@ La conversión está en `apps/api/src/convert.py`, en un proceso aparte, sin red
 - **Paneles.** Desde 1100 px de ancho quedan acoplados a los lados, como en `arcgis_qOLS`. Por debajo se abre uno a la vez sobre el mapa.
 - **Layers.** Enciende y apaga capas y muestra su leyenda. Estos cambios solo afectan a tu vista: al recargar vuelve lo guardado en el proyecto. Admin ve además el peso y los tiempos de cada capa.
 - **Ficha.** Al pulsar un elemento se resalta y se abre con todos sus atributos, tal como vienen en los datos. Si hay varios en ese punto, se listan hasta 20. Se cierra con **Escape**. El HTML de las descripciones KML se muestra como texto y nunca se ejecuta.
+- **Inclinación en 3D.** Arrastra con el botón derecho, con Ctrl + botón izquierdo o con dos dedos para inclinar y girar, como en `arcgis_qOLS`. También sirve el botón central. **Ver desde arriba** quita la inclinación sin cambiar de lugar. El terreno es plano, sin relieve. **Usar vista actual** guarda el lugar visto desde arriba, no la inclinación.
 - **Colores según un atributo.** En **Proyecto → Capas**, cada capa usa un color o uno por cada valor de un atributo, hasta 20 valores. El resto usa el color general. El número `5` y el texto `"5"` cuentan como el mismo valor. Los atributos con textos de más de 200 caracteres no se ofrecen.
 - **Leyenda.** Cada valor puede llevar un texto propio, por ejemplo «Prohibida» en lugar de `P`.
 - **Iconos.** Los marcadores de una capa pueden mostrar un símbolo de la lista. Son de [Lucide](https://lucide.dev/license), con licencia ISC.

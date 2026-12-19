@@ -27,4 +27,6 @@ export interface MapHandle {
   /** Muestra exactamente este encuadre. */
   show: (bounds: Bounds) => void
   zoom: (direction: 'in' | 'out') => void
+  /** Quita la inclinación y el giro en 3D, sin cambiar de lugar. */
+  topView: () => void
 }

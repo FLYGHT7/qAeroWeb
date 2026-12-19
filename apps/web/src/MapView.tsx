@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 import {
-  Cartesian2, Cartesian3, Cartographic, Color, ColorMaterialProperty, ConstantProperty, CustomDataSource,
-  EllipsoidTerrainProvider, GeoJsonDataSource, HeightReference, ImageryLayer, JulianDate, Math as CesiumMath,
+  CameraEventType, Cartesian2, Cartesian3, Cartographic, Color, ColorMaterialProperty, ConstantProperty, CustomDataSource,
+  EllipsoidTerrainProvider, GeoJsonDataSource, HeightReference, ImageryLayer, JulianDate, KeyboardEventModifier, Math as CesiumMath,
   OpenStreetMapImageryProvider, PinBuilder, PolylineDashMaterialProperty, Rectangle, SceneMode, ScreenSpaceEventType,
   UrlTemplateImageryProvider, VerticalOrigin, Viewer,
 } from 'cesium'
@@ -53,9 +53,30 @@ function goTo(viewer: Viewer, [west, south, east, north]: Bounds) {
   viewer.scene.requestRender()
 }
 
+/** Punto del suelo en el centro de la vista 3D. Si ahí solo se ve cielo, el que está bajo la cámara. */
+function lookPoint(viewer: Viewer) {
+  const { camera, canvas, globe } = viewer.scene
+  const ray = camera.getPickRay(new Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2))
+  const ground = ray && globe.pick(ray, viewer.scene)
+  if (!ground) return { position: camera.positionCartographic, distance: camera.positionCartographic.height }
+  return { position: Cartographic.fromCartesian(ground), distance: Cartesian3.distance(camera.positionWC, ground) }
+}
+
+/** Posición de la cámara para ver desde arriba lo que está en el centro, a la misma distancia. */
+function above(viewer: Viewer) {
+  const { position, distance } = lookPoint(viewer)
+  return Cartesian3.fromRadians(position.longitude, position.latitude, distance)
+}
+
+function topView(viewer: Viewer) {
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+  viewer.camera.flyTo({ destination: above(viewer), duration: still ? 0 : 0.6 })
+  viewer.scene.requestRender()
+}
+
 function zoom(viewer: Viewer, direction: 'in' | 'out') {
   const { camera, mode } = viewer.scene
-  const distance = mode === SceneMode.SCENE2D ? camera.getMagnitude() : camera.positionCartographic.height
+  const distance = mode === SceneMode.SCENE2D ? camera.getMagnitude() : lookPoint(viewer).distance
   if (direction === 'in') camera.zoomIn(distance / 2)
   else camera.zoomOut(distance)
   viewer.scene.requestRender()
@@ -72,7 +93,12 @@ function readView(viewer: Viewer): Bounds | null {
     const [southWest, northEast] = corners.map((corner) => Cartographic.fromCartesian(corner!))
     view = new Rectangle(southWest.longitude, southWest.latitude, northEast.longitude, northEast.latitude)
   } else {
+    // Con la cámara inclinada, el área visible llega casi al horizonte. Se mide el mismo lugar visto desde arriba.
+    const destination = camera.position.clone()
+    const orientation = { direction: camera.direction.clone(), up: camera.up.clone() }
+    camera.setView({ destination: above(viewer) })
     view = camera.computeViewRectangle()
+    camera.setView({ destination, orientation })
   }
   if (!view) return null
   const [west, south, east, north] = [view.west, view.south, view.east, view.north]
@@ -260,6 +286,13 @@ export default function MapView({
       container.remove()
       return
     }
+    // Los mismos gestos que arcgis_qOLS: en 3D, el botón derecho o Ctrl + arrastrar inclina y gira.
+    const gestures = viewer.scene.screenSpaceCameraController
+    gestures.tiltEventTypes = [
+      CameraEventType.RIGHT_DRAG, CameraEventType.MIDDLE_DRAG, CameraEventType.PINCH,
+      { eventType: CameraEventType.LEFT_DRAG, modifier: KeyboardEventModifier.CTRL },
+    ]
+    gestures.zoomEventTypes = [CameraEventType.WHEEL, CameraEventType.PINCH]
     pending.current = abort
     activeViewer.current = viewer
     const marks = new CustomDataSource('Selección')
@@ -290,6 +323,7 @@ export default function MapView({
         viewer.scene.requestRender()
       },
       zoom: (direction) => zoom(viewer, direction),
+      topView: () => topView(viewer),
     }
     map.current = handle
     return () => {
