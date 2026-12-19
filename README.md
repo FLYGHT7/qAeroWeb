@@ -1,10 +1,10 @@
 # Fligh7 · Visor web de mapas
 
-Visor local de las Fases 1 y 2. React y Vite muestran el mapa de Cesium. La API de Node.js guarda cuentas, permisos, proyectos y capas en PostgreSQL.
+Visor local de las Fases 1 a 3. React y Vite muestran el mapa de Cesium. La API de Node.js guarda cuentas, permisos, proyectos y capas en PostgreSQL.
 
 ## Arranque local
 
-Se requiere Node 26 y Docker Compose con acceso al daemon. Si ya tienes una instancia local de PostgreSQL, puedes indicar su conexión mediante `DATABASE_URL` en `.env`. El arranque usará esa instancia.
+Se requiere Node 26, Docker Compose con acceso al daemon y Python 3 con GDAL (`python3-gdal` en Ubuntu, `python-gdal` en Arch) para importar archivos. Si ya tienes una instancia local de PostgreSQL, puedes indicar su conexión mediante `DATABASE_URL` en `.env`. El arranque usará esa instancia.
 
 ```sh
 npm ci
@@ -41,6 +41,25 @@ Si ya hay un Admin, el comando no cambia nada. Las demás cuentas se crean desde
 - Las sesiones duran 8 horas. Desactivar una cuenta o restablecer su contraseña las cierra.
 - Los proyectos de muestra no tienen dueño: solo los ve Admin hasta que los comparta.
 
+## Importar y editar capas
+
+Admin y WebEditor importan desde **Proyecto → Capas**. El archivo se guarda completo o no se guarda nada.
+
+| Formato | Qué se conserva | Qué no se importa |
+| --- | --- | --- |
+| GeoJSON (`.geojson`, `.json`) | Geometrías y atributos. Acepta el CRS declarado con un código EPSG o CRS84. | Estilos. |
+| Shapefile en ZIP | Geometrías y atributos. Requiere `.shp`, `.shx` y `.dbf`. Cada Shapefile del ZIP crea una capa. | Simbología `.sld`, `.lyr` y medidas M. |
+| KML | Geometrías, nombre, descripción y `ExtendedData`. Cada carpeta con elementos crea una capa. | Iconos, estilos por elemento, imágenes y enlaces a otros archivos. Se toma un color por capa. |
+
+- **Coordenadas.** Todo se convierte a WGS 84 con siete decimales. Si el archivo no declara su sistema o las coordenadas no encajan, el visor pide el código EPSG en lugar de adivinarlo.
+- **Alturas.** Se guardan como vienen en el archivo y el mapa dibuja las capas sobre el suelo. No se comprueba ni se convierte su referencia vertical.
+- **Geometrías inválidas.** Se reparan. Las que no tienen arreglo se omiten. El resultado muestra cuántas hubo de cada una.
+- **Límites.** 25 MB por archivo, 100 MB al descomprimirlo, 50 capas y 60 s de conversión. Las importaciones se convierten de una en una.
+- **Orden.** La primera capa de la lista se dibuja encima. Los marcadores siempre quedan sobre las áreas.
+- **Original.** Se guarda en la tabla `imports` y se borra al eliminar la última de sus capas.
+
+La conversión está en `apps/api/src/convert.py`, en un proceso aparte, sin red ni credenciales del servidor.
+
 ## Santa Rosa y prueba de carga
 
 Con la base en marcha, ejecuta `npm run db:seed:pilot` desde otra terminal. Este paso usa Python 3 y el módulo `osgeo` para descargar y preparar las muestras del piloto. Si ya descargaste los GeoJSON de origen, indica el directorio absoluto. [GDAL para Python](https://gdal.org/en/stable/api/python/python_bindings.html) · [Inventario del piloto](planes/00-alcance-del-piloto.md)
@@ -68,11 +87,11 @@ Con la API local activa, puedes abrir también la compilación usando `npm exec 
 2. En **Prueba de carga**, activa Áreas Protegidas. El panel muestra el tamaño recibido, el tiempo de descarga y el tiempo desde la solicitud hasta el render. Las mediciones requieren entrar como Admin. Cambia de proyecto y vuelve tres veces para medir ambos casos con el mismo equipo. Registra la mediana, el navegador y si WebGL está usando la GPU o software.
 3. Si Áreas Protegidas supera una mediana de 5 s hasta dibujarse, usa la medición para evaluar simplificación por nivel de zoom en la Fase 3.
 
-La API de esta fase solo está prevista para uso local y escucha en loopback. Antes de publicarla detrás de Nginx (Fase 6) hay que definir `VIEWER_ORIGIN` y `trust proxy`; sin este último, el límite de intentos de inicio de sesión por dirección cuenta a todas las personas juntas. Los originales de futuras importaciones se conservarán como `bytea` junto a sus metadatos, separados del GeoJSON normalizado que entrega el visor.
+La API de esta fase solo está prevista para uso local y escucha en loopback. Antes de publicarla detrás de Nginx (Fase 6) hay que definir `VIEWER_ORIGIN` y `trust proxy`; sin este último, el límite de intentos de inicio de sesión por dirección cuenta a todas las personas juntas. Nginx deberá permitir cuerpos de 25 MB en la ruta de importación y el servidor necesitará `python3-gdal`.
 
 ### Estado de la verificación
 
-Verificado con PostgreSQL 17 en Docker, Chrome 159 en Linux y WebGL por GPU (NVIDIA RTX 3050 Laptop vía ANGLE). Tipado, pruebas de la API (18/18) y compilación correctos. `/api/health` responde con la base en estado `ok`.
+Verificado con PostgreSQL 17 en Docker, Chrome 159 en Linux y WebGL por GPU (NVIDIA RTX 3050 Laptop vía ANGLE). Tipado, pruebas de la API (26/26) y compilación correctos. `/api/health` responde con la base en estado `ok`.
 
 - **Santa Rosa:** el área azul y el marcador se dibujan en su posición. Al mover el mapa, apagar el marcador y cambiar entre 2D y 3D, se conservan la vista y las capas. La primera versión volvía al encuadre del proyecto al pasar de 2D a 3D; se corrigió en la Fase 2.
 - **Prueba de carga (Áreas Protegidas):** 6612,7 kB. La API la entrega en unos 0,05 s y el navegador reporta una descarga de 0,1 s. Tres mediciones de solicitud a render: 2 s, 1,4 s y 1,3 s. Mediana de 1,4 s, por debajo del umbral de 5 s, así que no hace falta simplificación por zoom por ahora.
@@ -81,3 +100,11 @@ Verificado con PostgreSQL 17 en Docker, Chrome 159 en Linux y WebGL por GPU (NVI
 Pendiente de repetir con un mapa base más pesado o desde un VPS: las cifras son locales y con la capa ya en caché del sistema.
 
 **Fase 2.** Las pruebas cubren cada ruta como anónimo, Admin, WebEditor y Viewer con y sin acceso, además de sesión vencida, cuenta desactivada, cambio de rol, último Admin, límite de intentos y origen ajeno. En Chrome se recorrió el flujo completo: Admin crea las cuentas, WebEditor crea y comparte un proyecto, y Viewer lo abre y deja de verlo al retirarle el acceso. Los paneles se revisaron a 1916, 520, 390 y 320 px de ancho.
+
+**Fase 3.** El polígono del Shapefile coincide con el del GeoJSON a siete decimales y conserva sus atributos y tildes. El KML conserva sus tres alturas. El GeoJSON de `arcgis_qOLS` en EPSG:3116 cae sobre la pista de El Dorado. Las nueve capas de Honduras Drone Map se importaron completas: 1 010 elementos, con las 18 geometrías inválidas reparadas y ninguna omitida. Las pruebas cubren además archivos dañados o incompletos, ZIP con rutas peligrosas o demasiado grandes, importaciones simultáneas y permisos.
+
+El recorrido visual se hizo en Chrome 159 sin ventana, con la GPU NVIDIA, a 1400 y 360 px de ancho. Medianas de tres cargas locales de Áreas Protegidas completa (254 elementos, 10,1 MB):
+
+- Sin contorno: 2,5 s.
+- Con contorno discontinuo: 4,8 s, cerca del límite de 5 s. Por eso el contorno de los polígonos es opcional.
+- Las nueve capas a la vez, con ese contorno: 4,7 s en una sola carga. Conviene repetirla en la VPS.

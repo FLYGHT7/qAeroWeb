@@ -59,9 +59,13 @@ Los proyectos nuevos nacen sin capas. El orden, el nombre y el estilo de las cap
 
 ## Fase 3 · Importación y edición de capas
 
-- [ ] Importar KML, Esri Shapefile y GeoJSON a un proyecto. Mostrar qué capas se crearon y dar errores accionables para datos inválidos, archivos incompletos o límites excedidos.
-- [ ] Normalizar geometrías conservando atributos y documentar qué se admite de la simbología, del CRS y de la referencia vertical. Comprobar el resultado con las muestras de origen.
-- [ ] Permitir que Admin y WebEditor ajusten el nombre, orden, estilo y visibilidad inicial de cada capa.
+[Formatos, límites y verificación](README.md)
+
+- [x] Importar KML, Esri Shapefile y GeoJSON a un proyecto. Mostrar qué capas se crearon y dar errores accionables para datos inválidos, archivos incompletos o límites excedidos.
+- [x] Normalizar geometrías conservando atributos y documentar qué se admite de la simbología, del CRS y de la referencia vertical. Comprobar el resultado con las muestras de origen.
+- [x] Permitir que Admin y WebEditor ajusten el nombre, orden, estilo y visibilidad inicial de cada capa.
+
+Las capas tienen un solo estilo y no muestran sus atributos al pulsarlas. Honduras Drone Map usa colores según un atributo (zonas P, R y D, y radios de 1, 3 y 5 km), así que hay que resolverlo antes de comparar la simbología en la Fase 5.
 
 ## Fase 4 · Interfaz de consulta
 
