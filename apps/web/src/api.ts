@@ -1,5 +1,5 @@
 import type {
-  Access, Account, Bounds, ImportResult, LayerSummary, ProjectMember, ProjectSummary, Role, SessionUser, ViewerProject,
+  Access, Account, Bounds, ImportResult, LayerField, LayerSummary, ProjectMember, ProjectSummary, Role, SessionUser, ViewerProject,
 } from '../../../shared/viewer.ts'
 
 export class ApiError extends Error {
@@ -57,6 +57,8 @@ export const updateProject = (slug: string, changes: { name: string; bounds: Bou
 const layerPath = (slug: string, id: string) => `${projectPath(slug)}/layers/${encodeURIComponent(id)}`
 
 export const getLayer = (slug: string, id: string, signal: AbortSignal) => call(`${layerPath(slug, id)}/geojson`, { signal })
+export const getFields = (slug: string, id: string, signal: AbortSignal) =>
+  read<LayerField[]>(`${layerPath(slug, id)}/fields`, signal)
 export const updateLayer = (slug: string, id: string, changes: Partial<Omit<LayerSummary, 'id'>>) =>
   write<ViewerProject>('PATCH', layerPath(slug, id), changes)
 export const deleteLayer = (slug: string, id: string) => write<ViewerProject>('DELETE', layerPath(slug, id))

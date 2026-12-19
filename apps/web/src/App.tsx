@@ -1,21 +1,26 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import type { ImportResult, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
+import { CircleUser, FolderPlus, Layers, Minus, Plus, RotateCcw, SlidersHorizontal } from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { AccountPanel, Login, UsersPanel } from './AccountPanels.tsx'
 import { ApiError, getProject, getSession, listProjects, watchSession } from './api.ts'
-import type { Basemap, LayerReport, MapHandle, MapMode } from './map-types.ts'
+import { FeaturePanel } from './FeaturePanel.tsx'
+import type { Picked } from './FeaturePanel.tsx'
+import { LayersPanel } from './LayersPanel.tsx'
+import type { Basemap, Feature, LayerReport, MapHandle, MapMode } from './map-types.ts'
 import { NewProjectPanel, ProjectPanel } from './ProjectPanels.tsx'
+import { useMediaQuery } from './use-media-query.ts'
 
 const MapView = lazy(() => import('./MapView.tsx'))
-const number = new Intl.NumberFormat('es', { maximumFractionDigits: 1 })
-const seconds = (ms: number) => `${number.format(ms / 1000)} s`
 
 /** Solo hay un panel abierto a la vez. */
 type PanelName = 'layers' | 'project' | 'new' | 'account' | 'users' | null
 
-function ProjectMap({ project, user, panel, setPanel, map, onSaved }: {
+function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, onSaved }: {
   project: ViewerProject; user: SessionUser; panel: PanelName; setPanel: (panel: PanelName) => void
-  map: RefObject<MapHandle | null>; onSaved: (project: ViewerProject) => void
+  map: RefObject<MapHandle | null>; picked: Picked | null; setPicked: (picked: Picked | null) => void
+  onSaved: (project: ViewerProject) => void
 }) {
   // Guardar otro encuadre no debe mover el mapa abierto.
   const [initialBounds] = useState(project.bounds)
@@ -28,6 +33,16 @@ function ProjectMap({ project, user, panel, setPanel, map, onSaved }: {
   const onLayerReport = useCallback((id: string, report: LayerReport) => {
     setReports((current) => ({ ...current, [id]: report }))
   }, [])
+  const onPick = useCallback((features: Feature[]) => setPicked(features.length ? { features, index: 0 } : null), [setPicked])
+  const closeFeature = useCallback(() => setPicked(null), [setPicked])
+
+  // La ficha solo trata de lo que se ve: ocultar o eliminar una capa quita sus elementos.
+  useEffect(() => {
+    if (!picked) return
+    const shown = picked.features.filter(({ layerId }) => enabled.has(layerId) && project.layers.some(({ id }) => id === layerId))
+    if (shown.length === picked.features.length) return
+    setPicked(shown.length ? { features: shown, index: Math.max(0, shown.indexOf(picked.features[picked.index])) } : null)
+  }, [picked, enabled, project.layers, setPicked])
 
   function toggle(id: string, checked: boolean) {
     setEnabled((current) => {
@@ -43,11 +58,18 @@ function ProjectMap({ project, user, panel, setPanel, map, onSaved }: {
     setEnabled((current) => new Set([...current, ...layers.map(({ id }) => id)]))
   }
 
+  const states = project.layers.filter(({ id }) => enabled.has(id)).map(({ id }) => reports[id]?.state)
+  const layersNotice = panel === 'layers' ? ''
+    : states.includes('error') ? 'Hay capas que no cargaron. Abre Layers para ver el motivo.'
+      : states.includes('loading') ? 'Cargando capas…' : ''
+  const notice = mapError || layersNotice || basemapError
+
   return (
     <>
       <Suspense fallback={<p className="notice status-center" role="status">Cargando mapa…</p>}>
         <MapView
           slug={project.slug} initialBounds={initialBounds} layers={project.layers} map={map} enabled={enabled} mode={mode} basemap={basemap}
+          selected={picked ? picked.features[picked.index] : null} onPick={onPick}
           onLayerReport={onLayerReport} onBasemapError={setBasemapError} onMapError={setMapError}
         />
       </Suspense>
@@ -61,49 +83,36 @@ function ProjectMap({ project, user, panel, setPanel, map, onSaved }: {
           <button type="button" aria-pressed={basemap === 'satellite'} onClick={() => setBasemap('satellite')}>Satélite</button>
           <button type="button" aria-pressed={basemap === 'streets'} onClick={() => setBasemap('streets')}>Calles</button>
         </div>
-        <button
-          type="button" className="glass layers-button" aria-expanded={panel === 'layers'} aria-controls="layers"
-          onClick={() => setPanel(panel === 'layers' ? null : 'layers')}
-        >{panel === 'layers' ? 'Ocultar Layers' : 'Mostrar Layers'}</button>
-        {project.access === 'edit' && (
-          <button
-            type="button" className="glass layers-button" aria-expanded={panel === 'project'}
-            onClick={() => setPanel(panel === 'project' ? null : 'project')}
-          >Proyecto</button>
-        )}
+        <div className="glass control-group" role="group" aria-label="Encuadre">
+          <button type="button" className="icon" aria-label="Acercar" title="Acercar" onClick={() => map.current?.zoom('in')}>
+            <Plus aria-hidden size={16} />
+          </button>
+          <button type="button" className="icon" aria-label="Alejar" title="Alejar" onClick={() => map.current?.zoom('out')}>
+            <Minus aria-hidden size={16} />
+          </button>
+          <button type="button" className="icon" aria-label="Vista inicial" title="Vista inicial" onClick={() => map.current?.show(project.bounds)}>
+            <RotateCcw aria-hidden size={16} />
+          </button>
+        </div>
       </div>
       {panel === 'project' && project.access === 'edit' && (
         <ProjectPanel
           project={project} user={user} map={map} onClose={() => setPanel(null)} onSaved={onSaved} onImported={imported}
         />
       )}
-      <aside className="glass layers" id="layers" aria-label="Layers" hidden={panel !== 'layers'}>
-        <h2>Layers</h2>
-        {project.layers.length === 0 && <p className="empty">Este proyecto aún no tiene capas.</p>}
-        <ul>
-          {project.layers.map((layer) => {
-            const report = reports[layer.id]
-            const visible = enabled.has(layer.id)
-            return (
-              <li key={layer.id}>
-                <label>
-                  <input type="checkbox" checked={visible} onChange={(event) => toggle(layer.id, event.currentTarget.checked)} />
-                  <span className="swatch" style={{ backgroundColor: layer.style.color }} aria-hidden="true" />
-                  {layer.name}
-                </label>
-                {visible && report?.state === 'loading' && <small role="status">Cargando…</small>}
-                {visible && report?.state === 'error' && (
-                  <small className="error" role="alert">{report.message} Desactiva y vuelve a activar la capa para reintentar.</small>
-                )}
-                {visible && report?.state === 'ready' && (
-                  <small>{number.format(report.bytes / 1000)} kB · Descarga {seconds(report.downloadMs)} · Dibujada en {seconds(report.renderMs)}</small>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-      </aside>
-      {(mapError || basemapError) && <p className="notice map-notice" role="status">{mapError || basemapError}</p>}
+      {panel === 'layers' && (
+        <LayersPanel
+          layers={project.layers} enabled={enabled} reports={reports} showMetrics={user.role === 'admin'}
+          onToggle={toggle} onClose={() => setPanel(null)}
+        />
+      )}
+      {picked && (
+        <FeaturePanel
+          picked={picked} layers={project.layers} onClose={closeFeature}
+          onSelect={(index) => setPicked({ ...picked, index })}
+        />
+      )}
+      {notice && <p className="notice map-notice" role="status">{notice}</p>}
     </>
   )
 }
@@ -114,7 +123,10 @@ function Workspace({ user, onLogout, onOwnChange }: {
   const [projects, setProjects] = useState<ProjectSummary[]>([])
   const [slug, setSlug] = useState('')
   const [project, setProject] = useState<ViewerProject | null>(null)
-  const [panel, setPanel] = useState<PanelName>('layers')
+  const narrow = useMediaQuery('(max-width: 1099px)')
+  // En pantallas angostas el panel tapa el mapa: se abre solo cuando se pide.
+  const [panel, setPanel] = useState<PanelName>(() => narrow ? null : 'layers')
+  const [picked, setPicked] = useState<Picked | null>(null)
   const [error, setError] = useState('')
   const [catalogLoaded, setCatalogLoaded] = useState(false)
   const [reload, setReload] = useState(0)
@@ -138,6 +150,7 @@ function Workspace({ user, onLogout, onOwnChange }: {
 
   useEffect(() => {
     setProject(null)
+    setPicked(null)
     setError('')
     if (!slug) return
     const abort = new AbortController()
@@ -163,10 +176,23 @@ function Workspace({ user, onLogout, onOwnChange }: {
     setPanel('project')
   }
 
-  const toggle = (name: PanelName) => setPanel(panel === name ? null : name)
+  // En pantallas angostas la ficha ocupa el lugar del panel, que vuelve al cerrarla.
+  const covered = narrow && picked !== null
+  const open = covered ? null : panel
+  function toggle(name: PanelName) {
+    if (covered) setPicked(null)
+    setPanel(open === name ? null : name)
+  }
+  const tool = (name: PanelName, label: string, Icon: LucideIcon, expanded = open === name) => (
+    <button type="button" className="tool" aria-expanded={expanded} aria-label={label} title={label} onClick={() => toggle(name)}>
+      <Icon aria-hidden size={16} /><span>{label}</span>
+    </button>
+  )
+  const shown = project?.slug === slug && !error ? project : null
+  const layout = ['viewer', panel && 'with-panel', picked && 'with-feature'].filter(Boolean).join(' ')
 
   return (
-    <main className="viewer">
+    <main className={layout}>
       <header className="glass header">
         <h1>Fligh7 · Visor web</h1>
         {projects.length > 0 && (
@@ -178,8 +204,10 @@ function Workspace({ user, onLogout, onOwnChange }: {
           </label>
         )}
         <div className="header-actions">
-          {canCreate && <button type="button" aria-expanded={panel === 'new'} onClick={() => toggle('new')}>Nuevo</button>}
-          <button type="button" aria-expanded={panel === 'account' || panel === 'users'} onClick={() => toggle('account')}>Cuenta</button>
+          {canCreate && tool('new', 'Nuevo', FolderPlus)}
+          {tool('account', 'Cuenta', CircleUser, open === 'account' || open === 'users')}
+          {shown?.access === 'edit' && tool('project', 'Proyecto', SlidersHorizontal)}
+          {shown && tool('layers', 'Layers', Layers)}
         </div>
       </header>
       {error ? (
@@ -187,8 +215,11 @@ function Workspace({ user, onLogout, onOwnChange }: {
           <p>{error}</p>
           <button type="button" onClick={() => setReload((current) => current + 1)}>Actualizar</button>
         </div>
-      ) : project?.slug === slug ? (
-        <ProjectMap key={project.slug} project={project} user={user} panel={panel} setPanel={setPanel} map={map} onSaved={saved} />
+      ) : shown ? (
+        <ProjectMap
+          key={shown.slug} project={shown} user={user} panel={panel} setPanel={setPanel} map={map}
+          picked={picked} setPicked={setPicked} onSaved={saved}
+        />
       ) : (
         <p className="notice status-center" role="status">
           {!catalogLoaded || slug ? 'Cargando proyecto…'

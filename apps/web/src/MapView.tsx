@@ -1,13 +1,19 @@
 import { useEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 import {
-  Cartesian2, Cartesian3, Cartographic, Color, ConstantProperty, EllipsoidTerrainProvider, GeoJsonDataSource, HeightReference,
-  ImageryLayer, JulianDate, Math as CesiumMath, OpenStreetMapImageryProvider, PolylineDashMaterialProperty,
-  Rectangle, SceneMode, UrlTemplateImageryProvider, Viewer,
+  Cartesian2, Cartesian3, Cartographic, Color, ColorMaterialProperty, ConstantProperty, CustomDataSource,
+  EllipsoidTerrainProvider, GeoJsonDataSource, HeightReference, ImageryLayer, JulianDate, Math as CesiumMath,
+  OpenStreetMapImageryProvider, PinBuilder, PolylineDashMaterialProperty, Rectangle, SceneMode, ScreenSpaceEventType,
+  UrlTemplateImageryProvider, VerticalOrigin, Viewer,
 } from 'cesium'
-import type { Bounds, LayerSummary } from '../../../shared/viewer.ts'
+import type { Entity, MaterialProperty, PolygonHierarchy, ScreenSpaceEventHandler } from 'cesium'
+import type { Bounds, LayerStyle, LayerSummary } from '../../../shared/viewer.ts'
 import { getLayer } from './api.ts'
-import type { Basemap, LayerReport, MapHandle, MapMode } from './map-types.ts'
+import { maximumPicks } from './map-types.ts'
+import type { Basemap, Feature, LayerReport, MapHandle, MapMode } from './map-types.ts'
+import { simplify } from './simplify.ts'
+import { colorizer, hasOthers } from './symbology.ts'
+import type { Properties } from './symbology.ts'
 
 interface Props {
   /** Cambiar el proyecto o su encuadre reinicia el mapa. Cambiar las capas no. */
@@ -19,6 +25,9 @@ interface Props {
   enabled: ReadonlySet<string>
   mode: MapMode
   basemap: Basemap
+  selected: Feature | null
+  /** Elementos bajo el punto pulsado, de arriba abajo. Vacío si no hay ninguno. */
+  onPick: (features: Feature[]) => void
   onLayerReport: (id: string, report: LayerReport) => void
   onBasemapError: (error: string) => void
   onMapError: (error: string) => void
@@ -29,6 +38,8 @@ interface LoadedLayer {
   source?: GeoJsonDataSource
   /** Dibujo con el estilo anterior. Se retira cuando el nuevo está listo. */
   previous?: GeoJsonDataSource
+  /** Atributos de cada elemento, en el orden de los datos. */
+  properties?: readonly Properties[]
   failed?: boolean
 }
 
@@ -38,6 +49,14 @@ function goTo(viewer: Viewer, [west, south, east, north]: Bounds) {
   viewer.camera.setView({ destination: Rectangle.fromDegrees(
     Math.max(west - margin, -180), Math.max(south - margin, -90), Math.min(east + margin, 180), Math.min(north + margin, 90),
   ) })
+  viewer.scene.requestRender()
+}
+
+function zoom(viewer: Viewer, direction: 'in' | 'out') {
+  const { camera, mode } = viewer.scene
+  const distance = mode === SceneMode.SCENE2D ? camera.getMagnitude() : camera.positionCartographic.height
+  if (direction === 'in') camera.zoomIn(distance / 2)
+  else camera.zoomOut(distance)
   viewer.scene.requestRender()
 }
 
@@ -60,29 +79,89 @@ function readView(viewer: Viewer): Bounds | null {
   return west < east && south < north ? [west, south, east, north] : null
 }
 
-function styleSource(source: GeoJsonDataSource, layer: LayerSummary, color: Color) {
-  const now = JulianDate.now()
-  for (const entity of [...source.entities.values]) {
+const now = JulianDate.now()
+const outlineSuffix = 'c'
+/** A partir de estos vértices, el contorno de la capa se aligera. El relleno y los datos no cambian. */
+const heavyOutline = 50_000
+const outlineToleranceMeters = 2
+const constant = (value: unknown) => new ConstantProperty(value)
+
+/** Los elementos de varias partes producen una entidad por parte: 7, 7_2, 7_3… */
+const featureIndex = (entity: Entity) => Number.parseInt(entity.id, 10)
+
+/** Pinta cada elemento con su color y lo deja sobre el suelo. */
+function styleSource(source: GeoJsonDataSource, style: LayerStyle, properties: readonly Properties[]) {
+  const colorOf = colorizer(style)
+  const pins = new PinBuilder()
+  const styles = new Map<string, { fill: ColorMaterialProperty; line: MaterialProperty; pin: ConstantProperty }>()
+  function styleOf(css: string) {
+    let entry = styles.get(css)
+    if (!entry) {
+      const color = Color.fromCssColorString(css)
+      entry = {
+        fill: new ColorMaterialProperty(color.withAlpha(style.fillOpacity)),
+        line: style.dashed ? new PolylineDashMaterialProperty({ color, dashLength: 12 }) : new ColorMaterialProperty(color),
+        pin: constant(pins.fromColor(color, 28)),
+      }
+      styles.set(css, entry)
+    }
+    return entry
+  }
+
+  const entities = [...source.entities.values]
+  const positionsOf = (entity: Entity): Cartesian3[] => entity.polygon?.hierarchy?.getValue(now)?.positions ?? []
+  const heavy = style.dashed && entities.reduce((total, entity) => total + positionsOf(entity).length, 0) > heavyOutline
+
+  for (const entity of entities) {
+    const { fill, line, pin } = styleOf(colorOf(properties[featureIndex(entity)]))
     if (entity.billboard) {
-      entity.billboard.heightReference = new ConstantProperty(HeightReference.CLAMP_TO_GROUND)
+      entity.billboard.image = pin
+      entity.billboard.heightReference = constant(HeightReference.CLAMP_TO_GROUND)
     }
-    if (!layer.style.dashed) continue
-    if (entity.polyline) {
-      entity.polyline.material = new PolylineDashMaterialProperty({ color, dashLength: 12 })
-    }
+    if (entity.polyline) entity.polyline.material = line
     if (!entity.polygon) continue
-    const hierarchy = entity.polygon.hierarchy?.getValue(now)
-    if (!hierarchy?.positions.length) continue
-    const positions: Cartesian3[] = hierarchy.positions
+    entity.polygon.material = fill
+    // Cesium no dibuja el contorno de un polígono apoyado en el suelo: se añade como línea.
+    entity.polygon.outline = constant(false)
+    const positions = positionsOf(entity)
+    if (!style.dashed || !positions.length) continue
+    const ring = [...positions, positions[0]]
     source.entities.add({
+      id: `${entity.id}${outlineSuffix}`,
       polyline: {
-        positions: [...positions, positions[0]],
-        clampToGround: true,
-        width: 2,
-        material: new PolylineDashMaterialProperty({ color, dashLength: 12 }),
+        positions: heavy ? simplify(ring, outlineToleranceMeters) : ring,
+        clampToGround: true, width: 2, material: line,
       },
     })
   }
+}
+
+const ringsOf = ({ positions, holes }: PolygonHierarchy): Cartesian3[][] => [positions, ...holes.flatMap(ringsOf)]
+
+/** Dibuja en blanco el elemento elegido, encima de todas las capas. */
+function highlight(target: CustomDataSource, source: GeoJsonDataSource | undefined, index: number) {
+  const { entities } = target
+  entities.suspendEvents()
+  entities.removeAll()
+  const line = (positions: Cartesian3[], width: number) =>
+    entities.add({ polyline: { positions, clampToGround: true, width, material: Color.WHITE } })
+  for (const entity of source?.entities.values ?? []) {
+    if (featureIndex(entity) !== index || entity.id.endsWith(outlineSuffix)) continue
+    const hierarchy: PolygonHierarchy | undefined = entity.polygon?.hierarchy?.getValue(now)
+    for (const ring of hierarchy ? ringsOf(hierarchy) : []) if (ring.length) line([...ring, ring[0]], 4)
+    const positions: Cartesian3[] | undefined = entity.polyline?.positions?.getValue(now)
+    if (positions) line(positions, 5)
+    if (entity.billboard) {
+      entities.add({
+        position: entity.position,
+        billboard: {
+          image: new PinBuilder().fromColor(Color.WHITE, 42), verticalOrigin: VerticalOrigin.BOTTOM,
+          heightReference: HeightReference.CLAMP_TO_GROUND,
+        },
+      })
+    }
+  }
+  entities.resumeEvents()
 }
 
 function waitForFrame(viewer: Viewer, signal: AbortSignal): Promise<void> {
@@ -119,13 +198,16 @@ function waitForFrame(viewer: Viewer, signal: AbortSignal): Promise<void> {
 }
 
 export default function MapView({
-  slug, initialBounds, layers, map, enabled, mode, basemap, onLayerReport, onBasemapError, onMapError,
+  slug, initialBounds, layers, map, enabled, mode, basemap, selected, onPick, onLayerReport, onBasemapError, onMapError,
 }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const activeViewer = useRef<Viewer | null>(null)
   const loaded = useRef(new Map<string, LoadedLayer>())
   const current = useRef({ layers, enabled })
   const pending = useRef<AbortController | null>(null)
+  const selection = useRef<CustomDataSource | null>(null)
+  const pick = useRef(onPick)
+  useEffect(() => { pick.current = onPick }, [onPick])
 
   useEffect(() => {
     const container = document.createElement('div')
@@ -151,13 +233,42 @@ export default function MapView({
     }
     pending.current = abort
     activeViewer.current = viewer
-    const handle: MapHandle = { readView: () => readView(viewer), goTo: (bounds) => goTo(viewer, bounds) }
+    const marks = new CustomDataSource('Selección')
+    selection.current = marks
+    void viewer.dataSources.add(marks)
+    // El doble clic de Cesium sigue a la entidad con la cámara.
+    viewer.screenSpaceEventHandler.removeInputAction(ScreenSpaceEventType.LEFT_DOUBLE_CLICK)
+    viewer.screenSpaceEventHandler.setInputAction(({ position }: ScreenSpaceEventHandler.PositionedEvent) => {
+      const places = new Map(current.current.layers.map(({ id }, place) => [id, place]))
+      const features = new Map<string, { feature: Feature; place: number }>()
+      for (const { id: entity } of viewer.scene.drillPick(position, maximumPicks * 2, 5, 5) as { id?: Entity }[]) {
+        for (const [layerId, { source, previous, properties }] of entries) {
+          if (!entity?.entityCollection || !properties) continue
+          if (entity.entityCollection !== source?.entities && entity.entityCollection !== previous?.entities) continue
+          const index = featureIndex(entity)
+          // Los marcadores se dibujan sobre las áreas, sin importar el orden de sus capas.
+          const place = (places.get(layerId) ?? 0) + (entity.billboard ? 0 : places.size)
+          features.set(`${index}:${layerId}`, { feature: { layerId, index, properties: properties[index] }, place })
+        }
+      }
+      pick.current([...features.values()].sort((a, b) => a.place - b.place).slice(0, maximumPicks).map(({ feature }) => feature))
+    }, ScreenSpaceEventType.LEFT_CLICK)
+    const handle: MapHandle = {
+      readView: () => readView(viewer),
+      goTo: (bounds) => goTo(viewer, bounds),
+      show: (bounds) => {
+        viewer.camera.setView({ destination: Rectangle.fromDegrees(...bounds) })
+        viewer.scene.requestRender()
+      },
+      zoom: (direction) => zoom(viewer, direction),
+    }
     map.current = handle
     return () => {
       if (map.current === handle) map.current = null
       abort.abort()
       entries.clear()
       activeViewer.current = null
+      selection.current = null
       pending.current = null
       viewer.destroy()
       container.remove()
@@ -224,6 +335,7 @@ export default function MapView({
           if (source && dataSources.contains(source)) dataSources.raiseToTop(source)
         }
       }
+      if (selection.current && dataSources.contains(selection.current)) dataSources.raiseToTop(selection.current)
     }
 
     const ids = new Set(layers.map(({ id }) => id))
@@ -247,7 +359,7 @@ export default function MapView({
       if (!visible || existing?.style === style) continue
 
       if (existing?.source && existing.previous) dataSources.remove(existing.previous, true)
-      const entry: LoadedLayer = { style, previous: existing?.source ?? existing?.previous }
+      const entry: LoadedLayer = { style, previous: existing?.source ?? existing?.previous, properties: existing?.properties }
       entries.set(layer.id, entry)
       onLayerReport(layer.id, { state: 'loading' })
       void loadLayer(layer, entry)
@@ -264,18 +376,17 @@ export default function MapView({
         const res = await getLayer(slug, layer.id, signal)
         const bytes = await res.arrayBuffer()
         const downloadMs = performance.now() - start
-        const data: object = JSON.parse(new TextDecoder().decode(bytes))
-        const color = Color.fromCssColorString(layer.style.color)
-        const source = await GeoJsonDataSource.load(data, {
-          clampToGround: true,
-          markerColor: color,
-          markerSize: 28,
-          stroke: layer.style.dashed ? Color.TRANSPARENT : color,
-          strokeWidth: 1.5,
-          fill: color.withAlpha(layer.style.fillOpacity),
-        })
+        const data: { features: { geometry: object | null; properties: Properties | null }[] } =
+          JSON.parse(new TextDecoder().decode(bytes))
+        const properties = data.features.map((feature) => feature.properties ?? {})
+        // El id enlaza cada entidad con sus atributos. Cesium no los recibe: usaría algunos, como "fill", para cambiar el estilo.
+        const source = await GeoJsonDataSource.load({
+          type: 'FeatureCollection',
+          features: data.features.map(({ geometry }, index) => ({ type: 'Feature', id: `${index}`, geometry, properties: {} })),
+        }, { clampToGround: true, strokeWidth: 1.5 })
         if (stale()) return
-        styleSource(source, layer, color)
+        styleSource(source, layer.style, properties)
+        entry.properties = properties
         entry.source = source
         source.show = current.current.enabled.has(layer.id)
         await dataSources.add(source)
@@ -291,6 +402,7 @@ export default function MapView({
         scene.requestRender()
         onLayerReport(layer.id, {
           state: 'ready', bytes: bytes.byteLength, downloadMs, renderMs: performance.now() - start,
+          hasOthers: hasOthers(layer.style, properties),
         })
       } catch (error) {
         if (stale()) return
@@ -303,6 +415,14 @@ export default function MapView({
       }
     }
   }, [slug, initialBounds, layers, enabled, onLayerReport])
+
+  useEffect(() => {
+    const viewer = activeViewer.current
+    if (!viewer || !selection.current) return
+    const entry = selected ? loaded.current.get(selected.layerId) : undefined
+    highlight(selection.current, entry?.source ?? entry?.previous, selected?.index ?? -1)
+    viewer.scene.requestRender()
+  }, [selected, slug, initialBounds])
 
   return <div ref={host} className="map-host" aria-label="Mapa del proyecto" />
 }

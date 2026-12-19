@@ -75,7 +75,7 @@ export function Panel({ id, title, onClose, children }: {
   id: string; title: string; onClose: () => void; children: ReactNode
 }) {
   return (
-    <aside className="glass panel" id={id} aria-label={title}>
+    <aside className="glass panel" id={id} aria-label={title} tabIndex={-1}>
       <header><h2>{title}</h2><button type="button" onClick={onClose}>Cerrar</button></header>
       <div className="panel-body">{children}</div>
     </aside>

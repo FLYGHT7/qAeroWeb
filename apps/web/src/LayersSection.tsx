@@ -2,7 +2,9 @@ import { useState } from 'react'
 import type { RefObject } from 'react'
 import type { ImportedLayer, ImportResult, LayerSummary, ViewerProject } from '../../../shared/viewer.ts'
 import { ApiError, deleteLayer, importFile, orderLayers, updateLayer } from './api.ts'
+import { ColorFields } from './ColorFields.tsx'
 import { ActionForm, Field, messageOf } from './forms.tsx'
+import { Swatch } from './LayersPanel.tsx'
 import type { MapHandle } from './map-types.ts'
 
 const maximumBytes = 25 * 1024 * 1024
@@ -69,20 +71,23 @@ function LayerEditor({ slug, layer, onSaved }: {
   slug: string; layer: LayerSummary; onSaved: (project: ViewerProject) => void
 }) {
   const [confirming, setConfirming] = useState(false)
+  const [choice, setChoice] = useState(layer.style.by)
   const [opacity, setOpacity] = useState(Math.round(layer.style.fillOpacity * 100))
 
   return (
     <div className="layer-editor">
       <ActionForm label={`Editar ${layer.name}`} submit="Guardar capa" action={async (data) => {
+        if (choice && !choice.field) throw new ApiError(422, 'Elige un atributo o vuelve a Un color.')
         onSaved(await updateLayer(slug, layer.id, {
           name: String(data.get('name')),
           visible: data.has('visible'),
-          style: { color: String(data.get('color')), fillOpacity: opacity / 100, dashed: data.has('dashed') },
+          style: { color: String(data.get('color')), fillOpacity: opacity / 100, dashed: data.has('dashed'), by: choice },
         }))
         return 'Capa guardada.'
       }}>
         <Field label="Nombre" name="name" maxLength={120} autoComplete="off" defaultValue={layer.name} />
-        <Field label="Color" name="color" type="color" defaultValue={layer.style.color} />
+        <ColorFields slug={slug} layer={layer} choice={choice} onChange={setChoice} />
+        <Field label={choice ? 'Color del resto' : 'Color de la capa'} name="color" type="color" defaultValue={layer.style.color} />
         <Field label={`Opacidad del relleno: ${opacity} %`} type="range" min={0} max={100} step={1}
           value={opacity} onChange={(event) => setOpacity(event.currentTarget.valueAsNumber)} />
         <label className="check"><input type="checkbox" name="dashed" defaultChecked={layer.style.dashed} />Línea o contorno discontinuo</label>
@@ -132,7 +137,7 @@ export function LayersSection({ project, map, onSaved, onImported }: {
           <li key={layer.id} className="layer-row">
             <details>
               <summary>
-                <i className="swatch" style={{ backgroundColor: layer.style.color }} aria-hidden="true" />
+                <Swatch style={layer.style} />
                 <span>{layer.name}</span>
               </summary>
               <LayerEditor slug={slug} layer={layer} onSaved={(next) => {
