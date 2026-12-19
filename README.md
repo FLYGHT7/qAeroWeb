@@ -1,6 +1,6 @@
 # Fligh7 · Visor web de mapas
 
-Visor local de las Fases 1 a 3. React y Vite muestran el mapa de Cesium. La API de Node.js guarda cuentas, permisos, proyectos y capas en PostgreSQL.
+Visor local de las Fases 1 a 4. React y Vite muestran el mapa de Cesium. La API de Node.js guarda cuentas, permisos, proyectos y capas en PostgreSQL.
 
 ## Arranque local
 
@@ -60,6 +60,14 @@ Admin y WebEditor importan desde **Proyecto → Capas**. El archivo se guarda co
 
 La conversión está en `apps/api/src/convert.py`, en un proceso aparte, sin red ni credenciales del servidor.
 
+## Consultar el mapa
+
+- **Paneles.** Desde 1100 px de ancho quedan acoplados a los lados, como en `arcgis_qOLS`. Por debajo se abre uno a la vez sobre el mapa.
+- **Layers.** Enciende y apaga capas y muestra su leyenda. Estos cambios solo afectan a tu vista: al recargar vuelve lo guardado en el proyecto. Admin ve además el peso y los tiempos de cada capa.
+- **Ficha.** Al pulsar un elemento se resalta y se abre con todos sus atributos, tal como vienen en los datos. Si hay varios en ese punto, se listan hasta 20. Se cierra con **Escape**. El HTML de las descripciones KML se muestra como texto y nunca se ejecuta.
+- **Colores según un atributo.** En **Proyecto → Capas**, cada capa usa un color o uno por cada valor de un atributo, hasta 20 valores. El resto usa el color general. El número `5` y el texto `"5"` cuentan como el mismo valor. Los atributos con textos de más de 200 caracteres no se ofrecen.
+- **Contorno discontinuo.** En capas de más de 50 000 vértices la línea se simplifica con una tolerancia de 2 m para que cargue a tiempo. El relleno, la selección y los datos no cambian.
+
 ## Santa Rosa y prueba de carga
 
 Con la base en marcha, ejecuta `npm run db:seed:pilot` desde otra terminal. Este paso usa Python 3 y el módulo `osgeo` para descargar y preparar las muestras del piloto. Si ya descargaste los GeoJSON de origen, indica el directorio absoluto. [GDAL para Python](https://gdal.org/en/stable/api/python/python_bindings.html) · [Inventario del piloto](planes/00-alcance-del-piloto.md)
@@ -91,7 +99,7 @@ La API de esta fase solo está prevista para uso local y escucha en loopback. An
 
 ### Estado de la verificación
 
-Verificado con PostgreSQL 17 en Docker, Chrome 159 en Linux y WebGL por GPU (NVIDIA RTX 3050 Laptop vía ANGLE). Tipado, pruebas de la API (26/26) y compilación correctos. `/api/health` responde con la base en estado `ok`.
+Verificado con PostgreSQL 17 en Docker, Chrome 159 en Linux y WebGL por GPU (NVIDIA RTX 3050 Laptop vía ANGLE). Tipado, pruebas (28 de la API y 7 de la interfaz) y compilación correctos. `/api/health` responde con la base en estado `ok`.
 
 - **Santa Rosa:** el área azul y el marcador se dibujan en su posición. Al mover el mapa, apagar el marcador y cambiar entre 2D y 3D, se conservan la vista y las capas. La primera versión volvía al encuadre del proyecto al pasar de 2D a 3D; se corrigió en la Fase 2.
 - **Prueba de carga (Áreas Protegidas):** 6612,7 kB. La API la entrega en unos 0,05 s y el navegador reporta una descarga de 0,1 s. Tres mediciones de solicitud a render: 2 s, 1,4 s y 1,3 s. Mediana de 1,4 s, por debajo del umbral de 5 s, así que no hace falta simplificación por zoom por ahora.
@@ -108,3 +116,11 @@ El recorrido visual se hizo en Chrome 159 sin ventana, con la GPU NVIDIA, a 1400
 - Sin contorno: 2,5 s.
 - Con contorno discontinuo: 4,8 s, cerca del límite de 5 s. Por eso el contorno de los polígonos es opcional.
 - Las nueve capas a la vez, con ese contorno: 4,7 s en una sola carga. Conviene repetirla en la VPS.
+
+**Fase 4.** En doce puntos de Honduras Drone Map se comparó la ficha con una consulta espacial hecha aparte con GDAL, en 2D y 3D: aparecen todos los elementos esperados, con los mismos atributos. Solo en un punto sale uno más, una zona a 2,4 px, dentro de la tolerancia de 5 px al pulsar. Las zonas P, R y D y los radios de 1, 3 y 5 km usan los colores del mapa original. Con una cuenta Viewer, apagar capas no envía cambios a la API y al recargar vuelve lo guardado. La interfaz se revisó a 1400, 1100, 1099, 768, 390 y 320 px.
+
+Medianas locales hasta dibujarse, en Chrome 159 sin ventana con la GPU NVIDIA:
+
+- Áreas Protegidas sin contorno: 2,6 s. Con 19 colores por categoría: 2,7 s.
+- Áreas Protegidas con contorno: 4,1 s (4,8 s antes de simplificar la línea).
+- Las nueve capas a la vez: 3 s sin contorno en Áreas Protegidas y 4,2 s con él.

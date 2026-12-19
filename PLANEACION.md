@@ -65,14 +65,17 @@ Los proyectos nuevos nacen sin capas. El orden, el nombre y el estilo de las cap
 - [x] Normalizar geometrías conservando atributos y documentar qué se admite de la simbología, del CRS y de la referencia vertical. Comprobar el resultado con las muestras de origen.
 - [x] Permitir que Admin y WebEditor ajusten el nombre, orden, estilo y visibilidad inicial de cada capa.
 
-Las capas tienen un solo estilo y no muestran sus atributos al pulsarlas. Honduras Drone Map usa colores según un atributo (zonas P, R y D, y radios de 1, 3 y 5 km), así que hay que resolverlo antes de comparar la simbología en la Fase 5.
-
 ## Fase 4 · Interfaz de consulta
 
-- [ ] Adaptar la UI de `arcgis_qOLS` al visor. Mantener el mapa como área central y usar **Layers** en el panel derecho plegable.
-- [ ] Mostrar el selector 2D/3D y conservar el área de interés y las capas encendidas al cambiar de modo.
-- [ ] Permitir encender y apagar capas independientemente. Verificar que un ajuste de Viewer afecta su propia vista y conserva la configuración guardada del proyecto.
-- [ ] Revisar el comportamiento de la barra, el mapa y el panel en escritorio y pantallas angostas.
+- [x] Adaptar la UI de `arcgis_qOLS` al visor. Mantener el mapa como área central y usar **Layers** en el panel derecho plegable.
+- [x] Mostrar el selector 2D/3D y conservar el área de interés y las capas encendidas al cambiar de modo.
+- [x] Permitir encender y apagar capas independientemente. Verificar que un ajuste de Viewer afecta su propia vista y conserva la configuración guardada del proyecto.
+- [x] Revisar el comportamiento de la barra, el mapa y el panel en escritorio y pantallas angostas.
+- [x] Colorear capas según un atributo, con leyenda, y mostrar los atributos del elemento pulsado.
+
+[Uso y verificación](README.md)
+
+Queda para la Fase 5: contorno continuo de polígonos, iconos propios de aeropuertos y plantas, y avisos del mapa original. Áreas Protegidas trae tildes dañadas desde su fuente («Islas de la Bahoa»); corregirlas exige una fuente mejor.
 
 ## Fase 5 · Piloto y demo
 
