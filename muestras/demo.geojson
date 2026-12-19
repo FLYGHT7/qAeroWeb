@@ -1,0 +1,24 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "codigo": "DEMO-01", "nombre": "Área ficticia", "radio_km": 3 },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [-86.32, 15.27],
+          [-86.27, 15.27],
+          [-86.27, 15.31],
+          [-86.32, 15.31],
+          [-86.32, 15.27]
+        ]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "codigo": "DEMO-02", "nombre": "Punto ficticio" },
+      "geometry": { "type": "Point", "coordinates": [-86.295, 15.29, 120] }
+    }
+  ]
+}

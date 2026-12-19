@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2">
+  <Document>
+    <name>Muestra ficticia Fligh7</name>
+    <Style id="linea-demo">
+      <LineStyle>
+        <color>ffffa200</color>
+        <width>3</width>
+      </LineStyle>
+    </Style>
+    <Placemark>
+      <name>Línea ficticia</name>
+      <styleUrl>#linea-demo</styleUrl>
+      <LineString>
+        <altitudeMode>absolute</altitudeMode>
+        <coordinates>
+          -86.315,15.275,100 -86.295,15.29,120 -86.275,15.305,140
+        </coordinates>
+      </LineString>
+    </Placemark>
+  </Document>
+</kml>
