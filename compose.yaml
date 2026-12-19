@@ -1,0 +1,19 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: web_viewer_map
+      POSTGRES_USER: web_viewer_map
+      POSTGRES_PASSWORD: ${VIEWER_DB_PASSWORD:?Configura VIEWER_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:${VIEWER_DB_PORT:-55434}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "web_viewer_map", "-d", "web_viewer_map"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
