@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { after, before, beforeEach, test } from 'node:test'
 import type pg from 'pg'
 import { createAdmin } from '../src/admin.ts'
+import { migrate } from '../src/migrations.ts'
 import { addProject, freshDatabase, grant, origin, password, startApi } from './support.ts'
 
 let pool: pg.Pool
@@ -87,13 +88,13 @@ test('the catalog lists only accessible projects and says which can be edited', 
   assert.deepEqual(await list(outsider), [])
   const detail = (await viewer.send('GET', '/api/projects/propio')).body
   assert.equal(detail.access, 'view')
-  assert.deepEqual(detail.layers, [{ id: 'area', name: 'Área', visible: true, style: { color: '#00a2ff', fillOpacity: 0.2 } }])
+  assert.deepEqual(detail.layers, [{ id: 'area', name: 'Área', visible: true, style: { color: '#00a2ff', fillOpacity: 0.2, outline: 'none' } }])
 })
 
 test('an editor creates, configures and shares a project', async () => {
   const { editor, outsider } = await cast()
   const created = await editor.send('POST', '/api/projects', { name: ' Aviación Ñandú ', bounds: [-88, 15, -87, 16] })
-  assert.deepEqual(created.body, { slug: 'aviacion-nandu', name: 'Aviación Ñandú', access: 'edit', bounds: [-88, 15, -87, 16], layers: [] })
+  assert.deepEqual(created.body, { slug: 'aviacion-nandu', name: 'Aviación Ñandú', access: 'edit', bounds: [-88, 15, -87, 16], notice: '', layers: [] })
   assert.equal((await editor.send('POST', '/api/projects', { name: 'Aviación Ñandú', bounds: [-88, 15, -87, 16] })).body.slug, 'aviacion-nandu-2')
   assert.equal((await editor.send('POST', '/api/projects', { name: '東京', bounds: [139, 35, 140, 36] })).body.slug, 'proyecto')
 
@@ -108,6 +109,30 @@ test('an editor creates, configures and shares a project', async () => {
   assert.equal((await editor.send('GET', `${path}/access`)).body.length, 2)
   assert.equal((await editor.send('DELETE', `${path}/access/${outsider.id}`)).status, 204)
   assert.equal((await outsider.send('GET', path)).status, 404)
+})
+
+test('a project shows its notice and can remove it', async () => {
+  const { editor, viewer } = await cast()
+  const path = '/api/projects/propio'
+  const saved = await editor.send('PATCH', path, { notice: '  No operacional.\r\n\r\n<b>AHAC</b>  ' })
+  assert.equal(saved.body.notice, 'No operacional.\n\n<b>AHAC</b>')
+  assert.equal((await viewer.send('GET', path)).body.notice, saved.body.notice)
+  // Cambiar otra cosa no borra el aviso.
+  assert.equal((await editor.send('PATCH', path, { name: 'Otro' })).body.notice, saved.body.notice)
+  for (const notice of [5, null, 'x'.repeat(2001), 'a\0b', '\ud800']) {
+    assert.equal((await editor.send('PATCH', path, { notice })).status, 422, JSON.stringify(notice))
+  }
+  assert.equal((await editor.send('PATCH', path, { notice: ' ' })).body.notice, '')
+})
+
+test('styles saved before this version keep their outline', async () => {
+  await cast()
+  await pool.query("UPDATE layers SET style = '{\"color\":\"#00a2ff\",\"fillOpacity\":0.2,\"dashed\":true}' WHERE project_slug = 'propio'")
+  await pool.query("UPDATE layers SET style = '{\"color\":\"#00a2ff\",\"fillOpacity\":0.2}' WHERE project_slug = 'ajeno'")
+  await pool.query("ALTER TABLE projects DROP COLUMN notice; DELETE FROM schema_migrations WHERE name LIKE '004%'")
+  await migrate(pool)
+  const { rows } = await pool.query('SELECT style FROM layers ORDER BY project_slug DESC')
+  assert.deepEqual(rows.map(({ style }) => style), ['dashed', 'none'].map((outline) => ({ color: '#00a2ff', fillOpacity: 0.2, outline })))
 })
 
 test('invalid project data is rejected', async () => {

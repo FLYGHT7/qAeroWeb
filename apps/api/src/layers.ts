@@ -1,6 +1,7 @@
 import { raw, Router } from 'express'
 import type { RequestHandler } from 'express'
 import type pg from 'pg'
+import { layerIcons, outlines } from '../../../shared/viewer.ts'
 import type { ImportResult, LayerField, LayerStyle, ValueColor } from '../../../shared/viewer.ts'
 import { requireAccess } from './access.ts'
 import { currentUser } from './auth.ts'
@@ -49,9 +50,11 @@ function asValueColors(value: unknown): LayerStyle['by'] {
     throw new HttpError(422, `Indica entre 1 y ${maximumColors} valores con su color.`)
   }
   const entries = colors.map((entry): ValueColor => {
-    const { value, color } = asRecord(entry)
+    const { value, color, label: input = '' } = asRecord(entry)
     if (!isText(value)) throw new HttpError(422, 'Un valor del atributo no es válido.')
-    return { value, color: asColor(color) }
+    const label = typeof input === 'string' ? input.trim() : input
+    if (label !== '' && !isText(label)) throw new HttpError(422, `Los textos de la leyenda admiten hasta ${maximumText} caracteres.`)
+    return { value, color: asColor(color), ...(label && { label }) }
   })
   if (new Set(entries.map(({ value }) => value)).size !== entries.length) {
     throw new HttpError(422, 'Hay un valor del atributo repetido.')
@@ -60,13 +63,16 @@ function asValueColors(value: unknown): LayerStyle['by'] {
 }
 
 function asStyle(value: unknown): LayerStyle {
-  const { color: input, fillOpacity, dashed, by } = asRecord(value)
+  const { color: input, fillOpacity, outline: border, icon: symbol, by } = asRecord(value)
   const color = asColor(input)
   if (typeof fillOpacity !== 'number' || !(fillOpacity >= 0 && fillOpacity <= 1)) {
     throw new HttpError(422, 'La opacidad debe estar entre 0 y 1.')
   }
-  if (typeof dashed !== 'boolean') throw new HttpError(422, 'Indica si la línea es discontinua.')
-  return { color, fillOpacity, dashed, ...(by !== undefined && { by: asValueColors(by) }) }
+  const outline = outlines.find((entry) => entry === border)
+  if (!outline) throw new HttpError(422, 'El contorno no es válido.')
+  const icon = layerIcons.find((entry) => entry === symbol)
+  if (symbol !== undefined && !icon) throw new HttpError(422, 'El icono no es válido.')
+  return { color, fillOpacity, outline, ...(icon && { icon }), ...(by !== undefined && { by: asValueColors(by) }) }
 }
 
 /** Evita que dos cambios simultáneos dejen posiciones o identificadores repetidos. */
@@ -115,7 +121,7 @@ export function createLayersRouter(pool: pg.Pool) {
         for (let suffix = 2; used.has(id); suffix++) id = `${base}-${suffix}`
         used.add(id)
         const style: LayerStyle = {
-          color: color ?? palette[(existing + position) % palette.length], fillOpacity: 0.24, dashed: false,
+          color: color ?? palette[(existing + position) % palette.length], fillOpacity: 0.24, outline: 'none',
         }
         await db.query(
           `INSERT INTO layers (project_slug, id, name, position, visible, style, geojson, import_id)

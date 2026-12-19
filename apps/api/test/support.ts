@@ -69,7 +69,7 @@ export async function addProject(pool: pg.Pool, slug: string) {
   await pool.query('INSERT INTO projects (slug, name, bounds) VALUES ($1, $1, $2)', [slug, [-88, 15, -87, 16]])
   await pool.query(
     `INSERT INTO layers (project_slug, id, name, position, visible, style, geojson)
-     VALUES ($1, 'area', 'Área', 0, true, '{"color":"#00a2ff","fillOpacity":0.2}', '{"type":"FeatureCollection","features":[]}')`,
+     VALUES ($1, 'area', 'Área', 0, true, '{"color":"#00a2ff","fillOpacity":0.2,"outline":"none"}', '{"type":"FeatureCollection","features":[]}')`,
     [slug],
   )
 }

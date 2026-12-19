@@ -20,17 +20,28 @@ export interface ProjectMember {
   access: Access
 }
 
+export const outlines = ['none', 'solid', 'dashed'] as const
+export type Outline = typeof outlines[number]
+
+export const layerIcons = ['plane', 'helicopter', 'tower', 'water', 'plant', 'wind', 'energy'] as const
+export type LayerIcon = typeof layerIcons[number]
+
 export interface ValueColor {
   /** El valor como texto: el número 5 y el texto "5" son el mismo. */
   value: string
   color: string
+  /** Texto de la leyenda. Si falta, se muestra el valor. */
+  label?: string
 }
 
 export interface LayerStyle {
   /** Con `by`, es el color de los valores que no están en la lista. */
   color: string
   fillOpacity: number
-  dashed?: boolean
+  /** Borde de los polígonos. Las líneas se dibujan siempre: continuas o discontinuas. */
+  outline: Outline
+  /** Símbolo dentro de los marcadores. */
+  icon?: LayerIcon
   by?: { field: string; colors: ValueColor[] }
 }
 
@@ -57,6 +68,8 @@ export interface ProjectSummary {
 
 export interface ViewerProject extends ProjectSummary {
   bounds: Bounds
+  /** Se muestra al abrir el proyecto. Vacío si no tiene. */
+  notice: string
   layers: LayerSummary[]
 }
 

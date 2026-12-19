@@ -191,10 +191,10 @@ test('layers can be renamed, styled, hidden, reordered and deleted', async () =>
   }
   assert.equal((await send('PUT', `${path}/order`, { ids: 'area' })).status, 422)
 
-  const style = { color: '#FF8800', fillOpacity: 0.5, dashed: true }
+  const style = { color: '#FF8800', fillOpacity: 0.5, outline: 'dashed', icon: 'plane' }
   const changed = await send('PATCH', `${path}/demo`, { name: 'Pistas', style, visible: false })
   assert.deepEqual(changed.body.layers[2], { id: 'demo', name: 'Pistas', visible: false, style: { ...style, color: '#ff8800' } })
-  for (const bad of [{}, { name: '' }, { visible: 1 }, { style: { ...style, color: 'red' } }, { style: { ...style, fillOpacity: 2 } }, { style: { color: '#ffffff' } }]) {
+  for (const bad of [{}, { name: '' }, { visible: 1 }, { style: { ...style, color: 'red' } }, { style: { ...style, fillOpacity: 2 } }, { style: { color: '#ffffff' } }, { style: { ...style, outline: 'dotted' } }, { style: { ...style, icon: 'toString' } }]) {
     assert.equal((await send('PATCH', `${path}/demo`, bad)).status, 422, JSON.stringify(bad))
   }
   assert.equal((await send('PATCH', `${path}/otra`, { visible: true })).status, 404)
@@ -209,8 +209,8 @@ test('a layer can be colored by the values of one attribute', async () => {
     point([-87, 15], { type_area: 'P' }), point([-87, 15], { type_area: 'R' }), point([-87, 15], { type_area: 'P' }),
   ))
   const path = '/api/projects/mapa/layers/zonas'
-  const style = { color: '#000000', fillOpacity: 0.2, dashed: false }
-  const by = { field: 'type_area', colors: [{ value: 'P', color: '#E81D1A' }, { value: 'R', color: '#ff4300' }] }
+  const style = { color: '#000000', fillOpacity: 0.2, outline: 'none' }
+  const by = { field: 'type_area', colors: [{ value: 'P', color: '#E81D1A' }, { value: 'R', color: '#ff4300', label: 'Restringida' }] }
   const saved = await send('PATCH', path, { style: { ...style, by } })
   assert.deepEqual(saved.body.layers[0].style, { ...style, by: { ...by, colors: [{ value: 'P', color: '#e81d1a' }, by.colors[1]] } })
 
@@ -220,11 +220,14 @@ test('a layer can be colored by the values of one attribute', async () => {
     {}, { field: '', colors: by.colors }, { field: 'a\0', colors: by.colors }, { field: 'f', colors: [] },
     { field: 'f', colors: colors(21) }, { field: 'f', colors: [by.colors[0], by.colors[0]] },
     { field: 'f', colors: [{ value: 'P', color: 'red' }] }, { field: 'f', colors: [{ value: 5, color: '#ffffff' }] },
-    { field: 'f', colors: [{ value: '\ud800', color: '#ffffff' }] },
+    { field: 'f', colors: [{ value: '\ud800', color: '#ffffff' }] }, { field: 'f', colors: [{ ...by.colors[0], label: 5 }] },
+    { field: 'f', colors: [{ ...by.colors[0], label: 'x'.repeat(201) }] },
   ]) {
     assert.equal((await send('PATCH', path, { style: { ...style, by: bad } })).status, 422, JSON.stringify(bad))
   }
   assert.equal((await send('PATCH', path, { style: { ...style, by: 'type_area' } })).status, 400)
+  const blank = await send('PATCH', path, { style: { ...style, by: { field: 'f', colors: [{ ...by.colors[1], label: ' ' }] } } })
+  assert.deepEqual(blank.body.layers[0].style.by.colors, [{ value: 'R', color: '#ff4300' }])
   // Sin el campo, la capa vuelve a un solo color.
   assert.deepEqual((await send('PATCH', path, { style })).body.layers[0].style, style)
 })
