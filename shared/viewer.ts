@@ -6,13 +6,26 @@ export interface SessionUser {
   id: string
   name: string
   role: Role
-  /** Entró con una contraseña temporal. Hasta cambiarla, la API no le da nada más. */
-  mustChangePassword: boolean
+  /** Lo que falta para terminar de entrar. Hasta entonces, la API no le da nada más. */
+  pending: 'code' | 'password' | 'setup' | null
 }
 
-export interface Account extends Omit<SessionUser, 'mustChangePassword'> {
+export interface Account extends Omit<SessionUser, 'pending'> {
   email: string
   active: boolean
+  twoFactor: boolean
+}
+
+export interface TwoFactorStatus {
+  enabled: boolean
+  /** Códigos de recuperación sin usar. */
+  recoveryCodes: number
+}
+
+export interface TwoFactorSetup {
+  secret: string
+  /** Lo que lee la app de códigos desde el QR. */
+  uri: string
 }
 
 export interface ProjectMember {

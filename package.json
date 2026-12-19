@@ -9,6 +9,7 @@
     "dev:local": "node --env-file-if-exists=.env scripts/dev-local.ts",
     "db:migrate": "npm run migrate -w @fligh7/viewer-api",
     "admin:create": "npm run admin:create -w @fligh7/viewer-api",
+    "admin:reset-two-factor": "npm run admin:reset-two-factor -w @fligh7/viewer-api --",
     "db:seed": "npm run seed -w @fligh7/viewer-api",
     "db:seed:pilot": "npm run seed -w @fligh7/viewer-api -- --pilot",
     "typecheck": "tsc --noEmit && npm run typecheck --workspaces",

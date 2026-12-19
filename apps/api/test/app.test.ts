@@ -5,7 +5,7 @@ import { createAdmin } from '../src/admin.ts'
 import { addressKey } from '../src/auth.ts'
 import { readConfig, refuseSuperuser } from '../src/config.ts'
 import { migrate } from '../src/migrations.ts'
-import { addProject, freshDatabase, grant, origin, password, startApi } from './support.ts'
+import { addProject, freshDatabase, grant, origin, password, secretKey, startApi } from './support.ts'
 
 let pool: pg.Pool
 let api: Awaited<ReturnType<typeof startApi>>
@@ -171,6 +171,9 @@ test('a demoted editor can only view, and does not regain editing when promoted 
   assert.equal((await editor.send('GET', '/api/projects/propio')).body.access, 'view')
   assert.equal((await editor.send('PATCH', '/api/projects/propio', { name: 'No' })).status, 403)
   await admin.send('PATCH', `/api/users/${editor.id}`, { role: 'web_editor' })
+  // Subir de rol obliga a entrar de nuevo.
+  assert.equal((await editor.send('GET', '/api/projects/propio')).status, 401)
+  await api.signIn(editor.send, editor.email)
   assert.equal((await editor.send('GET', '/api/projects/propio')).body.access, 'view')
 })
 
@@ -203,7 +206,7 @@ test('Admin creates accounts and resets passwords', async () => {
   const input = { email: 'Nueva@Visor.test', name: 'Nueva', role: 'viewer', password }
   const created = await admin.send('POST', '/api/users', input)
   assert.equal(created.status, 201)
-  assert.deepEqual(Object.keys(created.body).sort(), ['active', 'email', 'id', 'name', 'role'])
+  assert.deepEqual(Object.keys(created.body).sort(), ['active', 'email', 'id', 'name', 'role', 'twoFactor'])
   assert.equal((await admin.send('POST', '/api/users', input)).status, 409)
   for (const bad of [{ email: 'x' }, { name: '' }, { role: 'root' }, { password: 'corta' }]) {
     assert.equal((await admin.send('POST', '/api/users', { ...input, email: 'b@visor.test', ...bad })).status, 422)
@@ -235,7 +238,7 @@ test('login, session and logout', async () => {
   assert.deepEqual((await send('GET', '/api/auth/session')).body, { user: null })
   const reply = await send('POST', '/api/auth/login', { email: ' VIEWER@visor.test ', password })
   assert.match(reply.headers.get('set-cookie')!, /HttpOnly; SameSite=Lax/)
-  assert.deepEqual((await send('GET', '/api/auth/session')).body.user, { id: viewer.id, name: viewer.email, role: 'viewer', mustChangePassword: false })
+  assert.deepEqual((await send('GET', '/api/auth/session')).body.user, { id: viewer.id, name: viewer.email, role: 'viewer', pending: null })
   const { rows } = await pool.query('SELECT token_hash FROM sessions')
   const token = reply.headers.get('set-cookie')!.match(/=([^;]+)/)![1]
   assert.ok(rows.every(({ token_hash }) => token_hash !== token))
@@ -296,10 +299,10 @@ test('the first Admin is created once', async () => {
 test('a temporary password only allows changing it', async () => {
   const { admin, viewer } = await cast()
   const temporary = 'clave temporal larga'
-  const { body: created } = await admin.send('POST', '/api/users', { email: 'nueva@visor.test', name: 'Nueva', role: 'admin', password: temporary })
+  const { body: created } = await admin.send('POST', '/api/users', { email: 'nueva@visor.test', name: 'Nueva', role: 'viewer', password: temporary })
   const send = api.client()
   const { body: { user } } = await send('POST', '/api/auth/login', { email: 'nueva@visor.test', password: temporary })
-  assert.equal(user.mustChangePassword, true)
+  assert.equal(user.pending, 'password')
   for (const path of ['/api/projects', '/api/projects/propio', '/api/projects/propio/layers/area/geojson', '/api/users']) {
     assert.equal((await send('GET', path)).status, 403, path)
   }
@@ -307,15 +310,13 @@ test('a temporary password only allows changing it', async () => {
   const change = (next: string) => send('POST', '/api/auth/password', { current: temporary, password: next })
   assert.equal((await change(temporary)).status, 422)
   assert.equal((await change('una clave mia y larga')).status, 204)
-  assert.equal((await send('GET', '/api/users')).status, 200)
-  assert.equal((await send('GET', '/api/auth/session')).body.user.mustChangePassword, false)
-  // Cambiar el rol no la vuelve temporal. Restablecerla, sí. La propia no.
-  await admin.send('PATCH', `/api/users/${created.id}`, { role: 'viewer' })
   assert.equal((await send('GET', '/api/projects')).status, 200)
+  assert.equal((await send('GET', '/api/auth/session')).body.user.pending, null)
+  // Restablecerla la vuelve temporal. La propia no.
   await admin.send('PATCH', `/api/users/${created.id}`, { password: temporary })
-  assert.equal((await send('POST', '/api/auth/login', { email: 'nueva@visor.test', password: temporary })).body.user.mustChangePassword, true)
+  assert.equal((await send('POST', '/api/auth/login', { email: 'nueva@visor.test', password: temporary })).body.user.pending, 'password')
   await admin.send('PATCH', `/api/users/${admin.id}`, { password: 'otra clave del admin' })
-  assert.equal((await send('POST', '/api/auth/login', { email: admin.email, password: 'otra clave del admin' })).body.user.mustChangePassword, false)
+  assert.equal((await api.signIn(send, admin.email, 'otra clave del admin')).body.user.pending, null)
 })
 
 test('predictable passwords are refused', async () => {
@@ -374,13 +375,16 @@ test('responses carry security headers', async () => {
 })
 
 test('the published viewer refuses an unsafe configuration', async () => {
-  assert.deepEqual(readConfig({ VIEWER_ORIGIN: 'https://visor.example.com/' }), {
-    origins: ['https://visor.example.com'], secureCookies: true, behindProxy: true,
+  const VIEWER_SECRET_KEY = secretKey.toString('base64')
+  assert.deepEqual(readConfig({ VIEWER_SECRET_KEY, VIEWER_ORIGIN: 'https://visor.example.com/' }), {
+    origins: ['https://visor.example.com'], secureCookies: true, behindProxy: true, secretKey,
   })
-  assert.equal(readConfig({}).secureCookies, false)
-  assert.equal(readConfig({ VIEWER_ORIGIN: 'http://127.0.0.1:4175' }).behindProxy, false)
-  assert.throws(() => readConfig({ VIEWER_ORIGIN: 'http://visor.example.com' }), /https/)
-  assert.throws(() => readConfig({ NODE_ENV: 'production' }), /VIEWER_ORIGIN/)
+  assert.equal(readConfig({ VIEWER_SECRET_KEY }).secureCookies, false)
+  assert.equal(readConfig({ VIEWER_SECRET_KEY, VIEWER_ORIGIN: 'http://127.0.0.1:4175' }).behindProxy, false)
+  assert.throws(() => readConfig({ VIEWER_SECRET_KEY, VIEWER_ORIGIN: 'http://visor.example.com' }), /https/)
+  assert.throws(() => readConfig({ VIEWER_SECRET_KEY, NODE_ENV: 'production' }), /VIEWER_ORIGIN/)
+  assert.throws(() => readConfig({}), /VIEWER_SECRET_KEY/)
+  assert.throws(() => readConfig({ VIEWER_SECRET_KEY: 'corta' }), /VIEWER_SECRET_KEY/)
   const as = (rolsuper: boolean) => ({ query: async () => ({ rows: [{ rolsuper }] }) }) as unknown as pg.Pool
   await assert.rejects(refuseSuperuser(as(true)), /superusuario/)
   await refuseSuperuser(as(false))

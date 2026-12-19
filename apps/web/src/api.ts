@@ -1,5 +1,6 @@
 import type {
-  Access, Account, Bounds, ImportResult, LayerField, LayerSummary, ProjectMember, ProjectSummary, Role, SessionUser, ViewerProject,
+  Access, Account, Bounds, ImportResult, LayerField, LayerSummary, ProjectMember, ProjectSummary, Role, SessionUser,
+  TwoFactorSetup, TwoFactorStatus, ViewerProject,
 } from '../../../shared/viewer.ts'
 
 export class ApiError extends Error {
@@ -48,6 +49,12 @@ export const logout = () => write<void>('POST', '/api/auth/logout')
 export const changePassword = (current: string, password: string) =>
   write<void>('POST', '/api/auth/password', { current, password })
 
+export const sendCode = (code: string) => write<{ user: SessionUser }>('POST', '/api/auth/code', { code })
+export const getTwoFactor = (signal: AbortSignal) => read<TwoFactorStatus>('/api/auth/two-factor', signal)
+export const startTwoFactor = (password?: string) => write<TwoFactorSetup>('POST', '/api/auth/two-factor/setup', { password })
+export const enableTwoFactor = (code: string) => write<{ recoveryCodes: string[] }>('POST', '/api/auth/two-factor/enable', { code })
+export const disableTwoFactor = (password: string) => write<void>('POST', '/api/auth/two-factor/disable', { password })
+
 export const listProjects = (signal: AbortSignal) => read<ProjectSummary[]>('/api/projects', signal)
 export const getProject = (slug: string, signal: AbortSignal) => read<ViewerProject>(projectPath(slug), signal)
 export const createProject = (name: string, bounds: Bounds) => write<ViewerProject>('POST', '/api/projects', { name, bounds })
@@ -82,5 +89,5 @@ export const removeMember = (slug: string, id: string) => write<void>('DELETE', 
 export const listAccounts = (signal: AbortSignal) => read<Account[]>('/api/users', signal)
 export const createAccount = (account: { name: string; email: string; role: Role; password: string }) =>
   write<Account>('POST', '/api/users', account)
-export const updateAccount = (id: string, changes: { role?: Role; active?: boolean; password?: string }) =>
+export const updateAccount = (id: string, changes: { role?: Role; active?: boolean; password?: string; resetTwoFactor?: true }) =>
   write<Account>('PATCH', `/api/users/${id}`, changes)

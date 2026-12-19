@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { isIPv6 } from 'node:net'
 import { Router } from 'express'
 import type { CookieOptions, Request, RequestHandler, Response } from 'express'
@@ -6,7 +6,9 @@ import type pg from 'pg'
 import type { Role, SessionUser } from '../../../shared/viewer.ts'
 import { inTransaction } from './db.ts'
 import { asRecord, HttpError, normalizeEmail } from './http.ts'
+import { hash, limitAttempts } from './limits.ts'
 import { acceptablePassword, asNewPassword, matchesPassword, passwordHash } from './password.ts'
+import { createVault, spendCode } from './totp.ts'
 
 export interface AppConfig {
   /** Orígenes desde los que se aceptan escrituras. */
@@ -14,12 +16,14 @@ export interface AppConfig {
   secureCookies: boolean
   /** La API recibe las solicitudes a través de Nginx. */
   behindProxy: boolean
+  /** Cifra los secretos de la verificación en dos pasos. 32 bytes. */
+  secretKey: Buffer
 }
 
 const sessionHours = 8
+/** Lo que dura la entrada con la contraseña correcta mientras falta el código. */
+const codeMinutes = 10
 const badCredentials = 'El correo o la contraseña no son correctos.'
-
-const hash = (value: string) => createHash('sha256').update(value).digest('hex')
 
 /** Con IPv6 una sola conexión dispone de toda una red /64, así que se cuenta la red. */
 export function addressKey(address = ''): string {
@@ -58,47 +62,51 @@ export function requireRole(...roles: Role[]): RequestHandler {
   }
 }
 
-async function countAttempt(db: pg.PoolClient, key: string): Promise<number> {
-  const { rows } = await db.query<{ attempts: number }>(
-    `INSERT INTO login_limits (rate_key, attempts, expires_at)
-     VALUES ($1, 1, now() + interval '10 minutes')
-     ON CONFLICT (rate_key) DO UPDATE SET attempts = LEAST(login_limits.attempts + 1, 1000000)
-     RETURNING attempts`,
-    [key],
-  )
-  return rows[0].attempts
+interface AccountState extends Pick<SessionUser, 'id' | 'name' | 'role'> {
+  mustChangePassword: boolean
+  enrolled: boolean
 }
+const stateColumns = `u.id, u.name, u.role, u.must_change_password AS "mustChangePassword", u.totp_secret IS NOT NULL AS enrolled`
 
-async function limitAttempts(pool: pg.Pool, res: Response, limits: [key: string, maximum: number][]) {
-  const allowed = await inTransaction(pool, async (db) => {
-    await db.query('DELETE FROM login_limits WHERE expires_at <= now()')
-    for (const [key, maximum] of limits) {
-      if (await countAttempt(db, key) > maximum) return false
-    }
-    return true
-  })
-  if (allowed) return
-  res.set('Retry-After', '600')
-  throw new HttpError(429, 'Demasiados intentos. Espera diez minutos y vuelve a probar.')
+/** Lo que falta para usar el visor. Primero el código: sin él, la contraseña no basta para cambiar nada. */
+function toSessionUser({ id, name, role, mustChangePassword, enrolled }: AccountState, verified: boolean): SessionUser {
+  const pending = enrolled && !verified ? 'code' : mustChangePassword ? 'password' : !enrolled && role !== 'viewer' ? 'setup' : null
+  return { id, name, role, pending }
 }
 
 export function createAuthentication(pool: pg.Pool, config: AppConfig) {
   const router = Router()
+  const vault = createVault(config.secretKey)
   const cookieName = config.secureCookies ? '__Host-viewer_session' : 'viewer_session'
   const cookieOptions: CookieOptions = {
     path: '/', sameSite: 'lax', httpOnly: true, secure: config.secureCookies,
   }
 
+  async function openSession(db: pg.PoolClient, req: Request, account: AccountState, verified: boolean) {
+    const user = toSessionUser(account, verified)
+    const token = randomBytes(32).toString('base64url')
+    const previous = readCookie(req, cookieName)
+    const minutes = user.pending === 'code' ? codeMinutes : sessionHours * 60
+    await db.query('DELETE FROM sessions WHERE expires_at <= now() OR token_hash = $1', [previous ? hash(previous) : null])
+    await db.query(
+      'INSERT INTO sessions (token_hash, user_id, two_factor, expires_at) VALUES ($1, $2, $3, now() + make_interval(mins => $4))',
+      [hash(token), user.id, verified, minutes],
+    )
+    return { user, token, maxAge: minutes * 60_000 }
+  }
+
   const loadSession: RequestHandler = async (req, res, next) => {
     const token = readCookie(req, cookieName)
     if (token) {
-      const { rows: [user] } = await pool.query<SessionUser>(
-        `SELECT u.id, u.name, u.role, u.must_change_password AS "mustChangePassword" FROM sessions s JOIN users u ON u.id = s.user_id
+      const { rows: [account] } = await pool.query<AccountState & { verified: boolean }>(
+        `SELECT ${stateColumns}, s.two_factor AS verified FROM sessions s JOIN users u ON u.id = s.user_id
          WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active`,
         [hash(token)],
       )
-      if (user) res.locals.user = user
-      else res.clearCookie(cookieName, cookieOptions)
+      if (account) {
+        res.locals.user = toSessionUser(account, account.verified)
+        res.locals.session = hash(token)
+      } else res.clearCookie(cookieName, cookieOptions)
     }
     next()
   }
@@ -114,7 +122,9 @@ export function createAuthentication(pool: pg.Pool, config: AppConfig) {
     const address = addressKey(req.ip)
     const ownKey = hash(`email:${email} address:${address}`)
     // El límite corto es por cuenta y dirección: fallar a propósito desde otro lugar no deja fuera a su dueño.
-    await limitAttempts(pool, res, [[hash(`address:${address}`), 40], [ownKey, 8], [hash(`email:${email}`), 100]])
+    await limitAttempts(pool, res, [
+      { key: hash(`address:${address}`), maximum: 40 }, { key: ownKey, maximum: 8 }, { key: hash(`email:${email}`), maximum: 100 },
+    ])
 
     const { rows: [account] } = await pool.query<{ id: string; password_hash: string }>(
       'SELECT id, password_hash FROM users WHERE email = $1 AND active', [email],
@@ -122,23 +132,38 @@ export function createAuthentication(pool: pg.Pool, config: AppConfig) {
     // Sin cuenta se calcula igualmente el hash, para no revelar por tiempo si existe.
     if (!await matchesPassword(body.password, account?.password_hash)) throw new HttpError(401, badCredentials)
 
-    const token = randomBytes(32).toString('base64url')
-    const previous = readCookie(req, cookieName)
-    const user = await inTransaction(pool, async (db) => {
-      const { rows: [active] } = await db.query<SessionUser>(
-        'SELECT id, name, role, must_change_password AS "mustChangePassword" FROM users WHERE id = $1 AND active AND password_hash = $2 FOR UPDATE',
+    const { user, token, maxAge } = await inTransaction(pool, async (db) => {
+      const { rows: [active] } = await db.query<AccountState>(
+        `SELECT ${stateColumns} FROM users u WHERE u.id = $1 AND u.active AND u.password_hash = $2 FOR UPDATE`,
         [account.id, account.password_hash],
       )
       if (!active) throw new HttpError(401, badCredentials)
-      await db.query('DELETE FROM sessions WHERE expires_at <= now() OR token_hash = $1', [previous ? hash(previous) : null])
-      await db.query(
-        'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + make_interval(hours => $3))',
-        [hash(token), active.id, sessionHours],
-      )
       await db.query('DELETE FROM login_limits WHERE rate_key = $1', [ownKey])
-      return active
+      return openSession(db, req, active, false)
     })
-    res.cookie(cookieName, token, { ...cookieOptions, maxAge: sessionHours * 60 * 60 * 1000 })
+    res.cookie(cookieName, token, { ...cookieOptions, maxAge })
+    res.json({ user })
+  })
+
+  router.post('/code', async (req, res) => {
+    const { id, pending } = currentUser(res)
+    if (pending !== 'code') throw new HttpError(409, 'Esta sesión ya está verificada.')
+    const { code } = asRecord(req.body)
+    // Quien llega aquí sabe la contraseña. El límite diario evita que pruebe códigos con paciencia.
+    const limits = [{ key: hash(`code:${id}`), maximum: 8 }, { key: hash(`code-day:${id}`), maximum: 50, minutes: 24 * 60 }]
+    await limitAttempts(pool, res, limits)
+    const { user, token, maxAge } = await inTransaction(pool, async (db) => {
+      const { rows: [account] } = await db.query<AccountState>(
+        `SELECT ${stateColumns} FROM users u JOIN sessions s ON s.user_id = u.id
+         WHERE s.token_hash = $1 AND u.active FOR UPDATE`,
+        [res.locals.session],
+      )
+      if (!account) throw new HttpError(401, 'Inicia sesión para continuar.')
+      if (!await spendCode(db, vault, id, code)) throw new HttpError(422, 'El código no es correcto o ya se usó.')
+      await db.query('DELETE FROM login_limits WHERE rate_key = ANY($1)', [limits.map(({ key }) => key)])
+      return openSession(db, req, account, true)
+    })
+    res.cookie(cookieName, token, { ...cookieOptions, maxAge })
     res.json({ user })
   })
 
@@ -152,9 +177,10 @@ export function createAuthentication(pool: pg.Pool, config: AppConfig) {
   router.post('/password', async (req, res) => {
     const user = currentUser(res)
     const body = asRecord(req.body)
+    if (user.pending === 'code') throw new HttpError(403, 'Escribe el código de verificación para continuar.')
     const { current } = body
     const key = hash(`password:${user.id}`)
-    await limitAttempts(pool, res, [[key, 8]])
+    await limitAttempts(pool, res, [{ key, maximum: 8 }])
     const { rows: [account] } = await pool.query<{ password_hash: string; email: string; name: string }>(
       'SELECT password_hash, email, name FROM users WHERE id = $1', [user.id],
     )
@@ -169,11 +195,11 @@ export function createAuthentication(pool: pg.Pool, config: AppConfig) {
         'UPDATE users SET password_hash = $2, must_change_password = false WHERE id = $1 AND password_hash = $3', [user.id, next, account.password_hash],
       )
       if (!rowCount) throw new HttpError(409, 'La contraseña cambió mientras tanto. Vuelve a iniciar sesión.')
-      await db.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [user.id, hash(readCookie(req, cookieName)!)])
+      await db.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [user.id, res.locals.session])
       await db.query('DELETE FROM login_limits WHERE rate_key = $1', [key])
     })
     res.sendStatus(204)
   })
 
-  return { router, loadSession }
+  return { router, loadSession, vault }
 }

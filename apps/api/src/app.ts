@@ -5,7 +5,14 @@ import type { AppConfig } from './auth.ts'
 import { HttpError, sendError } from './http.ts'
 import { createLayersRouter } from './layers.ts'
 import { createProjectsRouter } from './projects.ts'
+import { createTwoFactorRouter } from './two-factor.ts'
 import { createUsersRouter } from './users.ts'
+
+const pendingMessages = {
+  code: 'Escribe el código de verificación para continuar.',
+  password: 'Cambia tu contraseña temporal para continuar.',
+  setup: 'Configura la verificación en dos pasos para continuar.',
+}
 
 export function createApp(pool: pg.Pool, config: AppConfig) {
   const app = express()
@@ -36,9 +43,11 @@ export function createApp(pool: pg.Pool, config: AppConfig) {
   const auth = createAuthentication(pool, config)
   app.use('/api', protectWrites(config.origins), express.json({ limit: '32kb' }), auth.loadSession)
   app.use('/api/auth', auth.router)
-  // Todo lo que sigue requiere una sesión con contraseña propia.
+  app.use('/api/auth/two-factor', createTwoFactorRouter(pool, auth.vault))
+  // Todo lo que sigue requiere haber terminado de iniciar sesión.
   app.use('/api', (_req, res, next) => {
-    if (currentUser(res).mustChangePassword) throw new HttpError(403, 'Cambia tu contraseña temporal para continuar.')
+    const { pending } = currentUser(res)
+    if (pending) throw new HttpError(403, pendingMessages[pending])
     next()
   })
   app.use('/api/projects', createProjectsRouter(pool), createLayersRouter(pool))

@@ -5,8 +5,9 @@ import { currentUser } from './auth.ts'
 import { inTransaction } from './db.ts'
 import { asName, asRecord, asUuid, HttpError, normalizeEmail } from './http.ts'
 import { asNewPassword, passwordHash } from './password.ts'
+import { clearTwoFactor } from './totp.ts'
 
-const columns = 'id, name, email, role, active'
+const columns = 'id, name, email, role, active, totp_secret IS NOT NULL AS "twoFactor"'
 
 function asRole(value: unknown): Role {
   if (value === 'admin' || value === 'web_editor' || value === 'viewer') return value
@@ -49,7 +50,9 @@ export function createUsersRouter(pool: pg.Pool) {
       if (!owner) throw new HttpError(404, 'Cuenta no encontrada.')
       password = await passwordHash(asNewPassword(body.password, owner))
     }
-    if (role === null && active === null && password === null) throw new HttpError(422, 'Indica qué quieres cambiar.')
+    const resetTwoFactor = body.resetTwoFactor === true
+    if (resetTwoFactor && id === currentUser(res).id) throw new HttpError(409, 'Cambia tu propia verificación desde Cuenta.')
+    if (role === null && active === null && password === null && !resetTwoFactor) throw new HttpError(422, 'Indica qué quieres cambiar.')
 
     const account = await inTransaction(pool, async (db) => {
       // Pone en fila los cambios de rol y estado, para que dos Admin no se retiren a la vez.
@@ -62,6 +65,7 @@ export function createUsersRouter(pool: pg.Pool) {
         const { rowCount } = await db.query("SELECT 1 FROM users WHERE role = 'admin' AND active AND id <> $1 LIMIT 1", [id])
         if (!rowCount) throw new HttpError(409, 'Debe quedar al menos un Admin activo.')
       }
+      if (resetTwoFactor) await clearTwoFactor(db, id)
       const { rows: [changed] } = await db.query<Account>(
         `UPDATE users SET role = COALESCE($2, role), active = COALESCE($3, active),
            password_hash = COALESCE($4, password_hash),
@@ -72,7 +76,9 @@ export function createUsersRouter(pool: pg.Pool) {
       if (changed.role === 'viewer') {
         await db.query("UPDATE project_access SET access = 'view' WHERE user_id = $1", [id])
       }
-      if (active === false || password) await db.query('DELETE FROM sessions WHERE user_id = $1', [id])
+      // Al subir de rol hay que entrar de nuevo: el rol exige más comprobaciones que el anterior.
+      const promoted = current.role === 'viewer' && changed.role !== 'viewer'
+      if (active === false || password || resetTwoFactor || promoted) await db.query('DELETE FROM sessions WHERE user_id = $1', [id])
       return changed
     })
     res.json(account)

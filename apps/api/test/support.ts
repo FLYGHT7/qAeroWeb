@@ -6,10 +6,13 @@ import type { AppConfig } from '../src/auth.ts'
 import { createPool } from '../src/db.ts'
 import { migrate } from '../src/migrations.ts'
 import { passwordHash } from '../src/password.ts'
+import { codeAt, createVault, currentStep } from '../src/totp.ts'
 
 const testDatabase = 'web_viewer_map_test'
 export const origin = 'http://visor.test'
 export const password = 'clave de prueba local'
+export const secretKey = Buffer.alloc(32, 7)
+const totpSecret = Buffer.from('12345678901234567890')
 
 /** Deja la base de pruebas vacía y migrada. Nunca toca la base del visor. */
 export async function freshDatabase(): Promise<pg.Pool> {
@@ -32,7 +35,7 @@ export interface Reply { status: number; headers: Headers; body: any }
 export type Client = (method: string, path: string, body?: unknown, headers?: Record<string, string>) => Promise<Reply>
 
 export async function startApi(pool: pg.Pool, config: Partial<AppConfig> = {}) {
-  const server = createApp(pool, { origins: [origin], secureCookies: false, behindProxy: false, ...config }).listen(0, '127.0.0.1')
+  const server = createApp(pool, { origins: [origin], secureCookies: false, behindProxy: false, secretKey, ...config }).listen(0, '127.0.0.1')
   await new Promise((resolve) => server.once('listening', resolve))
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 
@@ -45,25 +48,38 @@ export async function startApi(pool: pg.Pool, config: Partial<AppConfig> = {}) {
         headers: { origin, ...(body === undefined || body instanceof Uint8Array ? {} : { 'content-type': 'application/json' }), cookie, ...headers },
         body: body === undefined ? undefined : body instanceof Uint8Array ? Buffer.from(body) : JSON.stringify(body),
       })
-      const [set] = res.headers.getSetCookie()
+      // Si llegan varias, queda la última, como en un navegador.
+      const set = res.headers.getSetCookie().at(-1)
       if (set) cookie = set.split(';')[0]
       const text = await res.text()
       return { status: res.status, headers: res.headers, body: text && text.startsWith('{') || text.startsWith('[') ? JSON.parse(text) : text }
     }
   }
 
+  /** Entra con contraseña y código. Olvida el último código usado, para no esperar 30 segundos entre pruebas. */
+  async function signIn(send: Client, email: string, pass = password) {
+    const reply = await send('POST', '/api/auth/login', { email, password: pass })
+    if (reply.body.user?.pending !== 'code') return reply
+    await pool.query('UPDATE users SET totp_last_step = NULL WHERE email = $1', [email])
+    return send('POST', '/api/auth/code', { code: codeAt(totpSecret, currentStep()) })
+  }
+
+  /** Cuenta lista para usar. Admin y WebEditor ya tienen la verificación en dos pasos. */
   async function account(role: Role, email: string) {
     const { rows: [user] } = await pool.query<{ id: string }>(
       'INSERT INTO users (email, name, password_hash, role) VALUES ($1, $1, $2, $3) RETURNING id',
       [email, await passwordHash(password), role],
     )
+    if (role !== 'viewer') {
+      await pool.query('UPDATE users SET totp_secret = $2 WHERE id = $1', [user.id, createVault(secretKey).seal(user.id, totpSecret)])
+    }
     const send = client()
-    const reply = await send('POST', '/api/auth/login', { email, password })
+    const reply = await signIn(send, email)
     if (reply.status !== 200) throw new Error(`No se pudo iniciar sesión como ${email}.`)
     return { id: user.id, email, send }
   }
 
-  return { client, account, close: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections() }) }
+  return { client, account, signIn, close: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections() }) }
 }
 
 export async function addProject(pool: pg.Pool, slug: string) {

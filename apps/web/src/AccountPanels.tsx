@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Account, Role, SessionUser } from '../../../shared/viewer.ts'
 import { changePassword, createAccount, listAccounts, login, logout, updateAccount } from './api.ts'
 import { ActionForm, EmailField, Field, messageOf, NewPasswordField, Panel, roleNames } from './forms.tsx'
+import { CodeForm, TwoFactorForm, TwoFactorSection } from './TwoFactor.tsx'
 
 export function Login({ onLogin }: { onLogin: (user: SessionUser) => void }) {
   return (
@@ -20,23 +21,39 @@ export function Login({ onLogin }: { onLogin: (user: SessionUser) => void }) {
   )
 }
 
-/** Quien entra con la contraseña que le dio un Admin pone aquí la suya antes de ver nada más. */
-export function TemporaryPassword({ user, onChanged, onLogout }: {
-  user: SessionUser; onChanged: () => void; onLogout: () => void
+const steps = {
+  code: 'Verificación en dos pasos', password: 'Crea tu contraseña', setup: 'Protege tu cuenta',
+}
+
+/** Lo que falta después de la contraseña: el código, una contraseña propia o configurar la verificación. */
+export function FinishLogin({ user, step, onVerified, onDone, onLogout }: {
+  user: SessionUser; step: keyof typeof steps
+  onVerified: (user: SessionUser) => void; onDone: () => void; onLogout: () => void
 }) {
   const [error, setError] = useState('')
   return (
     <main className="login">
       <div className="glass card">
-        <h1>Crea tu contraseña</h1>
-        <p>Hola, {user.name}. Entraste con una contraseña temporal. Cámbiala para ver tus mapas.</p>
-        <ActionForm label="Crear contraseña" submit="Guardar y continuar" action={async (data) => {
-          await changePassword(String(data.get('current')), String(data.get('password')))
-          onChanged()
-        }}>
-          <Field label="Contraseña temporal" name="current" type="password" autoComplete="current-password" autoFocus />
-          <NewPasswordField label="Contraseña nueva" />
-        </ActionForm>
+        <h1>{steps[step]}</h1>
+        {step === 'code' && <CodeForm onVerified={onVerified} />}
+        {step === 'password' && (
+          <>
+            <p>Hola, {user.name}. Entraste con una contraseña temporal. Cámbiala para ver tus mapas.</p>
+            <ActionForm label="Crear contraseña" submit="Guardar y continuar" action={async (data) => {
+              await changePassword(String(data.get('current')), String(data.get('password')))
+              onDone()
+            }}>
+              <Field label="Contraseña temporal" name="current" type="password" autoComplete="current-password" autoFocus />
+              <NewPasswordField label="Contraseña nueva" />
+            </ActionForm>
+          </>
+        )}
+        {step === 'setup' && (
+          <>
+            <p>Tu cuenta puede cambiar mapas, así que además de la contraseña pide un código de tu teléfono.</p>
+            <TwoFactorForm onDone={onDone} />
+          </>
+        )}
         <button type="button" onClick={() => void logout().then(onLogout, (reason) => setError(messageOf(reason)))}>Cerrar sesión</button>
         {error && <p className="error" role="alert">{error}</p>}
       </div>
@@ -56,6 +73,7 @@ export function AccountPanel({ user, onClose, onLogout, onOpenUsers }: {
         <button type="button" onClick={() => void logout().then(onLogout, (reason) => setError(messageOf(reason)))}>Cerrar sesión</button>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
+      <TwoFactorSection user={user} />
       <section>
         <h3>Cambiar contraseña</h3>
         <ActionForm label="Cambiar contraseña" submit="Cambiar contraseña" resetOnSuccess action={async (data) => {
@@ -112,6 +130,7 @@ export function UsersPanel({ user, onClose, onOwnChange }: {
                   ...(role !== account.role && { role }),
                   ...(active !== account.active && { active }),
                   ...(password && { password }),
+                  ...(data.has('reset') && { resetTwoFactor: true as const }),
                 }
                 if (!Object.keys(changes).length) return 'No hay cambios.'
                 const saved = await updateAccount(account.id, changes)
@@ -123,6 +142,9 @@ export function UsersPanel({ user, onClose, onOwnChange }: {
                 <RoleField value={account.role} />
                 <label className="check"><input type="checkbox" name="active" defaultChecked={account.active} />Cuenta activa</label>
                 <NewPasswordField label="Contraseña temporal nueva (opcional)" required={false} />
+                {account.twoFactor && account.id !== user.id && (
+                  <label className="check"><input type="checkbox" name="reset" />Restablecer su verificación en dos pasos</label>
+                )}
               </ActionForm>
             </details>
           </li>

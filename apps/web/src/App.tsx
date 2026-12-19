@@ -3,7 +3,7 @@ import type { RefObject } from 'react'
 import type { ImportResult, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
 import { ArrowDownToDot, CircleUser, FolderPlus, Info, Layers, Minus, Plus, RotateCcw, Ruler, SlidersHorizontal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { AccountPanel, Login, TemporaryPassword, UsersPanel } from './AccountPanels.tsx'
+import { AccountPanel, FinishLogin, Login, UsersPanel } from './AccountPanels.tsx'
 import { ApiError, getProject, getSession, listProjects, watchSession } from './api.ts'
 import { forgetNotices, markRead, NoticeDialog, wasRead } from './NoticeDialog.tsx'
 import { FeaturePanel } from './FeaturePanel.tsx'
@@ -313,8 +313,10 @@ export default function App() {
   }
   if (user === undefined) return <main className="login"><p className="notice" role="status">Cargando…</p></main>
   if (!user) return <Login onLogin={(next) => { forgetNotices(); setUser(next) }} />
-  if (user.mustChangePassword) {
-    return <TemporaryPassword user={user} onLogout={() => setUser(null)} onChanged={() => setUser({ ...user, mustChangePassword: false })} />
+  if (user.pending) {
+    return (
+      <FinishLogin key={user.pending} user={user} step={user.pending} onVerified={setUser} onDone={recheck} onLogout={() => setUser(null)} />
+    )
   }
   // La clave descarta todo lo cargado al cambiar de cuenta o de rol.
   return <Workspace key={`${user.id}:${user.role}`} user={user} onLogout={() => setUser(null)} onOwnChange={recheck} />

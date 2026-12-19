@@ -27,7 +27,17 @@ El visor pide iniciar sesión. Para crear el primer Admin, escribe `VIEWER_ADMIN
 npm run admin:create
 ```
 
-Si ya hay un Admin, el comando no cambia nada. Las demás cuentas se crean desde **Cuenta → Usuarios** con una contraseña temporal que cada persona puede cambiar.
+Si ya hay un Admin, el comando no cambia nada. Las demás cuentas se crean desde **Cuenta → Usuarios** con una contraseña temporal que cada persona debe cambiar al entrar.
+
+### Verificación en dos pasos
+
+Es obligatoria para Admin y WebEditor, y opcional para Viewer. Al entrar por primera vez, el visor muestra un QR para una app de códigos (Google Authenticator, Microsoft Authenticator, Aegis u otra compatible con TOTP) y entrega diez códigos de recuperación de un solo uso.
+
+- La API necesita `VIEWER_SECRET_KEY` en `.env` y no arranca sin ella. Créala con `openssl rand -base64 32`. Cifra los secretos de la verificación, así que una copia de la base no basta para generar códigos. Guárdala aparte de los respaldos: si se pierde, hay que restablecer la verificación de cada cuenta.
+- Con la contraseña correcta hay diez minutos para escribir el código. Cada código sirve una vez. Se permiten 8 intentos cada diez minutos y 50 al día.
+- Para cambiar de teléfono o pedir códigos nuevos: **Cuenta → Verificación en dos pasos**.
+- Si alguien pierde el teléfono y sus códigos, otro Admin la restablece desde **Cuenta → Usuarios**. Si se trata del único Admin, en el servidor: `npm run admin:reset-two-factor -- correo@ejemplo.com`.
+- Pasar una cuenta de Viewer a WebEditor o Admin cierra sus sesiones.
 
 `VITE_CESIUM_ION_TOKEN` es opcional y solo hace falta en producción. El mapa funciona sin él. El navegador lo recibe, así que debe limitarse al dominio del visor y al permiso `assets:read`. Las demás variables de `.env` no llegan al navegador.
 
