@@ -20,10 +20,26 @@ export interface ProjectMember {
   access: Access
 }
 
+export interface ValueColor {
+  /** El valor como texto: el número 5 y el texto "5" son el mismo. */
+  value: string
+  color: string
+}
+
 export interface LayerStyle {
+  /** Con `by`, es el color de los valores que no están en la lista. */
   color: string
   fillOpacity: number
   dashed?: boolean
+  by?: { field: string; colors: ValueColor[] }
+}
+
+/** Atributo de una capa con sus valores más frecuentes. */
+export interface LayerField {
+  name: string
+  /** Cuántos valores distintos tiene, aunque no estén todos en `values`. */
+  total: number
+  values: { value: string; features: number }[]
 }
 
 export interface LayerSummary {

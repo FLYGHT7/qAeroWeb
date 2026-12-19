@@ -53,6 +53,8 @@ test('every project route applies the same permission', async () => {
     ['PATCH', '/api/projects/ajeno/layers/area', { name: 'Área' }, [401, 200, 404, 404, 404]],
     ['PUT', '/api/projects/propio/layers/order', { ids: ['area'] }, [401, 200, 200, 403, 404]],
     ['PUT', '/api/projects/ajeno/layers/order', { ids: ['area'] }, [401, 200, 404, 404, 404]],
+    ['GET', '/api/projects/propio/layers/area/fields', undefined, [401, 200, 200, 403, 404]],
+    ['GET', '/api/projects/ajeno/layers/area/fields', undefined,  [401, 200, 404, 404, 404]],
     ['DELETE', '/api/projects/propio/layers/no-existe', undefined, [401, 404, 404, 403, 404]],
     ['DELETE', '/api/projects/ajeno/layers/area', undefined,      [401, 200, 404, 404, 404]],
     ['POST', '/api/projects/propio/imports?name=a.txt', undefined, [401, 422, 422, 403, 404]],

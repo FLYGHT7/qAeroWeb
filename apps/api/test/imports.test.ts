@@ -204,6 +204,51 @@ test('layers can be renamed, styled, hidden, reordered and deleted', async () =>
   assert.equal((await send('GET', `${path}/demo/geojson`)).status, 404)
 })
 
+test('a layer can be colored by the values of one attribute', async () => {
+  await upload('zonas.geojson', collection(
+    point([-87, 15], { type_area: 'P' }), point([-87, 15], { type_area: 'R' }), point([-87, 15], { type_area: 'P' }),
+  ))
+  const path = '/api/projects/mapa/layers/zonas'
+  const style = { color: '#000000', fillOpacity: 0.2, dashed: false }
+  const by = { field: 'type_area', colors: [{ value: 'P', color: '#E81D1A' }, { value: 'R', color: '#ff4300' }] }
+  const saved = await send('PATCH', path, { style: { ...style, by } })
+  assert.deepEqual(saved.body.layers[0].style, { ...style, by: { ...by, colors: [{ value: 'P', color: '#e81d1a' }, by.colors[1]] } })
+
+  const colors = (count: number) => Array.from({ length: count }, (_, index) => ({ value: `${index}`, color: '#ffffff' }))
+  assert.equal((await send('PATCH', path, { style: { ...style, by: { field: 'f', colors: colors(20) } } })).status, 200)
+  for (const bad of [
+    {}, { field: '', colors: by.colors }, { field: 'a\0', colors: by.colors }, { field: 'f', colors: [] },
+    { field: 'f', colors: colors(21) }, { field: 'f', colors: [by.colors[0], by.colors[0]] },
+    { field: 'f', colors: [{ value: 'P', color: 'red' }] }, { field: 'f', colors: [{ value: 5, color: '#ffffff' }] },
+    { field: 'f', colors: [{ value: '\ud800', color: '#ffffff' }] },
+  ]) {
+    assert.equal((await send('PATCH', path, { style: { ...style, by: bad } })).status, 422, JSON.stringify(bad))
+  }
+  assert.equal((await send('PATCH', path, { style: { ...style, by: 'type_area' } })).status, 400)
+  // Sin el campo, la capa vuelve a un solo color.
+  assert.deepEqual((await send('PATCH', path, { style })).body.layers[0].style, style)
+})
+
+test('the fields of a layer list their most frequent values', async () => {
+  await upload('radios.geojson', collection(
+    point([-87, 15], { radio: 5, nombre: 'Uno', nota: 'x'.repeat(201), vacio: null }),
+    point([-87, 15], { radio: '5', nombre: 'Dos', lista: [1], vacio: '' }),
+    point([-87, 15], { radio: 1.5, nombre: 'Tres', activo: true }),
+  ))
+  const fields = await send('GET', '/api/projects/mapa/layers/radios/fields')
+  assert.deepEqual(fields.body, [
+    { name: 'activo', total: 1, values: [{ value: 'true', features: 1 }] },
+    { name: 'nombre', total: 3, values: ['Dos', 'Tres', 'Uno'].map((value) => ({ value, features: 1 })) },
+    // El número 5 y el texto "5" son el mismo valor.
+    { name: 'radio', total: 2, values: [{ value: '5', features: 2 }, { value: '1.5', features: 1 }] },
+  ])
+
+  await upload('muchos.geojson', collection(...Array.from({ length: 25 }, (_, index) => point([-87, 15], { n: index }))))
+  const [many] = (await send('GET', '/api/projects/mapa/layers/muchos/fields')).body
+  assert.deepEqual([many.total, many.values.length], [25, 20])
+  assert.equal((await send('GET', '/api/projects/mapa/layers/otra/fields')).status, 404)
+})
+
 test('the original file is kept until its last layer is deleted', async () => {
   const two = `<kml><Folder><name>A</name><Placemark><Point><coordinates>1,1</coordinates></Point></Placemark></Folder>
     <Folder><name>B</name><Placemark><Point><coordinates>1,1</coordinates></Point></Placemark></Folder></kml>`.replace('<kml>', '<kml><Document>').replace('</kml>', '</Document></kml>')

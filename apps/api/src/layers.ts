@@ -1,7 +1,7 @@
 import { raw, Router } from 'express'
 import type { RequestHandler } from 'express'
 import type pg from 'pg'
-import type { ImportResult, LayerStyle } from '../../../shared/viewer.ts'
+import type { ImportResult, LayerField, LayerStyle, ValueColor } from '../../../shared/viewer.ts'
 import { requireAccess } from './access.ts'
 import { currentUser } from './auth.ts'
 import { convert } from './convert.ts'
@@ -30,14 +30,43 @@ function asEpsg(value: unknown): number | undefined {
   throw new HttpError(422, 'Escribe solo el número del código EPSG, por ejemplo 32616.', { needsEpsg: true })
 }
 
+const maximumColors = 20
+const maximumText = 200
+
+function asColor(value: unknown): string {
+  if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value)) throw new HttpError(422, 'El color no es válido.')
+  return value.toLowerCase()
+}
+
+/** Texto que jsonb puede guardar. */
+const isText = (value: unknown): value is string =>
+  typeof value === 'string' && value !== '' && value.length <= maximumText && !value.includes('\0') && value.isWellFormed()
+
+function asValueColors(value: unknown): LayerStyle['by'] {
+  const { field, colors } = asRecord(value)
+  if (!isText(field)) throw new HttpError(422, 'Elige el atributo que da color a la capa.')
+  if (!Array.isArray(colors) || !colors.length || colors.length > maximumColors) {
+    throw new HttpError(422, `Indica entre 1 y ${maximumColors} valores con su color.`)
+  }
+  const entries = colors.map((entry): ValueColor => {
+    const { value, color } = asRecord(entry)
+    if (!isText(value)) throw new HttpError(422, 'Un valor del atributo no es válido.')
+    return { value, color: asColor(color) }
+  })
+  if (new Set(entries.map(({ value }) => value)).size !== entries.length) {
+    throw new HttpError(422, 'Hay un valor del atributo repetido.')
+  }
+  return { field, colors: entries }
+}
+
 function asStyle(value: unknown): LayerStyle {
-  const { color, fillOpacity, dashed } = asRecord(value)
-  if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) throw new HttpError(422, 'El color no es válido.')
+  const { color: input, fillOpacity, dashed, by } = asRecord(value)
+  const color = asColor(input)
   if (typeof fillOpacity !== 'number' || !(fillOpacity >= 0 && fillOpacity <= 1)) {
     throw new HttpError(422, 'La opacidad debe estar entre 0 y 1.')
   }
   if (typeof dashed !== 'boolean') throw new HttpError(422, 'Indica si la línea es discontinua.')
-  return { color: color.toLowerCase(), fillOpacity, dashed }
+  return { color, fillOpacity, dashed, ...(by !== undefined && { by: asValueColors(by) }) }
 }
 
 /** Evita que dos cambios simultáneos dejen posiciones o identificadores repetidos. */
@@ -126,6 +155,36 @@ export function createLayersRouter(pool: pg.Pool) {
       return readProject(db, currentUser(res), slug)
     })
     res.json(project)
+  })
+
+  router.get('/:slug/layers/:id/fields', requireEdit, async (req, res) => {
+    const slug: string = res.locals.slug
+    const id = layerId(req.params.id)
+    const { rowCount } = await pool.query('SELECT 1 FROM layers WHERE project_slug = $1 AND id = $2', [slug, id])
+    if (!rowCount) throw new HttpError(404, 'Esta capa ya no existe en el proyecto.')
+    // trim_scale escribe los números como JavaScript: 5.0 es "5". Los atributos con textos largos no sirven para clasificar.
+    const { rows } = await pool.query<LayerField>(
+      `WITH entries AS (
+         SELECT p.key AS name, CASE jsonb_typeof(p.value)
+           WHEN 'number' THEN trim_scale((p.value #>> '{}')::numeric)::text ELSE p.value #>> '{}' END AS value
+         FROM layers l
+         CROSS JOIN LATERAL jsonb_array_elements(l.geojson->'features') AS f (feature)
+         CROSS JOIN LATERAL jsonb_each(CASE jsonb_typeof(f.feature->'properties')
+           WHEN 'object' THEN f.feature->'properties' ELSE '{}' END) AS p
+         WHERE l.project_slug = $1 AND l.id = $2 AND jsonb_typeof(p.value) IN ('string', 'number', 'boolean')
+       ), ranked AS (
+         SELECT name, value, count(*)::int AS features,
+           row_number() OVER (PARTITION BY name ORDER BY count(*) DESC, value) AS place,
+           (count(*) OVER (PARTITION BY name))::int AS total,
+           max(length(value)) OVER (PARTITION BY name) AS longest
+         FROM entries WHERE value <> '' GROUP BY name, value
+       )
+       SELECT name, total, json_agg(json_build_object('value', value, 'features', features) ORDER BY place) AS values
+       FROM ranked WHERE place <= $3 AND longest <= $4 AND length(name) BETWEEN 1 AND $4
+       GROUP BY name, total ORDER BY name`,
+      [slug, id, maximumColors, maximumText],
+    )
+    res.json(rows)
   })
 
   router.patch('/:slug/layers/:id', requireEdit, async (req, res) => {
