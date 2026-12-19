@@ -180,6 +180,19 @@ function highlight(target: CustomDataSource, source: GeoJsonDataSource | undefin
   entities.resumeEvents()
 }
 
+/**
+ * Cesium prepara las imágenes de los marcadores después del primer fotograma. Como el mapa solo se dibuja
+ * cuando se pide, sin estos fotogramas el marcador no aparecería hasta mover la cámara.
+ */
+function renderUntilSettled(viewer: Viewer) {
+  let frames = 10
+  const unsubscribe = viewer.scene.postRender.addEventListener(() => {
+    if (--frames > 0) viewer.scene.requestRender()
+    else unsubscribe()
+  })
+  viewer.scene.requestRender()
+}
+
 function waitForFrame(viewer: Viewer, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     let ready = false
@@ -381,7 +394,7 @@ export default function MapView({
       void loadLayer(layer, entry)
     }
     sort()
-    scene.requestRender()
+    renderUntilSettled(viewer)
 
     async function loadLayer(layer: LayerSummary, entry: LoadedLayer) {
       if (!viewer || !signal) return
@@ -416,7 +429,7 @@ export default function MapView({
         if (stale()) return
         if (entry.previous) dataSources.remove(entry.previous, true)
         entry.previous = undefined
-        scene.requestRender()
+        renderUntilSettled(viewer)
         onLayerReport(layer.id, {
           state: 'ready', bytes: bytes.byteLength, downloadMs, renderMs: performance.now() - start,
           hasOthers: hasOthers(layer.style, properties),
@@ -438,7 +451,7 @@ export default function MapView({
     if (!viewer || !selection.current) return
     const entry = selected ? loaded.current.get(selected.layerId) : undefined
     highlight(selection.current, entry?.source ?? entry?.previous, selected?.index ?? -1)
-    viewer.scene.requestRender()
+    renderUntilSettled(viewer)
   }, [selected, slug, initialBounds])
 
   return <div ref={host} className="map-host" aria-label="Mapa del proyecto" />
