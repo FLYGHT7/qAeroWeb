@@ -10,6 +10,7 @@ import type { Entity, MaterialProperty, PolygonHierarchy, ScreenSpaceEventHandle
 import type { Bounds, LayerStyle, LayerSummary } from '../../../shared/viewer.ts'
 import { getLayer } from './api.ts'
 import { maximumPicks } from './map-types.ts'
+import { drawMarker, loadGlyphs, markerSize } from './markers.ts'
 import type { Basemap, Feature, LayerReport, MapHandle, MapMode } from './map-types.ts'
 import { simplify } from './simplify.ts'
 import { colorizer, hasOthers } from './symbology.ts'
@@ -90,18 +91,21 @@ const constant = (value: unknown) => new ConstantProperty(value)
 const featureIndex = (entity: Entity) => Number.parseInt(entity.id, 10)
 
 /** Pinta cada elemento con su color y lo deja sobre el suelo. */
-function styleSource(source: GeoJsonDataSource, style: LayerStyle, properties: readonly Properties[]) {
+function styleSource(
+  source: GeoJsonDataSource, style: LayerStyle, properties: readonly Properties[],
+  glyphs: Awaited<ReturnType<typeof loadGlyphs>> | undefined,
+) {
   const colorOf = colorizer(style)
   const pins = new PinBuilder()
-  const styles = new Map<string, { fill: ColorMaterialProperty; line: MaterialProperty; pin: ConstantProperty }>()
+  const styles = new Map<string, { fill: ColorMaterialProperty; line: MaterialProperty; marker: ConstantProperty }>()
   function styleOf(css: string) {
     let entry = styles.get(css)
     if (!entry) {
       const color = Color.fromCssColorString(css)
       entry = {
         fill: new ColorMaterialProperty(color.withAlpha(style.fillOpacity)),
-        line: style.dashed ? new PolylineDashMaterialProperty({ color, dashLength: 12 }) : new ColorMaterialProperty(color),
-        pin: constant(pins.fromColor(color, 28)),
+        line: style.outline === 'dashed' ? new PolylineDashMaterialProperty({ color, dashLength: 12 }) : new ColorMaterialProperty(color),
+        marker: constant(glyphs ? drawMarker(glyphs, css) : pins.fromColor(color, 28)),
       }
       styles.set(css, entry)
     }
@@ -110,12 +114,16 @@ function styleSource(source: GeoJsonDataSource, style: LayerStyle, properties: r
 
   const entities = [...source.entities.values]
   const positionsOf = (entity: Entity): Cartesian3[] => entity.polygon?.hierarchy?.getValue(now)?.positions ?? []
-  const heavy = style.dashed && entities.reduce((total, entity) => total + positionsOf(entity).length, 0) > heavyOutline
+  const heavy = style.outline !== 'none' && entities.reduce((total, entity) => total + positionsOf(entity).length, 0) > heavyOutline
 
   for (const entity of entities) {
-    const { fill, line, pin } = styleOf(colorOf(properties[featureIndex(entity)]))
+    const { fill, line, marker } = styleOf(colorOf(properties[featureIndex(entity)]))
     if (entity.billboard) {
-      entity.billboard.image = pin
+      entity.billboard.image = marker
+      if (glyphs) {
+        entity.billboard.width = entity.billboard.height = constant(markerSize)
+        entity.billboard.verticalOrigin = constant(VerticalOrigin.CENTER)
+      }
       entity.billboard.heightReference = constant(HeightReference.CLAMP_TO_GROUND)
     }
     if (entity.polyline) entity.polyline.material = line
@@ -124,7 +132,7 @@ function styleSource(source: GeoJsonDataSource, style: LayerStyle, properties: r
     // Cesium no dibuja el contorno de un polígono apoyado en el suelo: se añade como línea.
     entity.polygon.outline = constant(false)
     const positions = positionsOf(entity)
-    if (!style.dashed || !positions.length) continue
+    if (style.outline === 'none' || !positions.length) continue
     const ring = [...positions, positions[0]]
     source.entities.add({
       id: `${entity.id}${outlineSuffix}`,
@@ -151,7 +159,15 @@ function highlight(target: CustomDataSource, source: GeoJsonDataSource | undefin
     for (const ring of hierarchy ? ringsOf(hierarchy) : []) if (ring.length) line([...ring, ring[0]], 4)
     const positions: Cartesian3[] | undefined = entity.polyline?.positions?.getValue(now)
     if (positions) line(positions, 5)
-    if (entity.billboard) {
+    if (entity.billboard?.verticalOrigin?.getValue(now) === VerticalOrigin.CENTER) {
+      entities.add({
+        position: entity.position,
+        point: {
+          pixelSize: markerSize, color: Color.TRANSPARENT, outlineColor: Color.WHITE, outlineWidth: 6,
+          heightReference: HeightReference.CLAMP_TO_GROUND,
+        },
+      })
+    } else if (entity.billboard) {
       entities.add({
         position: entity.position,
         billboard: {
@@ -384,8 +400,9 @@ export default function MapView({
           type: 'FeatureCollection',
           features: data.features.map(({ geometry }, index) => ({ type: 'Feature', id: `${index}`, geometry, properties: {} })),
         }, { clampToGround: true, strokeWidth: 1.5 })
+        const glyphs = layer.style.icon && await loadGlyphs(layer.style.icon)
         if (stale()) return
-        styleSource(source, layer.style, properties)
+        styleSource(source, layer.style, properties, glyphs)
         entry.properties = properties
         entry.source = source
         source.show = current.current.enabled.has(layer.id)

@@ -51,7 +51,7 @@ export const changePassword = (current: string, password: string) =>
 export const listProjects = (signal: AbortSignal) => read<ProjectSummary[]>('/api/projects', signal)
 export const getProject = (slug: string, signal: AbortSignal) => read<ViewerProject>(projectPath(slug), signal)
 export const createProject = (name: string, bounds: Bounds) => write<ViewerProject>('POST', '/api/projects', { name, bounds })
-export const updateProject = (slug: string, changes: { name: string; bounds: Bounds }) =>
+export const updateProject = (slug: string, changes: { name: string; bounds: Bounds; notice: string }) =>
   write<ViewerProject>('PATCH', projectPath(slug), changes)
 
 const layerPath = (slug: string, id: string) => `${projectPath(slug)}/layers/${encodeURIComponent(id)}`

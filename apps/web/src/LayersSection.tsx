@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import type { RefObject } from 'react'
-import type { ImportedLayer, ImportResult, LayerSummary, ViewerProject } from '../../../shared/viewer.ts'
+import { layerIcons } from '../../../shared/viewer.ts'
+import type { ImportedLayer, ImportResult, LayerIcon, LayerSummary, Outline, ViewerProject } from '../../../shared/viewer.ts'
 import { ApiError, deleteLayer, importFile, orderLayers, updateLayer } from './api.ts'
 import { ColorFields } from './ColorFields.tsx'
 import { ActionForm, Field, messageOf } from './forms.tsx'
+import { iconChoices } from './icons.tsx'
 import { Swatch } from './LayersPanel.tsx'
 import type { MapHandle } from './map-types.ts'
 
@@ -81,7 +83,10 @@ function LayerEditor({ slug, layer, onSaved }: {
         onSaved(await updateLayer(slug, layer.id, {
           name: String(data.get('name')),
           visible: data.has('visible'),
-          style: { color: String(data.get('color')), fillOpacity: opacity / 100, dashed: data.has('dashed'), by: choice },
+          style: {
+            color: String(data.get('color')), fillOpacity: opacity / 100, by: choice,
+            outline: data.get('outline') as Outline, icon: (data.get('icon') || undefined) as LayerIcon | undefined,
+          },
         }))
         return 'Capa guardada.'
       }}>
@@ -90,7 +95,20 @@ function LayerEditor({ slug, layer, onSaved }: {
         <Field label={choice ? 'Color del resto' : 'Color de la capa'} name="color" type="color" defaultValue={layer.style.color} />
         <Field label={`Opacidad del relleno: ${opacity} %`} type="range" min={0} max={100} step={1}
           value={opacity} onChange={(event) => setOpacity(event.currentTarget.valueAsNumber)} />
-        <label className="check"><input type="checkbox" name="dashed" defaultChecked={layer.style.dashed} />Línea o contorno discontinuo</label>
+        <label className="field">Contorno
+          <select name="outline" defaultValue={layer.style.outline}>
+            <option value="none">Sin contorno</option>
+            <option value="solid">Continuo</option>
+            <option value="dashed">Discontinuo</option>
+          </select>
+          <small>Las líneas se dibujan siempre. Discontinuo también las cambia a ellas.</small>
+        </label>
+        <label className="field">Icono de los marcadores
+          <select name="icon" defaultValue={layer.style.icon ?? ''}>
+            <option value="">Sin icono</option>
+            {layerIcons.map((icon) => <option key={icon} value={icon}>{iconChoices[icon].label}</option>)}
+          </select>
+        </label>
         <label className="check"><input type="checkbox" name="visible" defaultChecked={layer.visible} />Visible al abrir el proyecto</label>
       </ActionForm>
       {confirming ? (

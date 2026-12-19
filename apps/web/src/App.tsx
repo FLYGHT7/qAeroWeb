@@ -1,10 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import type { ImportResult, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
-import { CircleUser, FolderPlus, Layers, Minus, Plus, RotateCcw, SlidersHorizontal } from 'lucide-react'
+import { CircleUser, FolderPlus, Info, Layers, Minus, Plus, RotateCcw, SlidersHorizontal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { AccountPanel, Login, UsersPanel } from './AccountPanels.tsx'
 import { ApiError, getProject, getSession, listProjects, watchSession } from './api.ts'
+import { forgetNotices, markRead, NoticeDialog, wasRead } from './NoticeDialog.tsx'
 import { FeaturePanel } from './FeaturePanel.tsx'
 import type { Picked } from './FeaturePanel.tsx'
 import { LayersPanel } from './LayersPanel.tsx'
@@ -30,6 +31,7 @@ function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, on
   const [mapError, setMapError] = useState('')
   const [enabled, setEnabled] = useState(() => new Set(project.layers.filter((layer) => layer.visible).map(({ id }) => id)))
   const [reports, setReports] = useState<Record<string, LayerReport>>({})
+  const [noticeOpen, setNoticeOpen] = useState(() => project.notice !== '' && !wasRead(user.id, project.slug, project.notice))
   const onLayerReport = useCallback((id: string, report: LayerReport) => {
     setReports((current) => ({ ...current, [id]: report }))
   }, [])
@@ -94,6 +96,13 @@ function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, on
             <RotateCcw aria-hidden size={16} />
           </button>
         </div>
+        {project.notice && (
+          <div className="glass control-group">
+            <button type="button" className="icon" aria-label="Leer el aviso" title="Leer el aviso" onClick={() => setNoticeOpen(true)}>
+              <Info aria-hidden size={16} />
+            </button>
+          </div>
+        )}
       </div>
       {panel === 'project' && project.access === 'edit' && (
         <ProjectPanel
@@ -111,6 +120,12 @@ function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, on
           picked={picked} layers={project.layers} onClose={closeFeature}
           onSelect={(index) => setPicked({ ...picked, index })}
         />
+      )}
+      {noticeOpen && project.notice && (
+        <NoticeDialog project={project.name} notice={project.notice} onClose={() => {
+          markRead(user.id, project.slug, project.notice)
+          setNoticeOpen(false)
+        }} />
       )}
       {notice && <p className="notice map-notice" role="status">{notice}</p>}
     </>
@@ -268,7 +283,7 @@ export default function App() {
     )
   }
   if (user === undefined) return <main className="login"><p className="notice" role="status">Cargando…</p></main>
-  if (!user) return <Login onLogin={setUser} />
+  if (!user) return <Login onLogin={(next) => { forgetNotices(); setUser(next) }} />
   // La clave descarta todo lo cargado al cambiar de cuenta o de rol.
   return <Workspace key={`${user.id}:${user.role}`} user={user} onLogout={() => setUser(null)} onOwnChange={recheck} />
 }

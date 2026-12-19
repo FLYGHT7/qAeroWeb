@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { LayerField, LayerStyle, LayerSummary } from '../../../shared/viewer.ts'
+import type { LayerField, LayerStyle, LayerSummary, ValueColor } from '../../../shared/viewer.ts'
 import { getFields } from './api.ts'
 import { messageOf } from './forms.tsx'
 import { proposeColors } from './symbology.ts'
@@ -31,9 +31,15 @@ export function ColorFields({ slug, layer, choice, onChange }: {
   function select(name: string) {
     const values = (fields?.find((field) => field.name === name)?.values ?? []).map(({ value }) => value).sort(byValue.compare)
     const saved = layer.style.by?.field === name ? layer.style.by.colors : []
+    const labels = new Map(saved.map(({ value, label }) => [value, label]))
     const colors = proposeColors(values, Object.fromEntries(saved.map(({ value, color }) => [value, color])))
-    onChange({ field: name, colors: values.map((value) => ({ value, color: colors[value] })) })
+    onChange({ field: name, colors: values.map((value) => ({ value, color: colors[value], label: labels.get(value) })) })
   }
+
+  const change = (value: string, changes: Partial<ValueColor>) => choice && onChange({
+    field: choice.field,
+    colors: choice.colors.map((entry) => entry.value === value ? { ...entry, ...changes } : entry),
+  })
 
   const field = fields?.find(({ name }) => name === choice?.field)
   const mode = `mode-${layer.id}`
@@ -67,18 +73,17 @@ export function ColorFields({ slug, layer, choice, onChange }: {
       )}
       {active && choice.colors.length > 0 && (
         <ul className="value-colors" aria-label={`Colores según ${choice.field}`}>
-          {choice.colors.map(({ value, color }) => {
+          {choice.colors.map(({ value, color, label = '' }) => {
             const features = field?.values.find((entry) => entry.value === value)?.features
             return (
               <li key={value}>
                 <label>
-                  <input type="color" value={color} onChange={(event) => onChange({
-                    field: choice.field,
-                    colors: choice.colors.map((entry) => entry.value === value ? { value, color: event.target.value } : entry),
-                  })} />
+                  <input type="color" value={color} onChange={(event) => change(value, { color: event.target.value })} />
                   <span>{value}</span>
                 </label>
-                {features !== undefined && <small>{integer.format(features)}</small>}
+                {features !== undefined && <small>{integer.format(features)} {features === 1 ? 'elemento' : 'elementos'}</small>}
+                <input type="text" className="value-label" aria-label={`Texto de la leyenda para ${value}`} placeholder="Texto de la leyenda"
+                  maxLength={200} autoComplete="off" value={label} onChange={(event) => change(value, { label: event.target.value })} />
               </li>
             )
           })}

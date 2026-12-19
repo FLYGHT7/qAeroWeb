@@ -7,7 +7,7 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
-button, select, input { font: inherit; }
+button, select, input, textarea { font: inherit; }
 [hidden] { display: none !important; }
 button, select {
   color: inherit;
@@ -83,6 +83,7 @@ select option { background: #24242a; }
 .layer-list input { accent-color: #0071e3; margin: 0; flex: none; }
 .layer-list small { display: block; padding-top: 4px; }
 .swatch { width: 10px; height: 10px; border-radius: 100%; flex: none; }
+.symbol { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 100%; flex: none; }
 .legend { padding-left: 21px; }
 .legend ul { display: grid; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; font-size: .86rem; }
 .legend li { display: flex; align-items: baseline; gap: 8px; overflow-wrap: anywhere; }
@@ -142,15 +143,25 @@ dt, dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 dd { white-space: pre-line; }
 .value-colors { display: grid; gap: 4px; width: 100%; margin: 0; padding: 0; list-style: none; }
 .value-colors li, .value-colors label { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.value-colors li { justify-content: space-between; }
+.value-colors { gap: 12px; }
+.value-colors li { flex-wrap: wrap; justify-content: space-between; gap: 6px 10px; }
 .value-colors label { cursor: pointer; }
 .value-colors label > span { min-width: 0; overflow-wrap: anywhere; }
-.value-colors input { flex: none; width: 44px; height: 30px; padding: 3px; background: #ffffff12; border: 1px solid #8e8e93; border-radius: 10px; cursor: pointer; }
+.value-colors .value-label {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 12px;
+  color: inherit;
+  background: #ffffff12;
+  border: 1px solid #8e8e93;
+  border-radius: 12px;
+}
+.value-colors input[type="color"] { flex: none; width: 44px; height: 30px; padding: 3px; background: #ffffff12; border: 1px solid #8e8e93; border-radius: 10px; cursor: pointer; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
 
 form { display: grid; gap: 14px; justify-items: start; }
 .field { display: grid; gap: 5px; width: 100%; }
-.field input, .field select {
+.field input, .field select, .field textarea {
   width: 100%;
   max-width: none;
   min-height: 40px;
@@ -161,6 +172,7 @@ form { display: grid; gap: 14px; justify-items: start; }
   border: 1px solid #8e8e93;
   border-radius: 12px;
 }
+.field textarea { padding-block: 9px; line-height: 1.45; resize: vertical; }
 .field input:user-invalid { border-color: #ff8f9a; }
 .check { display: flex; align-items: center; gap: 8px; min-height: 30px; cursor: pointer; }
 .check input { accent-color: #0071e3; margin: 0; }
@@ -211,6 +223,18 @@ legend { padding: 0 0 6px; font-weight: 600; }
 .login .notice button { margin-top: 9px; }
 .card { display: grid; gap: 14px; width: min(360px, 100%); padding: 24px; border-radius: 24px; }
 .card h1 { font-size: 1.2rem; }
+
+.notice-dialog {
+  width: min(460px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 22px;
+  overflow-y: auto;
+  color: inherit;
+  border-radius: 24px;
+  line-height: 1.5;
+}
+.notice-dialog::backdrop { background: rgb(0 0 0 / 45%); }
+.notice-dialog p { margin: 12px 0 18px; white-space: pre-line; overflow-wrap: anywhere; }
 
 /* Como en arcgis_qOLS, desde 1100 px los paneles quedan acoplados. Por debajo hay uno a la vez sobre el mapa. */
 @media (min-width: 1100px) {

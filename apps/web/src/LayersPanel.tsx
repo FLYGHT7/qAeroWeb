@@ -1,26 +1,39 @@
-import type { LayerStyle, LayerSummary } from '../../../shared/viewer.ts'
+import type { LayerIcon, LayerStyle, LayerSummary } from '../../../shared/viewer.ts'
 import { Panel } from './forms.tsx'
+import { iconChoices } from './icons.tsx'
 import type { LayerReport } from './map-types.ts'
+import { isLight } from './symbology.ts'
 
 const number = new Intl.NumberFormat('es', { maximumFractionDigits: 1 })
 const seconds = (ms: number) => `${number.format(ms / 1000)} s`
 
+function Symbol({ color, icon }: { color: string; icon?: LayerIcon }) {
+  if (!icon) return <i className="swatch" style={{ background: color }} aria-hidden="true" />
+  const { Icon } = iconChoices[icon]
+  return (
+    <i className="symbol" style={{ background: color, color: isLight(color) ? '#17171b' : '#fff' }} aria-hidden="true"><Icon size={12} /></i>
+  )
+}
+
 /** Color de la capa o, si depende de un atributo, una muestra de los primeros. */
-export function Swatch({ style: { color, by } }: { style: LayerStyle }) {
+export function Swatch({ style: { color, by, icon } }: { style: LayerStyle }) {
+  if (icon) return <Symbol color={by?.colors[0].color ?? color} icon={icon} />
   const colors = by?.colors.slice(0, 3).map((entry) => entry.color) ?? [color]
   const stops = colors.map((entry, index) => `${entry} ${index / colors.length * 100}% ${(index + 1) / colors.length * 100}%`)
   return <i className="swatch" style={{ background: `linear-gradient(90deg, ${stops.join(', ')})` }} aria-hidden="true" />
 }
 
-function Legend({ style: { color, by }, name, others }: { style: LayerStyle; name: string; others: boolean }) {
+function Legend({ style: { color, by, icon }, name, others }: { style: LayerStyle; name: string; others: boolean }) {
   if (!by) return null
   return (
     <div className="legend">
-      <small>{by.field}</small>
-      <ul aria-label={`Colores de ${name} según ${by.field}`}>
-        {[...by.colors, ...(others ? [{ value: 'Otros valores', color }] : [])].map((entry, index) => (
-          <li key={index}><i className="swatch" style={{ background: entry.color }} aria-hidden="true" />{entry.value}</li>
+      {/* Con textos propios, el nombre técnico del atributo sobra. */}
+      {by.colors.some(({ label }) => !label) && <small>{by.field}</small>}
+      <ul aria-label={`Leyenda de ${name}`}>
+        {by.colors.map((entry) => (
+          <li key={entry.value}><Symbol color={entry.color} icon={icon} /><span>{entry.label ?? entry.value}</span></li>
         ))}
+        {others && <li><Symbol color={color} icon={icon} /><span>Otros valores</span></li>}
       </ul>
     </div>
   )

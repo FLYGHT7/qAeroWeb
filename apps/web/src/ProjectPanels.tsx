@@ -94,6 +94,7 @@ export function ProjectPanel({ project, user, map, onClose, onSaved, onImported 
         onSaved(await updateProject(project.slug, {
           name: String(data.get('name')),
           bounds,
+          notice: String(data.get('notice')),
         }))
         setViewNote('')
         return 'Proyecto guardado.'
@@ -109,6 +110,10 @@ export function ProjectPanel({ project, user, map, onClose, onSaved, onImported 
           }}>Usar vista actual</button>
           <small role="status">{viewNote}</small>
         </fieldset>
+        <label className="field">Aviso al abrir
+          <textarea name="notice" rows={4} maxLength={2000} defaultValue={project.notice} />
+          <small>Cada persona lo ve una vez por sesión y puede releerlo en el mapa. Déjalo vacío si no hace falta.</small>
+        </label>
       </ActionForm>
       <LayersSection project={project} map={map} onSaved={onSaved} onImported={onImported} />
       <Members slug={project.slug} isAdmin={user.role === 'admin'} />

@@ -19,6 +19,15 @@ export function colorizer({ color, by }: LayerStyle): (properties: Properties) =
   return (properties) => colors.get(valueText(Object.hasOwn(properties, by.field) ? properties[by.field] : undefined)) ?? color
 }
 
+/** Si un símbolo oscuro se lee mejor que uno blanco sobre este color. */
+export function isLight(color: string): boolean {
+  const [red, green, blue] = [1, 3, 5].map((start) => {
+    const channel = Number.parseInt(color.slice(start, start + 2), 16) / 255
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue > 0.3
+}
+
 /** Si algún elemento usa el color del resto por no tener un valor de la lista. */
 export function hasOthers({ by }: LayerStyle, features: readonly Properties[]): boolean {
   if (!by) return false
