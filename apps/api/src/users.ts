@@ -1,0 +1,77 @@
+import { Router } from 'express'
+import type pg from 'pg'
+import type { Account, Role } from '../../../shared/viewer.ts'
+import { badPassword } from './auth.ts'
+import { inTransaction } from './db.ts'
+import { asName, asRecord, asUuid, HttpError, normalizeEmail } from './http.ts'
+import { acceptablePassword, passwordHash } from './password.ts'
+
+const columns = 'id, name, email, role, active'
+
+function asRole(value: unknown): Role {
+  if (value === 'admin' || value === 'web_editor' || value === 'viewer') return value
+  throw new HttpError(422, 'El rol no es válido.')
+}
+
+export function createUsersRouter(pool: pg.Pool) {
+  const router = Router()
+
+  router.get('/', async (_req, res) => {
+    const { rows } = await pool.query<Account>(`SELECT ${columns} FROM users ORDER BY active DESC, name, email`)
+    res.json(rows)
+  })
+
+  router.post('/', async (req, res) => {
+    const body = asRecord(req.body)
+    const email = normalizeEmail(body.email)
+    if (!email) throw new HttpError(422, 'Escribe un correo válido.')
+    const name = asName(body.name)
+    const role = asRole(body.role)
+    if (!acceptablePassword(body.password)) throw new HttpError(422, badPassword)
+    const { rows: [account] } = await pool.query<Account>(
+      `INSERT INTO users (email, name, password_hash, role) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (email) DO NOTHING RETURNING ${columns}`,
+      [email, name, await passwordHash(body.password), role],
+    )
+    if (!account) throw new HttpError(409, 'Ya existe una cuenta con ese correo.')
+    res.status(201).json(account)
+  })
+
+  router.patch('/:id', async (req, res) => {
+    const id = asUuid(req.params.id)
+    const body = asRecord(req.body)
+    const role = body.role === undefined ? null : asRole(body.role)
+    const active = body.active === undefined ? null : body.active
+    if (active !== null && typeof active !== 'boolean') throw new HttpError(422, 'Indica si la cuenta está activa.')
+    if (body.password !== undefined && !acceptablePassword(body.password)) throw new HttpError(422, badPassword)
+    const password = body.password === undefined ? null : await passwordHash(body.password)
+    if (role === null && active === null && password === null) throw new HttpError(422, 'Indica qué quieres cambiar.')
+
+    const account = await inTransaction(pool, async (db) => {
+      // Pone en fila los cambios de rol y estado, para que dos Admin no se retiren a la vez.
+      await db.query('SELECT pg_advisory_xact_lock(7477, 2)')
+      const { rows: [current] } = await db.query<Account>(`SELECT ${columns} FROM users WHERE id = $1 FOR UPDATE`, [id])
+      if (!current) throw new HttpError(404, 'Cuenta no encontrada.')
+      const leavesAdmin = current.role === 'admin' && current.active &&
+        (active === false || (role !== null && role !== 'admin'))
+      if (leavesAdmin) {
+        const { rowCount } = await db.query("SELECT 1 FROM users WHERE role = 'admin' AND active AND id <> $1 LIMIT 1", [id])
+        if (!rowCount) throw new HttpError(409, 'Debe quedar al menos un Admin activo.')
+      }
+      const { rows: [changed] } = await db.query<Account>(
+        `UPDATE users SET role = COALESCE($2, role), active = COALESCE($3, active),
+           password_hash = COALESCE($4, password_hash)
+         WHERE id = $1 RETURNING ${columns}`,
+        [id, role, active, password],
+      )
+      if (changed.role === 'viewer') {
+        await db.query("UPDATE project_access SET access = 'view' WHERE user_id = $1", [id])
+      }
+      if (active === false || password) await db.query('DELETE FROM sessions WHERE user_id = $1', [id])
+      return changed
+    })
+    res.json(account)
+  })
+
+  return router
+}
