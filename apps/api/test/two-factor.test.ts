@@ -182,7 +182,7 @@ test('a Viewer turns it on and off with the password', async () => {
   assert.equal((await send('POST', '/api/auth/two-factor/setup', {})).status, 422)
   await enroll(send, { password })
   assert.equal((await send('GET', '/api/projects')).status, 200)
-  assert.equal((await other('GET', '/api/projects')).status, 401)
+  assert.equal((await other('GET', '/api/auth/two-factor')).status, 401)
   assert.equal((await login(other, email)).body.user.pending, 'code')
   assert.equal((await send('POST', '/api/auth/two-factor/disable', { password: 'equivocada del todo' })).status, 422)
   assert.equal((await send('POST', '/api/auth/two-factor/disable', { password })).status, 204)
@@ -213,7 +213,7 @@ test('another Admin can reset it, and a promotion requires it', async () => {
   assert.equal((await admin.send('PATCH', `/api/users/${admin.id}`, { resetTwoFactor: true })).status, 409)
   const reset = await admin.send('PATCH', `/api/users/${id}`, { resetTwoFactor: true })
   assert.equal(reset.body.twoFactor, false)
-  assert.equal((await send('GET', '/api/projects')).status, 401)
+  assert.equal((await send('GET', '/api/auth/two-factor')).status, 401)
   assert.equal((await login(send, email)).body.user.pending, 'setup')
 
   const viewer = await newcomer('viewer', 'sube@visor.test')

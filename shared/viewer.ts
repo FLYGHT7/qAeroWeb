@@ -85,8 +85,10 @@ export interface ProjectSummary {
 
 export interface ViewerProject extends ProjectSummary {
   bounds: Bounds
-  /** Admin, o la cuenta WebEditor que lo creó. */
-  canDelete: boolean
+  /** Admin, o la cuenta WebEditor que lo creó: puede borrarlo y hacerlo público. */
+  canManage: boolean
+  /** Cualquiera puede consultarlo sin cuenta. */
+  public: boolean
   /** Se muestra al abrir el proyecto. Vacío si no tiene. */
   notice: string
   layers: LayerSummary[]

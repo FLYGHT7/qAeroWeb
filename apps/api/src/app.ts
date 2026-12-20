@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import express from 'express'
 import type pg from 'pg'
-import { createAuthentication, currentUser, protectWrites, requireRole } from './auth.ts'
+import { createAuthentication, currentUser, optionalUser, protectWrites, requireRole } from './auth.ts'
 import type { AppConfig } from './auth.ts'
 import { HttpError, sendError } from './http.ts'
 import { createLayersRouter } from './layers.ts'
@@ -55,9 +55,10 @@ export function createApp(pool: pg.Pool, config: AppConfig) {
   app.use('/api', protectWrites(config.origins), express.json({ limit: '32kb' }), auth.loadSession)
   app.use('/api/auth', auth.router)
   app.use('/api/auth/two-factor', createTwoFactorRouter(pool, auth.vault))
-  // Todo lo que sigue requiere haber terminado de iniciar sesión.
-  app.use('/api', (_req, res, next) => {
-    const { pending } = currentUser(res)
+  // Sin sesión solo se pueden leer proyectos. Cada ruta comprueba además cuáles.
+  app.use('/api', (req, res, next) => {
+    const reading = ['GET', 'HEAD'].includes(req.method) && /^\/projects(\/|$)/.test(req.path)
+    const pending = (reading ? optionalUser(res) : currentUser(res))?.pending
     if (pending) throw new HttpError(403, pendingMessages[pending])
     next()
   })

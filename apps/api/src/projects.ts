@@ -2,7 +2,7 @@ import { Router } from 'express'
 import type pg from 'pg'
 import type { Access, Bounds, LayerSummary, ProjectMember, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
 import { accessColumn, requireAccess } from './access.ts'
-import { currentUser, requireRole } from './auth.ts'
+import { currentUser, optionalUser, requireRole } from './auth.ts'
 import { inTransaction } from './db.ts'
 import { asName, asRecord, asUuid, HttpError, normalizeEmail } from './http.ts'
 
@@ -32,15 +32,15 @@ export function slugFor(name: string, fallback: string): string {
   return slug || fallback
 }
 
-/** Solo Admin y quien creó el proyecto pueden borrarlo. A quien solo lo edita se le compartió. $1 es la cuenta y $2 su rol. */
-const deleteColumn = `($2 = 'admin' OR ($2 = 'web_editor' AND p.created_by = $1 AND EXISTS (
+/** Solo Admin y quien creó el proyecto pueden borrarlo o hacerlo público. A quien solo lo edita se le compartió. $1 es la cuenta y $2 su rol. */
+const managerColumn = `($2 = 'admin' OR ($2 = 'web_editor' AND p.created_by = $1 AND EXISTS (
   SELECT 1 FROM project_access a WHERE a.project_slug = p.slug AND a.user_id = $1 AND a.access = 'edit'
 ))) IS TRUE`
 
-export async function readProject(db: Database, user: SessionUser, slug: string): Promise<ViewerProject> {
+export async function readProject(db: Database, user: SessionUser | null, slug: string): Promise<ViewerProject> {
   const { rows: [project] } = await db.query<Omit<ViewerProject, 'layers'>>(
-    `SELECT p.slug, p.name, ${accessColumn} AS access, ${deleteColumn} AS "canDelete", p.bounds, p.notice FROM projects p WHERE p.slug = $3`,
-    [user.id, user.role, slug],
+    `SELECT p.slug, p.name, ${accessColumn} AS access, ${managerColumn} AS "canManage", p.public, p.bounds, p.notice FROM projects p WHERE p.slug = $3`,
+    [user?.id, user?.role, slug],
   )
   if (!project?.access) throw new HttpError(404, 'Proyecto no encontrado.')
   const { rows: layers } = await db.query<LayerSummary>(
@@ -53,11 +53,11 @@ export function createProjectsRouter(pool: pg.Pool) {
   const router = Router()
 
   router.get('/', async (_req, res) => {
-    const user = currentUser(res)
+    const user = optionalUser(res)
     const { rows } = await pool.query<ProjectSummary>(
       `SELECT * FROM (SELECT p.slug, p.name, ${accessColumn} AS access FROM projects p) listed
        WHERE access IS NOT NULL ORDER BY name, slug`,
-      [user.id, user.role],
+      [user?.id, user?.role],
     )
     res.json(rows)
   })
@@ -87,7 +87,7 @@ export function createProjectsRouter(pool: pg.Pool) {
   })
 
   router.get('/:slug', async (req, res) => {
-    const user = currentUser(res)
+    const user = optionalUser(res)
     res.json(await readProject(pool, user, await requireAccess(pool, user, req.params.slug, 'view')))
   })
 
@@ -98,11 +98,15 @@ export function createProjectsRouter(pool: pg.Pool) {
     const name = body.name === undefined ? null : asName(body.name)
     const bounds = body.bounds === undefined ? null : asBounds(body.bounds)
     const notice = body.notice === undefined ? null : asNotice(body.notice)
-    if (!name && !bounds && notice === null) throw new HttpError(422, 'Indica qué quieres cambiar.')
-    await pool.query(
-      'UPDATE projects SET name = COALESCE($2, name), bounds = COALESCE($3, bounds), notice = COALESCE($4, notice) WHERE slug = $1',
-      [slug, name, bounds, notice],
+    const open = body.public === undefined ? null : body.public
+    if (open !== null && typeof open !== 'boolean') throw new HttpError(422, 'Indica si el proyecto es público.')
+    if (!name && !bounds && notice === null && open === null) throw new HttpError(422, 'Indica qué quieres cambiar.')
+    const { rowCount } = await pool.query(
+      `UPDATE projects p SET name = COALESCE($4, name), bounds = COALESCE($5, bounds), notice = COALESCE($6, notice), public = COALESCE($7, public)
+       WHERE p.slug = $3 AND ($7::boolean IS NULL OR ${managerColumn})`,
+      [user.id, user.role, slug, name, bounds, notice, open],
     )
+    if (!rowCount) throw new HttpError(403, 'Solo Admin o quien creó el proyecto puede hacerlo público.')
     res.json(await readProject(pool, user, slug))
   })
 
@@ -110,13 +114,13 @@ export function createProjectsRouter(pool: pg.Pool) {
     const user = currentUser(res)
     const slug = await requireAccess(pool, user, req.params.slug, 'edit')
     // Las capas, los archivos originales y los accesos se borran con él.
-    const { rowCount } = await pool.query(`DELETE FROM projects p WHERE p.slug = $3 AND ${deleteColumn}`, [user.id, user.role, slug])
+    const { rowCount } = await pool.query(`DELETE FROM projects p WHERE p.slug = $3 AND ${managerColumn}`, [user.id, user.role, slug])
     if (!rowCount) throw new HttpError(403, 'Solo Admin o quien creó el proyecto puede eliminarlo.')
     res.sendStatus(204)
   })
 
   router.get('/:slug/layers/:id/geojson', async (req, res) => {
-    const slug = await requireAccess(pool, currentUser(res), req.params.slug, 'view')
+    const slug = await requireAccess(pool, optionalUser(res), req.params.slug, 'view')
     const { rows: [layer] } = req.params.id.includes('\0') ? { rows: [] } : await pool.query<{ geojson: string }>(
       'SELECT geojson::text AS geojson FROM layers WHERE project_slug = $1 AND id = $2', [slug, req.params.id],
     )

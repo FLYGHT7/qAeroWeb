@@ -295,10 +295,10 @@ for name in ${JSON.stringify(names)}: out.writestr(name, kml if 'otro' not in na
 test('deleting a project removes its layers, originals and access', async () => {
   await upload('demo.geojson', sample('demo.geojson'))
   // A quien solo edita un proyecto ajeno se le compartió: no puede borrarlo.
-  assert.equal((await send('GET', '/api/projects/mapa')).body.canDelete, false)
+  assert.equal((await send('GET', '/api/projects/mapa')).body.canManage, false)
   assert.equal((await send('DELETE', '/api/projects/mapa')).status, 403)
   await pool.query("UPDATE projects SET created_by = (SELECT id FROM users WHERE email = 'editor@visor.test')")
-  assert.equal((await send('GET', '/api/projects/mapa')).body.canDelete, true)
+  assert.equal((await send('GET', '/api/projects/mapa')).body.canManage, true)
   assert.equal((await send('DELETE', '/api/projects/mapa')).status, 204)
   assert.equal((await send('GET', '/api/projects/mapa')).status, 404)
   const { rows: [left] } = await pool.query(

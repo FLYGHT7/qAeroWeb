@@ -119,7 +119,7 @@ export function ProjectPanel({ project, user, map, onClose, onSaved, onImported,
       </ActionForm>
       <LayersSection project={project} map={map} onSaved={onSaved} onImported={onImported} />
       <Members slug={project.slug} isAdmin={user.role === 'admin'} />
-      {project.canDelete && <DeleteProject project={project} onDeleted={onDeleted} />}
+      {project.canManage && <DeleteProject project={project} onDeleted={onDeleted} />}
     </Panel>
   )
 }

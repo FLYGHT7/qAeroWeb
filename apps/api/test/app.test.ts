@@ -44,7 +44,7 @@ test('every project route applies the same permission', async () => {
   const unknown = '00000000-0000-4000-8000-000000000000'
   //                                                            anonymous admin editor viewer outsider
   const matrix: [string, string, unknown, number[]][] = [
-    ['GET', '/api/projects', undefined,                           [401, 200, 200, 200, 200]],
+    ['GET', '/api/projects', undefined,                           [200, 200, 200, 200, 200]],
     ['GET', '/api/projects/propio', undefined,                    [401, 200, 200, 200, 404]],
     ['GET', '/api/projects/ajeno', undefined,                     [401, 200, 404, 404, 404]],
     ['GET', '/api/projects/propio/layers/area/geojson', undefined, [401, 200, 200, 200, 404]],
@@ -80,6 +80,54 @@ test('every project route applies the same permission', async () => {
   }
 })
 
+test('without an account only public projects can be read, and nothing can be changed', async () => {
+  const { admin, outsider, anonymous } = await cast()
+  const path = '/api/projects/propio'
+  assert.deepEqual((await anonymous.send('GET', '/api/projects')).body, [])
+  assert.equal((await admin.send('PATCH', path, { public: true })).body.public, true)
+
+  assert.deepEqual((await anonymous.send('GET', '/api/projects')).body, [{ slug: 'propio', name: 'propio', access: 'view' }])
+  const { body: project } = await anonymous.send('GET', path)
+  assert.deepEqual([project.access, project.canManage, project.public, project.layers.length], ['view', false, true, 1])
+  assert.equal((await anonymous.send('GET', `${path}/layers/area/geojson`)).status, 200)
+  // Un proyecto privado no se distingue de uno que no existe.
+  const [hidden, missing] = [await anonymous.send('GET', '/api/projects/ajeno'), await anonymous.send('GET', '/api/projects/no-existe')]
+  assert.deepEqual([hidden.status, hidden.body], [missing.status, missing.body])
+  assert.equal((await anonymous.send('GET', '/api/projects/ajeno/layers/area/geojson')).status, 401)
+  for (const [method, route, body] of [
+    ['PATCH', path, { name: 'x' }], ['DELETE', path], ['GET', `${path}/access`], ['POST', `${path}/access`, {}],
+    ['GET', `${path}/layers/area/fields`], ['PATCH', `${path}/layers/area`, { name: 'x' }], ['DELETE', `${path}/layers/area`],
+    ['PUT', `${path}/layers/order`, { ids: ['area'] }], ['POST', `${path}/imports?name=a.kml`], ['POST', '/api/projects', {}],
+    ['GET', '/api/users'], ['GET', '/api/auth/two-factor'],
+  ] as [string, string, unknown?][]) {
+    assert.equal((await anonymous.send(method, route, body)).status, 401, `${method} ${route}`)
+  }
+
+  // Una cuenta sin permiso propio también lo ve, sin poder editarlo.
+  assert.deepEqual((await outsider.send('GET', '/api/projects')).body.map(({ slug, access }: any) => [slug, access]), [['propio', 'view']])
+  assert.equal((await outsider.send('PATCH', path, { name: 'x' })).status, 403)
+
+  await admin.send('PATCH', path, { public: false })
+  assert.equal((await anonymous.send('GET', path)).status, 401)
+  assert.equal((await anonymous.send('GET', `${path}/layers/area/geojson`)).status, 401)
+  assert.equal((await outsider.send('GET', path)).status, 404)
+})
+
+test('only Admin or its creator can publish a project', async () => {
+  const { admin, editor, viewer } = await cast()
+  // A editor se le compartió "propio", pero no lo creó.
+  assert.equal((await editor.send('PATCH', '/api/projects/propio', { public: true })).status, 403)
+  assert.equal((await editor.send('PATCH', '/api/projects/propio', { public: false, name: 'Otro' })).status, 403)
+  assert.equal((await viewer.send('PATCH', '/api/projects/propio', { public: true })).status, 403)
+  const { body: own } = await editor.send('POST', '/api/projects', { name: 'Mío', bounds: [-88, 15, -87, 16] })
+  assert.equal(own.public, false)
+  assert.equal((await editor.send('PATCH', `/api/projects/${own.slug}`, { public: true })).body.public, true)
+  assert.equal((await editor.send('PATCH', `/api/projects/${own.slug}`, { name: 'Mío 2' })).body.public, true)
+  for (const value of ['true', 1, null]) {
+    assert.equal((await admin.send('PATCH', '/api/projects/propio', { public: value })).status, 422, String(value))
+  }
+})
+
 test('the catalog lists only accessible projects and says which can be edited', async () => {
   const { admin, editor, viewer, outsider } = await cast()
   const list = async ({ send }: typeof admin) =>
@@ -96,7 +144,7 @@ test('the catalog lists only accessible projects and says which can be edited', 
 test('an editor creates, configures and shares a project', async () => {
   const { editor, outsider } = await cast()
   const created = await editor.send('POST', '/api/projects', { name: ' Aviación Ñandú ', bounds: [-88, 15, -87, 16] })
-  assert.deepEqual(created.body, { slug: 'aviacion-nandu', name: 'Aviación Ñandú', access: 'edit', canDelete: true, bounds: [-88, 15, -87, 16], notice: '', layers: [] })
+  assert.deepEqual(created.body, { slug: 'aviacion-nandu', name: 'Aviación Ñandú', access: 'edit', canManage: true, public: false, bounds: [-88, 15, -87, 16], notice: '', layers: [] })
   assert.equal((await editor.send('POST', '/api/projects', { name: 'Aviación Ñandú', bounds: [-88, 15, -87, 16] })).body.slug, 'aviacion-nandu-2')
   assert.equal((await editor.send('POST', '/api/projects', { name: '東京', bounds: [139, 35, 140, 36] })).body.slug, 'proyecto')
 
@@ -183,7 +231,7 @@ test('an editor can share with another editor, who only views that project', asy
   assert.equal((await guest.send('GET', '/api/projects/propio')).status, 404)
   assert.equal((await editor.send('POST', access, { email: guest.email, access: 'view' })).status, 200)
   const { body: project } = await guest.send('GET', '/api/projects/propio')
-  assert.deepEqual([project.access, project.canDelete], ['view', false])
+  assert.deepEqual([project.access, project.canManage], ['view', false])
   assert.equal((await guest.send('PATCH', '/api/projects/propio', { name: 'Cambio' })).status, 403)
   assert.equal((await guest.send('DELETE', '/api/projects/propio')).status, 403)
   assert.equal((await guest.send('POST', access, { email: 'otro@visor.test', access: 'view' })).status, 403)
@@ -254,12 +302,12 @@ test('registrations are limited, and only Admin can review them', async () => {
 test('expired sessions and deactivated accounts lose access at once', async () => {
   const { admin, viewer, outsider } = await cast()
   await pool.query("UPDATE sessions SET expires_at = now() - interval '1 second' WHERE user_id = $1", [outsider.id])
-  assert.equal((await outsider.send('GET', '/api/projects')).status, 401)
+  assert.equal((await outsider.send('GET', '/api/auth/two-factor')).status, 401)
   assert.equal((await admin.send('PATCH', `/api/users/${viewer.id}`, { active: false })).status, 200)
   assert.equal((await viewer.send('GET', '/api/projects/propio/layers/area/geojson')).status, 401)
   assert.equal((await viewer.send('POST', '/api/auth/login', { email: viewer.email, password })).status, 401)
   await admin.send('PATCH', `/api/users/${viewer.id}`, { active: true })
-  assert.equal((await viewer.send('GET', '/api/projects')).status, 401)
+  assert.equal((await viewer.send('GET', '/api/auth/two-factor')).status, 401)
 })
 
 test('at least one Admin stays active, even with simultaneous changes', async () => {
@@ -302,7 +350,7 @@ test('changing your own password closes your other sessions', async () => {
   assert.equal((await change(password, 'corta')).status, 422)
   assert.equal((await change(password, 'clave nueva y larga')).status, 204)
   assert.equal((await viewer.send('GET', '/api/projects')).status, 200)
-  assert.equal((await other('GET', '/api/projects')).status, 401)
+  assert.equal((await other('GET', '/api/auth/two-factor')).status, 401)
   assert.equal((await api.client()('POST', '/api/auth/password', { current: password, password })).status, 401)
 })
 
@@ -317,7 +365,7 @@ test('login, session and logout', async () => {
   const token = reply.headers.get('set-cookie')!.match(/=([^;]+)/)![1]
   assert.ok(rows.every(({ token_hash }) => token_hash !== token))
   assert.equal((await send('POST', '/api/auth/logout')).status, 204)
-  assert.equal((await send('GET', '/api/projects')).status, 401)
+  assert.equal((await send('GET', '/api/auth/two-factor')).status, 401)
 })
 
 test('repeated failed logins are throttled', async () => {
@@ -473,7 +521,7 @@ test('only Admin or the editor who created a project can delete it', async () =>
   assert.equal(await remove(editor, 'propio'), 403)
   assert.equal(await remove(editor, 'ajeno'), 404)
   const { body: own } = await editor.send('POST', '/api/projects', { name: 'Mío', bounds: [-88, 15, -87, 16] })
-  assert.equal(own.canDelete, true)
+  assert.equal(own.canManage, true)
   // Sin acceso, haberlo creado no basta.
   await pool.query('DELETE FROM project_access WHERE project_slug = $1', [own.slug])
   assert.equal(await remove(editor, own.slug), 404)

@@ -51,8 +51,13 @@ export function protectWrites(origins: readonly string[]): RequestHandler {
   }
 }
 
+/** La cuenta, o null para quien consulta sin iniciar sesión. */
+export function optionalUser(res: Response): SessionUser | null {
+  return res.locals.user ?? null
+}
+
 export function currentUser(res: Response): SessionUser {
-  const user: SessionUser | undefined = res.locals.user
+  const user = optionalUser(res)
   if (!user) throw new HttpError(401, 'Inicia sesión para continuar.')
   return user
 }
