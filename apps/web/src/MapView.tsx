@@ -5,20 +5,21 @@ import {
   EllipsoidTerrainProvider, GeoJsonDataSource, HeightReference, ImageryLayer, Ion, JulianDate, KeyboardEventModifier, Math as CesiumMath,
   OpenStreetMapImageryProvider, PinBuilder, PolylineDashMaterialProperty, Rectangle, SceneMode, ScreenSpaceEventType,
   UrlTemplateImageryProvider, VerticalOrigin,
+  createOsmBuildingsAsync, createWorldTerrainAsync,
 } from 'cesium'
-import type { Entity, MaterialProperty, PolygonHierarchy, ScreenSpaceEventHandler } from 'cesium'
+import type { Cesium3DTileset, Entity, MaterialProperty, PolygonHierarchy, ScreenSpaceEventHandler } from 'cesium'
 import type { Bounds, LayerStyle, LayerSummary } from '../../../shared/viewer.ts'
 import { getLayer } from './api.ts'
 import { maximumPicks } from './map-types.ts'
 import { drawMarker, loadGlyphs, markerSize } from './markers.ts'
 import type { Basemap, Feature, LayerReport, MapHandle, MapMode, Position } from './map-types.ts'
 import { drawRuler } from './ruler.ts'
+import { ionToken } from './ion.ts'
 import { simplify } from './simplify.ts'
 import { colorizer, hasOthers } from './symbology.ts'
 import type { Properties } from './symbology.ts'
 
-// Sin token propio no se usa el de demostración que trae Cesium.
-Ion.defaultAccessToken = import.meta.env.VITE_CESIUM_ION_TOKEN ?? ''
+Ion.defaultAccessToken = ionToken
 
 interface Props {
   /** Cambiar el proyecto o su encuadre reinicia el mapa. Cambiar las capas no. */
@@ -30,6 +31,8 @@ interface Props {
   enabled: ReadonlySet<string>
   mode: MapMode
   basemap: Basemap
+  /** Edificios de OpenStreetMap, solo en 3D. */
+  buildings: boolean
   selected: Feature | null
   /** Puntos de la regla, o null si no se está midiendo. Mientras se mide, pulsar añade un punto. */
   ruler: readonly Position[] | null
@@ -280,7 +283,7 @@ function waitForFrame(viewer: CesiumWidget, signal: AbortSignal): Promise<void> 
 }
 
 export default function MapView({
-  slug, initialBounds, layers, map, enabled, mode, basemap, selected, ruler, onRulerPoint, onPick, onLayerReport, onBasemapError, onMapError,
+  slug, initialBounds, layers, map, enabled, mode, basemap, buildings, selected, ruler, onRulerPoint, onPick, onLayerReport, onBasemapError, onMapError,
 }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const activeViewer = useRef<CesiumWidget | null>(null)
@@ -394,6 +397,51 @@ export default function MapView({
     viewer.camera.setView({ destination: bounds })
     viewer.scene.requestRender()
   }, [mode, slug, initialBounds])
+
+  // El relieve solo se ve en 3D. En 2D se quita para no descargarlo.
+  useEffect(() => {
+    const viewer = activeViewer.current
+    if (!viewer || !ionToken || mode !== '3D') return
+    let active = true
+    createWorldTerrainAsync().then((terrain) => {
+      if (!active || viewer.isDestroyed()) return
+      viewer.terrainProvider = terrain
+      renderUntilSettled(viewer)
+    }, (error) => {
+      console.error(error)
+      if (active) onBasemapError('No se pudo cargar el relieve. El mapa 3D se muestra plano.')
+    })
+    return () => {
+      active = false
+      if (viewer.isDestroyed()) return
+      viewer.terrainProvider = new EllipsoidTerrainProvider()
+      viewer.scene.requestRender()
+    }
+  }, [mode, slug, initialBounds, onBasemapError])
+
+  useEffect(() => {
+    const viewer = activeViewer.current
+    if (!viewer || !ionToken || mode !== '3D' || !buildings) return
+    let active = true
+    let tileset: Cesium3DTileset | undefined
+    createOsmBuildingsAsync().then((next) => {
+      if (!active || viewer.isDestroyed()) {
+        next.destroy()
+        return
+      }
+      tileset = viewer.scene.primitives.add(next)
+      viewer.scene.requestRender()
+    }, (error) => {
+      console.error(error)
+      if (active) onBasemapError('No se pudieron cargar los edificios 3D.')
+    })
+    return () => {
+      active = false
+      if (viewer.isDestroyed()) return
+      if (tileset) viewer.scene.primitives.remove(tileset)
+      viewer.scene.requestRender()
+    }
+  }, [buildings, mode, slug, initialBounds, onBasemapError])
 
   useEffect(() => {
     const viewer = activeViewer.current

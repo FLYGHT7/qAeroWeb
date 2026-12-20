@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import type { ImportResult, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
-import { ArrowDownToDot, CircleUser, FolderPlus, Info, Layers, Minus, Plus, RotateCcw, Ruler, SlidersHorizontal } from 'lucide-react'
+import { ArrowDownToDot, Building2, CircleUser, FolderPlus, Info, Layers, Minus, Plus, RotateCcw, Ruler, SlidersHorizontal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { AccountPanel, FinishLogin, Login, UsersPanel } from './AccountPanels.tsx'
 import { ApiError, getProject, getSession, listProjects, watchSession } from './api.ts'
@@ -11,6 +11,7 @@ import type { Picked } from './FeaturePanel.tsx'
 import { LayersPanel } from './LayersPanel.tsx'
 import type { Basemap, Feature, LayerReport, MapHandle, MapMode, Position } from './map-types.ts'
 import { NewProjectPanel, ProjectPanel } from './ProjectPanels.tsx'
+import { ionToken } from './ion.ts'
 import { RulerBar } from './RulerBar.tsx'
 import { search } from './search.ts'
 import { useMediaQuery } from './use-media-query.ts'
@@ -29,6 +30,7 @@ function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, on
   const [initialBounds] = useState(project.bounds)
   const [mode, setMode] = useState<MapMode>('2D')
   const [basemap, setBasemap] = useState<Basemap>('satellite')
+  const [buildings, setBuildings] = useState(false)
   const [basemapError, setBasemapError] = useState('')
   const [mapError, setMapError] = useState('')
   const [enabled, setEnabled] = useState(() => new Set(project.layers.filter((layer) => layer.visible).map(({ id }) => id)))
@@ -78,6 +80,7 @@ function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, on
       <Suspense fallback={<p className="notice status-center" role="status">Cargando mapa…</p>}>
         <MapView
           slug={project.slug} initialBounds={initialBounds} layers={project.layers} map={map} enabled={enabled} mode={mode} basemap={basemap}
+          buildings={buildings}
           selected={picked ? picked.features[picked.index] : null} onPick={onPick}
           ruler={ruler} onRulerPoint={addPoint}
           onLayerReport={onLayerReport} onBasemapError={setBasemapError} onMapError={setMapError}
@@ -108,6 +111,12 @@ function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, on
             onClick={() => { setRuler(ruler ? null : []); closeFeature() }}>
             <Ruler aria-hidden size={16} />
           </button>
+          {mode === '3D' && ionToken && (
+            <button type="button" className="icon" aria-label="Edificios 3D" title="Edificios 3D" aria-pressed={buildings}
+              onClick={() => setBuildings(!buildings)}>
+              <Building2 aria-hidden size={16} />
+            </button>
+          )}
           {mode === '3D' && (
             <button type="button" className="icon" aria-label="Ver desde arriba" title="Ver desde arriba" onClick={() => map.current?.topView()}>
               <ArrowDownToDot aria-hidden size={16} />

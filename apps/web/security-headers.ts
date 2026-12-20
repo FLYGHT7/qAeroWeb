@@ -3,6 +3,8 @@
  * Al añadir un mapa base hay que sumar aquí su servidor.
  */
 const tiles = 'https://tile.openstreetmap.org https://tiles.maps.eox.at'
+/** Relieve, edificios 3D y los logos que Cesium obliga a mostrar. */
+const ion = 'https://api.cesium.com https://assets.ion.cesium.com'
 
 export const securityHeaders = {
   'Content-Security-Policy': [
@@ -11,8 +13,8 @@ export const securityHeaders = {
     "script-src 'self' 'wasm-unsafe-eval'",
     "worker-src 'self' blob:",
     "style-src 'self' 'unsafe-inline'",
-    `img-src 'self' data: blob: ${tiles}`,
-    `connect-src 'self' ${tiles}`,
+    `img-src 'self' data: blob: ${tiles} ${ion}`,
+    `connect-src 'self' ${tiles} ${ion}`,
     "font-src 'self'",
     "base-uri 'none'",
     "form-action 'self'",
