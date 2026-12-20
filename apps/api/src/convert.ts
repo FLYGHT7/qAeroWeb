@@ -35,7 +35,7 @@ const maximumWaiting = 4
 let waiting = 0
 let last: Promise<unknown> = Promise.resolve()
 
-/** Convierte de una en una, para acotar la memoria del servidor. */
+/** Converts one at a time, to keep the server's memory bounded. */
 export async function convert(format: ImportFormat, name: string, original: Buffer, epsg?: number): Promise<Conversion> {
   if (waiting >= maximumWaiting) throw new HttpError(503, 'Other imports are in progress. Try again in a minute.')
   waiting++
@@ -66,7 +66,7 @@ async function run(format: ImportFormat, name: string, original: Buffer, epsg?: 
 }
 
 async function runPython(args: string[]): Promise<Output> {
-  // El proceso lee archivos ajenos: no recibe las credenciales del servidor ni usa la red.
+  // The process reads files from other people: it gets no server credentials and does not use the network.
   const { PATH, GDAL_DATA, PROJ_DATA } = process.env
   try {
     const { stdout } = await promisify(execFile)('python3', ['-I', script, ...args], {
@@ -81,7 +81,7 @@ async function runPython(args: string[]): Promise<Output> {
     if (killed) throw new HttpError(422, {
       key: 'The conversion took more than {seconds} seconds. Simplify or split the layer.', params: { seconds },
     })
-    console.error('Falló la conversión de una importación.', stderr || error)
+    console.error('Converting an import failed.', stderr || error)
     if (code === 'ENOENT' || code === 3) throw new HttpError(503, 'The server does not have GDAL for Python. Let its administrator know.')
     throw new HttpError(422, 'The file could not be read. Check that it opens in another program and upload it again.')
   }

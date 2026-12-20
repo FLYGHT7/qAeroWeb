@@ -10,9 +10,9 @@ import { spanish as apiSpanish } from '../../api/src/spanish.ts'
 const layer = (id: string): LayerSummary => ({ id, name: id, visible: true, style: { color: '#ffffff', fillOpacity: 1, outline: 'none' } })
 const data: Record<string, object[]> = {
   aero: [{ Nombre: 'La Ceiba', OACI: 'MHLC' }, { Nombre: 'Golosón', Departamento: 'La Ceiba' }, { Nombre: 'Aeródromo Ceiba Sur' }],
-  zonas: [{ radio: 5 }, { description: 'ceiba '.repeat(60) }],
+  zones: [{ radio: 5 }, { description: 'ceiba '.repeat(60) }],
 }
-const find = (query: string) => search(query, [layer('aero'), layer('zonas')], (id) => data[id] as Record<string, unknown>[])
+const find = (query: string) => search(query, [layer('aero'), layer('zones')], (id) => data[id] as Record<string, unknown>[])
 
 test('search ignores accents and case and puts names first', () => {
   assert.deepEqual(find('  CEIBA ').results.map(({ title, where }) => [title, where?.field]),
@@ -20,13 +20,13 @@ test('search ignores accents and case and puts names first', () => {
   assert.equal(find('la ce').results[0].title, 'La Ceiba')
   assert.equal(find('goloson').results[0].feature.index, 1)
   assert.deepEqual(find('mhlc').results[0].where, { field: 'OACI', value: 'MHLC' })
-  assert.deepEqual(find('5').results.map(({ title, feature }) => [title, feature.layerId]), [['Feature 1', 'zonas']])
+  assert.deepEqual(find('5').results.map(({ title, feature }) => [title, feature.layerId]), [['Feature 1', 'zones']])
   assert.equal(find('   ').total, 0)
 })
 
 test('long result lists are cut but counted', () => {
-  const many = Array.from({ length: 80 }, (_, index) => ({ name: `Punto ${index}` }))
-  const { results, total } = search('punto', [layer('a')], () => many)
+  const many = Array.from({ length: 80 }, (_, index) => ({ name: `Point ${index}` }))
+  const { results, total } = search('point', [layer('a')], () => many)
   assert.deepEqual([results.length, total], [maximumResults, 80])
 })
 
@@ -43,7 +43,7 @@ test('the viewer starts in English and can change to Spanish', () => {
   try {
     assert.equal(t('{count} results', { count: 3 }), '3 resultados')
     assert.equal(distanceText(3000), '3,00 km · 1,62 NM')
-    // Un nombre con llaves se muestra tal cual.
+    // A name with braces is shown as it is.
     assert.equal(t('Edit {name}', { name: '{name} $&' }), 'Editar {name} $&')
   } finally {
     setLanguage('en')

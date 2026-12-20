@@ -29,8 +29,8 @@ const forget = () => pool.query('UPDATE users SET totp_last_step = NULL')
 const login = (send: Client, email: string) => send('POST', '/api/auth/login', { email, password })
 const sendCode = (send: Client, code: unknown) => send('POST', '/api/auth/code', { code })
 
-/** Una cuenta nueva, sin verificación en dos pasos, que acaba de escribir su contraseña. */
-async function newcomer(role: string, email = 'nueva@visor.test') {
+/** A new account, without two-step verification, that has just typed its password. */
+async function newcomer(role: string, email = 'new@visor.test') {
   const { rows: [{ id }] } = await pool.query('INSERT INTO users (email, name, password_hash, role) VALUES ($1, $1, $2, $3) RETURNING id',
     [email, await passwordHash(password), role])
   const send = api.client()
@@ -79,14 +79,14 @@ test('the password alone opens nothing', async () => {
     ['GET', '/api/projects'], ['GET', '/api/users'], ['GET', '/api/auth/two-factor'],
     ['POST', '/api/auth/two-factor/setup', { password }], ['POST', '/api/auth/two-factor/enable', { code: '123456' }],
     ['POST', '/api/auth/two-factor/disable', { password }],
-    ['POST', '/api/auth/password', { current: password, password: 'otra clave muy larga' }],
+    ['POST', '/api/auth/password', { current: password, password: 'another very long passphrase' }],
   ]
   for (const [method, path, body] of attempts) assert.equal((await send(method, path, body)).status, 403, path)
   for (const bad of [undefined, null, 5, {}, [], '', '12345', '000000 OR 1=1', "' OR '1'='1", 'x'.repeat(5000)]) {
     await pool.query('TRUNCATE login_limits')
     assert.equal((await sendCode(send, bad)).status, 422, JSON.stringify(bad))
   }
-  // El código cambia la sesión: la cookie provisional deja de servir.
+  // The code changes the session: the provisional cookie stops working.
   await forget()
   const old = (await pool.query('SELECT token_hash FROM sessions WHERE NOT two_factor')).rows
   assert.equal((await sendCode(send, codeAt(secret, currentStep()))).body.user.pending, null)
@@ -101,13 +101,13 @@ test('a code works once, even if sent twice at the same time', async () => {
   const { secret } = await enroll(first)
   const [a, b] = [api.client(), api.client()]
   for (const send of [a, b]) await login(send, email)
-  // El que se usó al configurarla ya no sirve.
+  // The one used during setup no longer works.
   assert.equal((await sendCode(a, codeAt(secret, currentStep() - 1))).status, 422)
   await forget()
   const code = codeAt(secret, currentStep())
   const replies = await Promise.all([a, b].map((send) => sendCode(send, code)))
   assert.deepEqual(replies.map(({ status }) => status).sort(), [200, 422])
-  // Fuera del margen de un intervalo tampoco.
+  // Nor outside the margin of one interval.
   await forget()
   const late = api.client()
   await login(late, email)
@@ -116,7 +116,7 @@ test('a code works once, even if sent twice at the same time', async () => {
 
 test('recovery codes work once and only for their owner', async () => {
   const one = await newcomer('web_editor', 'uno@visor.test')
-  const two = await newcomer('web_editor', 'dos@visor.test')
+  const two = await newcomer('web_editor', 'second@visor.test')
   const { codes } = await enroll(one.send)
   await enroll(two.send)
   const thief = api.client()
@@ -142,7 +142,7 @@ test('guessing codes is limited across sessions and days', async () => {
   const statuses = []
   for (let i = 0; i < 9; i++) statuses.push((await guess()).status)
   assert.deepEqual(statuses, [...Array(8).fill(422), 429])
-  // Al pasar diez minutos sigue contando el límite del día.
+  // After ten minutes, the daily limit still counts.
   await pool.query("DELETE FROM login_limits WHERE expires_at < now() + interval '1 hour'")
   await pool.query('UPDATE login_limits SET attempts = 50')
   const blocked = await guess()
@@ -153,7 +153,7 @@ test('guessing codes is limited across sessions and days', async () => {
   const owner = api.client()
   await login(owner, email)
   assert.equal((await sendCode(owner, codeAt(secret, currentStep()))).status, 200)
-  // Solo quedan los contadores de la contraseña, por dirección y por cuenta.
+  // Only the password counters remain, by address and by account.
   assert.equal((await pool.query('SELECT 1 FROM login_limits')).rowCount, 2)
 })
 
@@ -167,7 +167,7 @@ test('a copy of the database does not reveal secrets or codes', async () => {
   assert.ok(rows.every(({ code_hash }) => /^[a-f0-9]{64}$/.test(code_hash) && !codes.includes(code_hash)))
   const vault = createVault(secretKey)
   assert.deepEqual(vault.open(id, user.totp_secret), secret)
-  // Ni con otra clave, ni pasando el secreto a otra cuenta, ni alterándolo.
+  // Not with another key, nor by moving the secret to another account, nor by altering it.
   assert.throws(() => createVault(Buffer.alloc(32, 8)).open(id, user.totp_secret))
   assert.throws(() => vault.open('00000000-0000-4000-8000-000000000000', user.totp_secret))
   raw[15] ^= 1
@@ -184,7 +184,7 @@ test('a Viewer turns it on and off with the password', async () => {
   assert.equal((await send('GET', '/api/projects')).status, 200)
   assert.equal((await other('GET', '/api/auth/two-factor')).status, 401)
   assert.equal((await login(other, email)).body.user.pending, 'code')
-  assert.equal((await send('POST', '/api/auth/two-factor/disable', { password: 'equivocada del todo' })).status, 422)
+  assert.equal((await send('POST', '/api/auth/two-factor/disable', { password: 'completely wrong one' })).status, 422)
   assert.equal((await send('POST', '/api/auth/two-factor/disable', { password })).status, 204)
   assert.equal((await login(other, email)).body.user.pending, null)
 })
@@ -192,7 +192,7 @@ test('a Viewer turns it on and off with the password', async () => {
 test('a new phone replaces the old one, and its codes', async () => {
   const { send, email } = await newcomer('admin')
   const before = await enroll(send)
-  // Mientras no se confirme la nueva, sigue valiendo la anterior.
+  // Until the new one is confirmed, the old one still works.
   await send('POST', '/api/auth/two-factor/setup', { password })
   await forget()
   const check = api.client()
@@ -234,6 +234,6 @@ test('the temporary password comes after the code and before the setup', async (
   await clearTwoFactor(db, id)
   db.release()
   assert.equal((await next('POST', '/api/auth/two-factor/setup')).status, 403)
-  assert.equal((await next('POST', '/api/auth/password', { current: password, password: 'mi clave propia y larga' })).status, 204)
+  assert.equal((await next('POST', '/api/auth/password', { current: password, password: 'my own long passphrase' })).status, 204)
   assert.equal((await next('GET', '/api/auth/session')).body.user.pending, 'setup')
 })

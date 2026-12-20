@@ -11,7 +11,7 @@ export function base32(bytes: Buffer): string {
 
 export const newSecret = () => randomBytes(20)
 
-/** Código de seis dígitos de RFC 6238, con los valores que usan todas las apps: SHA-1 y 30 segundos. */
+/** Six-digit RFC 6238 code, with the values every app uses: SHA-1 and 30 seconds. */
 export function codeAt(secret: Buffer, step: number): string {
   const counter = Buffer.alloc(8)
   counter.writeBigUInt64BE(BigInt(step))
@@ -22,7 +22,7 @@ export function codeAt(secret: Buffer, step: number): string {
 
 export const currentStep = () => Math.floor(Date.now() / 1000 / stepSeconds)
 
-/** Intervalo al que corresponde el código. Acepta el anterior y el siguiente, por si el reloj del teléfono va algo desviado. */
+/** The interval the code belongs to. Accepts the previous and next ones, in case the phone's clock is slightly off. */
 export function matchingStep(secret: Buffer, code: string): number | undefined {
   const now = currentStep()
   return [now, now - 1, now + 1].find((step) => timingSafeEqual(Buffer.from(codeAt(secret, step)), Buffer.from(code)))
@@ -34,7 +34,7 @@ export interface Vault {
   hashCode(userId: string, code: string): string
 }
 
-/** Cifra los secretos con una clave que no está en la base: una copia de la base no basta para generar códigos. */
+/** Encrypts the secrets with a key that is not in the database: a copy of the database is not enough to generate codes. */
 export function createVault(key: Buffer): Vault {
   const derive = (use: string) => Buffer.from(hkdfSync('sha256', key, '', use, 32))
   const sealing = derive('totp-secret')
@@ -55,7 +55,7 @@ export function createVault(key: Buffer): Vault {
   }
 }
 
-/** Diez códigos de un solo uso para entrar sin el teléfono. */
+/** Ten single-use codes for signing in without the phone. */
 export const newRecoveryCodes = () => Array.from({ length: 10 }, () => {
   const code = base32(randomBytes(10)).slice(0, 10).toLowerCase()
   return `${code.slice(0, 5)}-${code.slice(5)}`
@@ -63,7 +63,7 @@ export const newRecoveryCodes = () => Array.from({ length: 10 }, () => {
 
 export const plainCode = (input: unknown) => typeof input === 'string' ? input.slice(0, 40).toLowerCase().replace(/[\s-]/g, '') : ''
 
-/** Comprueba un código de la app o de recuperación y lo gasta. */
+/** Checks an app or recovery code and spends it. */
 export async function spendCode(db: pg.Pool | pg.PoolClient, vault: Vault, userId: string, input: unknown): Promise<boolean> {
   const code = plainCode(input)
   if (/^\d{6}$/.test(code)) {
@@ -82,7 +82,7 @@ export async function spendCode(db: pg.Pool | pg.PoolClient, vault: Vault, userI
   return rowCount === 1
 }
 
-/** Deja la cuenta sin verificación en dos pasos. Si su rol la exige, tendrá que configurarla al entrar. */
+/** Removes two-step verification from the account. If its role requires it, it has to be set up at the next sign-in. */
 export async function clearTwoFactor(db: pg.PoolClient, userId: string) {
   await db.query('UPDATE users SET totp_secret = NULL, totp_pending = NULL, totp_last_step = NULL WHERE id = $1', [userId])
   await db.query('DELETE FROM recovery_codes WHERE user_id = $1', [userId])

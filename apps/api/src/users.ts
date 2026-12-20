@@ -55,7 +55,7 @@ export function createUsersRouter(pool: pg.Pool) {
     if (role === null && active === null && password === null && !resetTwoFactor) throw new HttpError(422, 'Say what you want to change.')
 
     const account = await inTransaction(pool, async (db) => {
-      // Pone en fila los cambios de rol y estado, para que dos Admin no se retiren a la vez.
+      // Queues role and status changes, so that two Admins cannot step down at the same time.
       await db.query('SELECT pg_advisory_xact_lock(7477, 2)')
       const { rows: [current] } = await db.query<Account>(`SELECT ${columns} FROM users WHERE id = $1 FOR UPDATE`, [id])
       if (!current) throw new HttpError(404, 'Account not found.')
@@ -77,7 +77,7 @@ export function createUsersRouter(pool: pg.Pool) {
       if (changed.role === 'viewer') {
         await db.query("UPDATE project_access SET access = 'view' WHERE user_id = $1", [id])
       }
-      // Al subir de rol hay que entrar de nuevo: el rol exige más comprobaciones que el anterior.
+      // A promotion requires signing in again: the new role needs more checks than the old one.
       const promoted = current.role === 'viewer' && changed.role !== 'viewer'
       if (active === false || password || resetTwoFactor || promoted) await db.query('DELETE FROM sessions WHERE user_id = $1', [id])
       return changed
@@ -85,7 +85,7 @@ export function createUsersRouter(pool: pg.Pool) {
     res.json(account)
   })
 
-  // Solo se borran solicitudes. Una cuenta que ya se usó se desactiva.
+  // Only requests are deleted. An account that has been used is deactivated instead.
   router.delete('/:id', async (req, res) => {
     const { rowCount } = await pool.query('DELETE FROM users WHERE id = $1 AND requested', [asUuid(req.params.id)])
     if (!rowCount) throw new HttpError(404, 'That request is no longer pending.')

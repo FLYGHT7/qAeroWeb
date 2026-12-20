@@ -15,7 +15,7 @@ const pendingMessages = {
   setup: 'Set up two-step verification to continue.',
 } as const
 
-/** El commit publicado. El instalador lo escribe y lo comprueba después de arrancar. */
+/** The published commit. The release receiver writes it and checks it after the restart. */
 function readRevision(): string | undefined {
   try {
     return readFileSync(new URL('../../../REVISION', import.meta.url), 'utf8').trim()
@@ -28,7 +28,7 @@ export function createApp(pool: pg.Pool, config: AppConfig) {
   const app = express()
   const revision = readRevision()
   app.disable('x-powered-by')
-  // Nginx corre en la misma máquina. Solo a él se le cree la dirección de quien llama.
+  // Nginx runs on the same machine. Only Nginx is trusted to say who is calling.
   app.set('trust proxy', config.behindProxy ? 'loopback' : false)
   app.use('/api', (_req, res, next) => {
     res.set({
@@ -55,7 +55,7 @@ export function createApp(pool: pg.Pool, config: AppConfig) {
   app.use('/api', protectWrites(config.origins), express.json({ limit: '32kb' }), auth.loadSession)
   app.use('/api/auth', auth.router)
   app.use('/api/auth/two-factor', createTwoFactorRouter(pool, auth.vault))
-  // Sin sesión solo se pueden leer proyectos. Cada ruta comprueba además cuáles.
+  // Signed-out people can only read projects. Each route also checks which ones.
   app.use('/api', (req, res, next) => {
     const reading = ['GET', 'HEAD'].includes(req.method) && /^\/projects(\/|$)/.test(req.path)
     const pending = (reading ? optionalUser(res) : currentUser(res))?.pending

@@ -163,7 +163,7 @@ export function LayersSection({ project, map, onSaved, onImported }: {
                 onSaved(next)
               }} />
             </details>
-            {/* aria-disabled conserva el foco del teclado al llegar a un extremo. */}
+            {/* aria-disabled keeps the keyboard focus on reaching either end. */}
             <button type="button" aria-label={t('Move {name} up', { name: layer.name })} aria-disabled={index === 0}
               onClick={() => index > 0 && void move(index, -1)}>↑</button>
             <button type="button" aria-label={t('Move {name} down', { name: layer.name })} aria-disabled={index === layers.length - 1}

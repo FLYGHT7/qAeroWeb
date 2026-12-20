@@ -1,21 +1,21 @@
-# Despliegue en la VPS
+# Deploying to the VPS
 
-Ubuntu 24.04 compartido con otros proyectos de FLYGHT7. Nginx con HTTPS delante, la API en `127.0.0.1:8004` y PostgreSQL en la misma máquina. Sigue el esquema de `arcgis_qOLS`.
+Ubuntu 24.04 shared with other FLYGHT7 projects. Nginx with HTTPS in front, the API on `127.0.0.1:8004` and PostgreSQL on the same machine. It follows the `arcgis_qOLS` setup.
 
-| Elemento | Valor |
+| Item | Value |
 | --- | --- |
-| Cuenta del servicio | `visor`, sin acceso a consola |
-| Cuenta que publica | `visor-deploy`; solo puede reiniciar `visor.service` |
-| Versiones | `/srv/visor/releases/<commit>`; `current` y `previous` apuntan a la activa y la anterior |
-| Respaldos | `/srv/visor/backups`, uno antes de cada migración; se guardan los últimos 10 |
-| Configuración de la API | `/etc/visor/visor.env`, solo la lee root. Contiene `VIEWER_SECRET_KEY` |
-| Configuración para migrar | `/etc/visor/deploy.env` |
-| Roles de PostgreSQL | `visor` es dueño de las tablas y migra. `visor_app`, el de la API, solo lee y escribe datos |
+| Service account | `visor`, without shell access |
+| Publishing account | `visor-deploy`; can only restart `visor.service` |
+| Releases | `/srv/visor/releases/<commit>`; `current` and `previous` point to the active and the previous one |
+| Backups | `/srv/visor/backups`, one before each migration; the last 10 are kept |
+| API settings | `/etc/visor/visor.env`, readable only by root. Contains `VIEWER_SECRET_KEY` |
+| Migration settings | `/etc/visor/deploy.env` |
+| PostgreSQL roles | `visor` owns the tables and migrates. `visor_app`, the API's role, only reads and writes data |
 
-## Primera vez
+## First time
 
-1. Crea el nombre en DuckDNS con la IP de la VPS.
-2. Desde tu equipo, en la carpeta del proyecto:
+1. Create the name in DuckDNS with the IP address of the VPS.
+2. From your computer, in the project folder:
 
    ```sh
    scp -r deploy vps:visor-deploy
@@ -25,34 +25,34 @@ Ubuntu 24.04 compartido con otros proyectos de FLYGHT7. Nginx con HTTPS delante,
    ssh -t vps 'sudo visor-admin load-demo'
    ```
 
-3. Entra en `https://flyght7maps.duckdns.org`, configura la verificación en dos pasos y guarda los códigos de recuperación.
-4. Copia `VIEWER_SECRET_KEY` de `/etc/visor/visor.env` a un gestor de contraseñas. Sin ella, un respaldo restaurado obliga a configurar de nuevo la verificación de cada cuenta.
+3. Sign in at `https://flyght7maps.duckdns.org`, set up two-step verification and save the recovery codes.
+4. Copy `VIEWER_SECRET_KEY` from `/etc/visor/visor.env` to a password manager. Without it, every account has to set up verification again after restoring a backup.
 
-`install.sh` se puede repetir: conserva contraseñas y claves. Si Nginx rechaza la configuración, la retira y no toca los otros sitios.
+`install.sh` is safe to repeat: it keeps passwords and keys. If Nginx rejects the configuration, the script removes it and leaves the other sites alone.
 
-## Después
+## Afterwards
 
 ```sh
-bash deploy/publish.sh                                                        # publica el commit actual
-ssh -t vps 'sudo -u visor-deploy /usr/local/libexec/visor-receive rollback'   # vuelve a la versión anterior
-ssh -t vps 'sudo journalctl -u visor -n 100 --no-pager'                       # registros
-ssh -t vps 'sudo visor-admin reset-two-factor correo@ejemplo.com'             # Admin sin teléfono ni códigos
+bash deploy/publish.sh                                                        # publishes the current commit
+ssh -t vps 'sudo -u visor-deploy /usr/local/libexec/visor-receive rollback'   # goes back to the previous release
+ssh -t vps 'sudo journalctl -u visor -n 100 --no-pager'                       # logs
+ssh -t vps 'sudo visor-admin reset-two-factor email@example.com'              # Admin without phone or codes
 ```
 
-Publicar comprueba que la versión nueva responda; si falla, vuelve sola a la anterior. Las migraciones no se revierten: para eso está el respaldo.
+Publishing checks that the new release responds; if it does not, it goes back to the previous one by itself. Migrations are not reverted: that is what the backup is for.
 
-Las cabeceras de seguridad de `visor.nginx.conf` deben coincidir con `apps/web/security-headers.ts`. Una prueba lo comprueba.
+The security headers in `visor.nginx.conf` must match `apps/web/security-headers.ts`. A test checks it.
 
-## Publicación automática
+## Automatic publishing
 
-Cada cambio en `main` se prueba en GitHub Actions y, si todo pasa, se publica. Para conectarlo, una sola vez:
+GitHub Actions tests every change in `main` and publishes it if everything passes. To connect it, once:
 
 ```sh
 bash deploy/connect-github.sh
 ```
 
-Crea una llave que en la VPS solo puede ejecutar el receptor de versiones, y guarda en GitHub esa llave y el token de Cesium. Actions no tiene `sudo`: si cambia algo de `deploy/` (nginx, servicio o receptor), repite ese comando. Para pausar la publicación, pon la variable `VISOR_DEPLOY_ENABLED` en `false`.
+It creates a key that can only run the release receiver on the VPS, and stores that key and the Cesium token in GitHub. Actions has no `sudo`: if something in `deploy/` changes (nginx, service or receiver), run that command again. To pause publishing, set the variable `VISOR_DEPLOY_ENABLED` to `false`.
 
-## Pendiente
+## Pending
 
-- Respaldo diario fuera de la VPS y prueba de restauración. Hoy solo se respalda al publicar.
+- A daily backup outside the VPS, and a restore test. Today backups are only made when publishing.

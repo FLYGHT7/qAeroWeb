@@ -13,25 +13,25 @@ interface SeedLayer {
   visible: boolean
   style: LayerStyle
   geojson: object | string
-  /** Archivo del que sale la capa, para conservarlo como en una importación. */
+  /** File the layer comes from, kept as in an import. */
   source?: { file: string; crs: string; warnings: Message[]; original: Buffer }
 }
 interface SeedProject { slug: string; name: string; notice?: string; public?: boolean; bounds: Bounds; layers: SeedLayer[] }
 
 const [flag, directory] = process.argv.slice(2)
-if (flag && flag !== '--pilot') throw new Error('Argumento desconocido. Usa --pilot [directorio de fuentes].')
+if (flag && flag !== '--pilot') throw new Error('Unknown argument. Use --pilot [source directory].')
 
 async function sample(): Promise<SeedProject> {
   const data: { features: { geometry: { type: string } }[] } =
-    JSON.parse(await readFile(new URL('../../../muestras/demo.geojson', import.meta.url), 'utf8'))
+    JSON.parse(await readFile(new URL('../../../samples/demo.geojson', import.meta.url), 'utf8'))
   const only = (type: string) => ({ ...data, features: data.features.filter(({ geometry }) => geometry.type === type) })
   return {
     slug: 'demo',
-    name: 'Muestra ficticia',
+    name: 'Sample project',
     bounds: [-86.34, 15.25, -86.25, 15.33],
     layers: [
-      { id: 'area', name: 'Área ficticia', visible: true, style: { color: '#00a2ff', fillOpacity: 0.24, outline: 'dashed' }, geojson: only('Polygon') },
-      { id: 'marcador', name: 'Punto ficticio', visible: true, style: { color: '#f04452', fillOpacity: 1, outline: 'none' }, geojson: only('Point') },
+      { id: 'area', name: 'Sample area', visible: true, style: { color: '#00a2ff', fillOpacity: 0.24, outline: 'dashed' }, geojson: only('Polygon') },
+      { id: 'marker', name: 'Sample point', visible: true, style: { color: '#f04452', fillOpacity: 1, outline: 'none' }, geojson: only('Point') },
     ],
   }
 }
@@ -42,10 +42,10 @@ async function pilot(): Promise<SeedProject[]> {
   for (const { id, name, file, visible, style } of hondurasLayers) {
     const original = await readSource(file, directory)
     originals.set(file, original)
-    // El mismo conversor de las importaciones: repara las geometrías inválidas y dice cuántas.
+    // The same converter as imports: it repairs invalid geometries and says how many.
     const { crs, warnings, layers: [converted] } = await convert('geojson', name, original)
     layers.push({ id, name, visible, style, geojson: converted.geojson, source: { file, crs, warnings, original } })
-    console.log(`${name}: ${converted.features} elementos, ${converted.repaired} reparados, ${converted.skipped} omitidos.`)
+    console.log(`${name}: ${converted.features} features, ${converted.repaired} repaired, ${converted.skipped} skipped.`)
   }
   return [
     { ...honduras, public: true, layers },
@@ -53,7 +53,7 @@ async function pilot(): Promise<SeedProject[]> {
   ]
 }
 
-/** Un proyecto que ya existe se deja intacto: pudo cambiarse desde el visor. */
+/** An existing project is left alone: it may have been changed in the viewer. */
 async function add(db: pg.PoolClient, project: SeedProject): Promise<boolean> {
   const { rowCount } = await db.query(
     'INSERT INTO projects (slug, name, bounds, notice, public) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (slug) DO NOTHING',
@@ -87,7 +87,7 @@ try {
     for (const project of projects) if (await add(db, project)) names.push(project.name)
     return names
   })
-  console.log(added.length ? `Proyectos añadidos: ${added.join(', ')}.` : 'Los proyectos ya estaban cargados.')
+  console.log(added.length ? `Projects added: ${added.join(', ')}.` : 'The projects were already loaded.')
 } finally {
   await pool.end()
 }

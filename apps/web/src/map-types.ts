@@ -9,10 +9,10 @@ export type LayerReport =
   | { state: 'ready'; bytes: number; downloadMs: number; renderMs: number; hasOthers: boolean }
   | { state: 'error'; message: string }
 
-/** Elementos que se ofrecen como máximo al pulsar un punto. */
+/** The most features offered when a point is clicked. */
 export const maximumPicks = 20
 
-/** Elemento del mapa: su capa, su posición en los datos y sus atributos. */
+/** A map feature: its layer, its position in the data and its attributes. */
 export interface Feature {
   layerId: string
   index: number
@@ -21,17 +21,17 @@ export interface Feature {
 
 export type Position = [longitude: number, latitude: number]
 
-/** Lo que los paneles pueden pedirle al mapa abierto. */
+/** What the panels can ask of the open map. */
 export interface MapHandle {
   readView: () => Bounds | null
-  /** Encuadra una capa con un margen a su alrededor. */
+  /** Frames a layer with a margin around it. */
   goTo: (bounds: Bounds) => void
-  /** Muestra exactamente este encuadre. */
+  /** Shows exactly this view. */
   show: (bounds: Bounds) => void
   zoom: (direction: 'in' | 'out') => void
-  /** Quita la inclinación y el giro en 3D, sin cambiar de lugar. */
+  /** Removes the tilt and rotation in 3D, without changing place. */
   topView: () => void
-  /** Atributos de los elementos de una capa ya dibujada. */
+  /** Attributes of the features of a layer that is already drawn. */
   propertiesOf: (layerId: string) => readonly Properties[]
   goToFeature: (feature: Feature) => void
 }

@@ -12,7 +12,7 @@ import type { Vault } from './totp.ts'
 
 const issuer = 'FLYGHT7 Viewer'
 
-/** Configuración de la verificación en dos pasos de la propia cuenta. */
+/** Two-step verification settings for one's own account. */
 export function createTwoFactorRouter(pool: pg.Pool, vault: Vault) {
   const router = Router()
 
@@ -45,7 +45,7 @@ export function createTwoFactorRouter(pool: pg.Pool, vault: Vault) {
 
   router.post('/setup', async (req, res) => {
     const { id, pending } = currentUser(res)
-    // Quien la configura al entrar acaba de escribir su contraseña.
+    // Someone setting it up while signing in has just typed their password.
     if (pending !== 'setup') await confirmPassword(res, asRecord(req.body).password)
     const secret = newSecret()
     const { rows: [{ email }] } = await pool.query<{ email: string }>(

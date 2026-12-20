@@ -32,7 +32,7 @@ export function slugFor(name: string, fallback: string): string {
   return slug || fallback
 }
 
-/** Solo Admin y quien creó el proyecto pueden borrarlo o hacerlo público. A quien solo lo edita se le compartió. $1 es la cuenta y $2 su rol. */
+/** Only an Admin and the project creator can delete it or make it public. Other editors had it shared with them. $1 is the account and $2 its role. */
 const managerColumn = `($2 = 'admin' OR ($2 = 'web_editor' AND p.created_by = $1 AND EXISTS (
   SELECT 1 FROM project_access a WHERE a.project_slug = p.slug AND a.user_id = $1 AND a.access = 'edit'
 ))) IS TRUE`
@@ -113,7 +113,7 @@ export function createProjectsRouter(pool: pg.Pool) {
   router.delete('/:slug', async (req, res) => {
     const user = currentUser(res)
     const slug = await requireAccess(pool, user, req.params.slug, 'edit')
-    // Las capas, los archivos originales y los accesos se borran con él.
+    // The layers, original files and access are deleted with it.
     const { rowCount } = await pool.query(`DELETE FROM projects p WHERE p.slug = $3 AND ${managerColumn}`, [user.id, user.role, slug])
     if (!rowCount) throw new HttpError(403, 'Only an Admin or the project creator can delete it.')
     res.sendStatus(204)
@@ -125,7 +125,7 @@ export function createProjectsRouter(pool: pg.Pool) {
       'SELECT geojson::text AS geojson FROM layers WHERE project_slug = $1 AND id = $2', [slug, req.params.id],
     )
     if (!layer) throw new HttpError(404, 'Layer not found in this project.')
-    // El navegador puede conservar la copia, pero la API revisa el permiso antes de cada uso.
+    // The browser may keep a copy, but the API checks access before each use.
     res.set('Cache-Control', 'private, no-cache').type('application/geo+json').send(layer.geojson)
   })
 
@@ -147,7 +147,7 @@ export function createProjectsRouter(pool: pg.Pool) {
     if (!email) throw new HttpError(422, 'Enter a valid email.')
     if (access !== 'view' && access !== 'edit') throw new HttpError(422, 'Choose a valid access level.')
     if (access === 'edit' && user.role !== 'admin') throw new HttpError(403, 'Only an Admin can assign editors.')
-    // Un WebEditor puede consultar proyectos de otros. Editar sigue siendo solo para ese rol.
+    // A WebEditor can view other people's projects. Editing is still only for that role.
     const roles = access === 'edit' ? ['web_editor'] : ['web_editor', 'viewer']
     const member = await inTransaction(pool, async (db) => {
       const { rows: [account] } = await db.query<Omit<ProjectMember, 'access'>>(
@@ -162,7 +162,7 @@ export function createProjectsRouter(pool: pg.Pool) {
          WHERE $4 OR project_access.access = 'view'`,
         [slug, account.id, access, user.role === 'admin'],
       )
-      // Compartir no le quita la edición a nadie, tampoco a uno mismo.
+      // Sharing never takes edit access away from anyone, yourself included.
       if (!rowCount) throw new HttpError(409, 'That account can already edit this project.')
       return { ...account, access } satisfies ProjectMember
     })

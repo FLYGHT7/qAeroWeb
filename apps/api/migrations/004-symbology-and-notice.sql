@@ -1,6 +1,6 @@
--- El contorno deja de ser una casilla: sin contorno, continuo o discontinuo.
+-- The outline is no longer a checkbox: none, solid or dashed.
 UPDATE layers SET style = (style - 'dashed')
   || jsonb_build_object('outline', CASE WHEN (style->>'dashed')::boolean THEN 'dashed' ELSE 'none' END);
 
--- Texto que se muestra al abrir el proyecto. Vacío: no hay aviso.
+-- Text shown when the project opens. Empty: no notice.
 ALTER TABLE projects ADD COLUMN notice text NOT NULL DEFAULT '';

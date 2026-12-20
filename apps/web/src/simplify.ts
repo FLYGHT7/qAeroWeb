@@ -9,7 +9,7 @@ function distanceSquared(point: Point, start: Point, end: Point): number {
   return (point.x - start.x - t * dx) ** 2 + (point.y - start.y - t * dy) ** 2 + (point.z - start.z - t * dz) ** 2
 }
 
-/** Quita los puntos que se apartan de la línea menos que la tolerancia (Douglas-Peucker). */
+/** Removes the points that stray from the line by less than the tolerance (Douglas-Peucker). */
 export function simplify<T extends Point>(points: readonly T[], tolerance: number): T[] {
   if (points.length < 3) return [...points]
   const keep = new Uint8Array(points.length)

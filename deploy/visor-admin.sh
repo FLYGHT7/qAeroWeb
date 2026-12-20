@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Tareas de administración del visor en la VPS. install.sh lo copia a /usr/local/sbin/visor-admin.
-#   visor-admin create                     crea el primer Admin
-#   visor-admin reset-two-factor <correo>  para el único Admin que perdió el teléfono y los códigos
-#   visor-admin load-demo                  añade los mapas de Honduras y Santa Rosa
+# Viewer administration tasks on the VPS. install.sh copies it to /usr/local/sbin/visor-admin.
+#   visor-admin create                     creates the first Admin
+#   visor-admin reset-two-factor <email>   for the only Admin, after losing the phone and the codes
+#   visor-admin load-demo                  adds the Honduras and Santa Rosa maps
 set -euo pipefail
-[[ $EUID -eq 0 ]] || { echo "Ejecútalo con sudo." >&2; exit 1; }
+[[ $EUID -eq 0 ]] || { echo "Run it with sudo." >&2; exit 1; }
 
-# La contraseña viaja por el entorno y no como argumento, que cualquiera vería en la lista de procesos.
+# The password goes in the environment and not as an argument, which anyone could see in the process list.
 run() {
   set -a; . /etc/visor/deploy.env; set +a
   cd /srv/visor/current/apps/api
@@ -16,11 +16,11 @@ run() {
 
 case "${1:-}" in
   create)
-    read -rp "Nombre: " VIEWER_ADMIN_NAME
-    read -rp "Correo: " VIEWER_ADMIN_EMAIL
-    read -rsp "Contraseña (12 caracteres o más): " VIEWER_ADMIN_PASSWORD; echo
-    read -rsp "Repite la contraseña: " again; echo
-    [[ "$VIEWER_ADMIN_PASSWORD" == "$again" ]] || { echo "No coinciden." >&2; exit 1; }
+    read -rp "Name: " VIEWER_ADMIN_NAME
+    read -rp "Email: " VIEWER_ADMIN_EMAIL
+    read -rsp "Password (12 characters or more): " VIEWER_ADMIN_PASSWORD; echo
+    read -rsp "Repeat the password: " again; echo
+    [[ "$VIEWER_ADMIN_PASSWORD" == "$again" ]] || { echo "They do not match." >&2; exit 1; }
     export VIEWER_ADMIN_NAME VIEWER_ADMIN_EMAIL VIEWER_ADMIN_PASSWORD
     run src/create-admin.ts ;;
   reset-two-factor) run src/reset-two-factor.ts "${2:-}" ;;

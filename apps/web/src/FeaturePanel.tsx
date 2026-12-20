@@ -6,13 +6,13 @@ import type { Feature } from './map-types.ts'
 import { titleOf } from './symbology.ts'
 import { t } from './language.ts'
 
-/** Elementos bajo el punto pulsado y cuál se muestra. */
+/** Features under the clicked point, and which one is shown. */
 export interface Picked {
   features: Feature[]
   index: number
 }
 
-/** Los KML guardan HTML en su descripción. Se lee en un documento inerte y solo se usa su texto. */
+/** KML files keep HTML in their description. It is parsed in an inert document and only its text is used. */
 function plainText(html: string): string {
   const page = new DOMParser().parseFromString(html.replace(/<(br|\/p|\/div|\/tr|\/li|\/h\d)\b/gi, '\n$&').replace(/<\/t[dh]>/gi, ' $&'), 'text/html')
   for (const element of page.querySelectorAll('script, style')) element.remove()
@@ -33,7 +33,7 @@ export function FeaturePanel({ picked: { features, index }, layers, onSelect, on
   const entries = Object.entries(feature.properties)
 
   useEffect(() => {
-    // Al pulsar otro punto, el teclado y los lectores de pantalla pasan a la ficha.
+    // After clicking another point, the keyboard and screen readers move to the feature panel.
     document.getElementById('feature')?.focus({ preventScroll: true })
   }, [features])
 

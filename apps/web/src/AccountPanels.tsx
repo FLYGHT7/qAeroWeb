@@ -58,7 +58,7 @@ const steps = {
   code: 'Two-step verification', password: 'Create your password', setup: 'Protect your account',
 } as const
 
-/** Lo que falta después de la contraseña: el código, una contraseña propia o configurar la verificación. */
+/** What comes after the password: the code, a password of one's own, or setting up verification. */
 export function FinishLogin({ user, step, onVerified, onDone, onLogout }: {
   user: SessionUser; step: keyof typeof steps
   onVerified: (user: SessionUser) => void; onDone: () => void; onLogout: () => void

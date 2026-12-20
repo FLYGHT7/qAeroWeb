@@ -1,6 +1,6 @@
 import pg from 'pg'
 
-/** Con `database` se abre otra base del mismo servidor. Lo usan las pruebas. */
+/** With `database`, opens another database on the same server. The tests use it. */
 export function createPool(database?: string): pg.Pool {
   const options = { connectionTimeoutMillis: 3000, max: 5 }
   if (process.env.DATABASE_URL) {
@@ -9,7 +9,7 @@ export function createPool(database?: string): pg.Pool {
     return new pg.Pool({ ...options, connectionString: url.href })
   }
   if (!process.env.VIEWER_DB_PASSWORD) {
-    throw new Error('Configura VIEWER_DB_PASSWORD en .env o indica una DATABASE_URL.')
+    throw new Error('Set VIEWER_DB_PASSWORD in .env, or a DATABASE_URL.')
   }
   return new pg.Pool({
     ...options,

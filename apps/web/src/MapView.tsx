@@ -23,22 +23,22 @@ import { t } from './language.ts'
 Ion.defaultAccessToken = ionToken
 
 interface Props {
-  /** Cambiar el proyecto o su encuadre reinicia el mapa. Cambiar las capas no. */
+  /** Changing the project or its view restarts the map. Changing the layers does not. */
   slug: string
   initialBounds: Bounds
-  /** La primera se dibuja encima. */
+  /** The first one is drawn on top. */
   layers: readonly LayerSummary[]
   map: RefObject<MapHandle | null>
   enabled: ReadonlySet<string>
   mode: MapMode
   basemap: Basemap
-  /** Edificios de OpenStreetMap, solo en 3D. */
+  /** OpenStreetMap buildings, 3D only. */
   buildings: boolean
   selected: Feature | null
-  /** Puntos de la regla, o null si no se está midiendo. Mientras se mide, pulsar añade un punto. */
+  /** Ruler points, or null when not measuring. While measuring, a click adds a point. */
   ruler: readonly Position[] | null
   onRulerPoint: (point: Position) => void
-  /** Elementos bajo el punto pulsado, de arriba abajo. Vacío si no hay ninguno. */
+  /** Features under the clicked point, from top to bottom. Empty if there are none. */
   onPick: (features: Feature[]) => void
   onLayerReport: (id: string, report: LayerReport) => void
   onBasemapError: (error: string) => void
@@ -48,15 +48,15 @@ interface Props {
 interface LoadedLayer {
   style: string
   source?: GeoJsonDataSource
-  /** Dibujo con el estilo anterior. Se retira cuando el nuevo está listo. */
+  /** Drawing with the previous style. Removed when the new one is ready. */
   previous?: GeoJsonDataSource
-  /** Atributos de cada elemento, en el orden de los datos. */
+  /** Attributes of each feature, in data order. */
   properties?: readonly Properties[]
   failed?: boolean
 }
 
 function goTo(viewer: CesiumWidget, [west, south, east, north]: Bounds) {
-  // Un punto no tiene extensión: se deja un margen mínimo a su alrededor.
+  // A point has no extent: leave a minimum margin around it.
   const margin = Math.max((east - west) * 0.15, (north - south) * 0.15, 0.005)
   viewer.camera.setView({ destination: Rectangle.fromDegrees(
     Math.max(west - margin, -180), Math.max(south - margin, -90), Math.min(east + margin, 180), Math.min(north + margin, 90),
@@ -64,7 +64,7 @@ function goTo(viewer: CesiumWidget, [west, south, east, north]: Bounds) {
   viewer.scene.requestRender()
 }
 
-/** Punto del suelo en el centro de la vista 3D. Si ahí solo se ve cielo, el que está bajo la cámara. */
+/** Ground point at the center of the 3D view. If only sky is visible there, the one under the camera. */
 function lookPoint(viewer: CesiumWidget) {
   const { camera, canvas, globe } = viewer.scene
   const ray = camera.getPickRay(new Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2))
@@ -73,7 +73,7 @@ function lookPoint(viewer: CesiumWidget) {
   return { position: Cartographic.fromCartesian(ground), distance: Cartesian3.distance(camera.positionWC, ground) }
 }
 
-/** Posición de la cámara para ver desde arriba lo que está en el centro, a la misma distancia. */
+/** Camera position for seeing what is at the center from above, at the same distance. */
 function above(viewer: CesiumWidget) {
   const { position, distance } = lookPoint(viewer)
   return Cartesian3.fromRadians(position.longitude, position.latitude, distance)
@@ -97,14 +97,14 @@ function readView(viewer: CesiumWidget): Bounds | null {
   const { camera, canvas, mode } = viewer.scene
   let view: Rectangle | undefined
   if (mode === SceneMode.SCENE2D) {
-    // computeViewRectangle no da resultado en 2D. Aquí bastan dos esquinas opuestas.
+    // computeViewRectangle gives no result in 2D. Two opposite corners are enough here.
     const corners = [new Cartesian2(0, canvas.clientHeight), new Cartesian2(canvas.clientWidth, 0)]
       .map((corner) => camera.pickEllipsoid(corner))
     if (!corners[0] || !corners[1]) return null
     const [southWest, northEast] = corners.map((corner) => Cartographic.fromCartesian(corner!))
     view = new Rectangle(southWest.longitude, southWest.latitude, northEast.longitude, northEast.latitude)
   } else {
-    // Con la cámara inclinada, el área visible llega casi al horizonte. Se mide el mismo lugar visto desde arriba.
+    // With a tilted camera, the visible area reaches almost to the horizon. Measure the same place seen from above.
     const destination = camera.position.clone()
     const orientation = { direction: camera.direction.clone(), up: camera.up.clone() }
     camera.setView({ destination: above(viewer) })
@@ -119,15 +119,15 @@ function readView(viewer: CesiumWidget): Bounds | null {
 
 const now = JulianDate.now()
 const outlineSuffix = 'c'
-/** A partir de estos vértices, el contorno de la capa se aligera. El relleno y los datos no cambian. */
+/** From this many vertices up, the layer outline is simplified. The fill and the data do not change. */
 const heavyOutline = 50_000
 const outlineToleranceMeters = 2
 const constant = (value: unknown) => new ConstantProperty(value)
 
-/** Los elementos de varias partes producen una entidad por parte: 7, 7_2, 7_3… */
+/** Multi-part features produce one entity per part: 7, 7_2, 7_3… */
 const featureIndex = (entity: Entity) => Number.parseInt(entity.id, 10)
 
-/** Pinta cada elemento con su color y lo deja sobre el suelo. */
+/** Paints each feature in its color and places it on the ground. */
 function styleSource(
   source: GeoJsonDataSource, style: LayerStyle, properties: readonly Properties[],
   glyphs: Awaited<ReturnType<typeof loadGlyphs>> | undefined,
@@ -166,7 +166,7 @@ function styleSource(
     if (entity.polyline) entity.polyline.material = line
     if (!entity.polygon) continue
     entity.polygon.material = fill
-    // Cesium no dibuja el contorno de un polígono apoyado en el suelo: se añade como línea.
+    // Cesium does not draw the outline of a polygon clamped to the ground: it is added as a line.
     entity.polygon.outline = constant(false)
     const positions = positionsOf(entity)
     if (style.outline === 'none' || !positions.length) continue
@@ -181,7 +181,7 @@ function styleSource(
   }
 }
 
-/** Lugar del suelo bajo un punto de la pantalla. */
+/** Ground position under a point on the screen. */
 function groundAt(viewer: CesiumWidget, position: Cartesian2): Position | null {
   const { camera, globe, mode } = viewer.scene
   const ray = mode === SceneMode.SCENE2D ? undefined : camera.getPickRay(position)
@@ -203,7 +203,7 @@ function boundsOf(source: GeoJsonDataSource | undefined, index: number): Bounds 
 
 const ringsOf = ({ positions, holes }: PolygonHierarchy): Cartesian3[][] => [positions, ...holes.flatMap(ringsOf)]
 
-/** Dibuja en blanco el elemento elegido, encima de todas las capas. */
+/** Draws the chosen feature in white, above every layer. */
 function highlight(target: CustomDataSource, source: GeoJsonDataSource | undefined, index: number) {
   const { entities } = target
   entities.suspendEvents()
@@ -238,8 +238,8 @@ function highlight(target: CustomDataSource, source: GeoJsonDataSource | undefin
 }
 
 /**
- * Cesium prepara las imágenes de los marcadores después del primer fotograma. Como el mapa solo se dibuja
- * cuando se pide, sin estos fotogramas el marcador no aparecería hasta mover la cámara.
+ * Cesium prepares the marker images after the first frame. Since the map is only drawn
+ * on request, without these frames a marker would not appear until the camera moved.
  */
 function renderUntilSettled(viewer: CesiumWidget) {
   let frames = 10
@@ -308,7 +308,7 @@ export default function MapView({
     const entries = loaded.current
     let viewer: CesiumWidget
     try {
-      // Viewer añade controles que no se usan y una librería que la política de contenido (CSP) bloquea.
+      // Viewer adds controls that are not used and a library that the content security policy (CSP) blocks.
       viewer = new CesiumWidget(container, {
         baseLayer: false, terrainProvider: new EllipsoidTerrainProvider(),
         sceneMode: SceneMode.SCENE2D, requestRenderMode: true, maximumRenderTimeChange: Infinity,
@@ -320,7 +320,7 @@ export default function MapView({
       container.remove()
       return
     }
-    // Los mismos gestos que arcgis_qOLS: en 3D, el botón derecho o Ctrl + arrastrar inclina y gira.
+    // The same gestures as arcgis_qOLS: in 3D, the right button or Ctrl + drag tilts and rotates.
     const gestures = viewer.scene.screenSpaceCameraController
     gestures.tiltEventTypes = [
       CameraEventType.RIGHT_DRAG, CameraEventType.MIDDLE_DRAG, CameraEventType.PINCH,
@@ -329,13 +329,13 @@ export default function MapView({
     gestures.zoomEventTypes = [CameraEventType.WHEEL, CameraEventType.PINCH]
     pending.current = abort
     activeViewer.current = viewer
-    const marks = new CustomDataSource('Selección')
+    const marks = new CustomDataSource('Selection')
     selection.current = marks
     void viewer.dataSources.add(marks)
-    const measures = new CustomDataSource('Regla')
+    const measures = new CustomDataSource('Ruler')
     rulerMarks.current = measures
     void viewer.dataSources.add(measures)
-    // El doble clic de Cesium sigue a la entidad con la cámara.
+    // Cesium's double click makes the camera track the entity.
     viewer.screenSpaceEventHandler.removeInputAction(ScreenSpaceEventType.LEFT_DOUBLE_CLICK)
     viewer.screenSpaceEventHandler.setInputAction(({ position }: ScreenSpaceEventHandler.PositionedEvent) => {
       if (addPoint.current) {
@@ -350,7 +350,7 @@ export default function MapView({
           if (!entity?.entityCollection || !properties) continue
           if (entity.entityCollection !== source?.entities && entity.entityCollection !== previous?.entities) continue
           const index = featureIndex(entity)
-          // Los marcadores se dibujan sobre las áreas, sin importar el orden de sus capas.
+          // Markers are drawn over areas, whatever the order of their layers.
           const place = (places.get(layerId) ?? 0) + (entity.billboard ? 0 : places.size)
           features.set(`${index}:${layerId}`, { feature: { layerId, index, properties: properties[index] }, place })
         }
@@ -399,7 +399,7 @@ export default function MapView({
     viewer.scene.requestRender()
   }, [mode, slug, initialBounds])
 
-  // El relieve solo se ve en 3D. En 2D se quita para no descargarlo.
+  // Terrain only shows in 3D. It is removed in 2D so that it is not downloaded.
   useEffect(() => {
     const viewer = activeViewer.current
     if (!viewer || !ionToken || mode !== '3D') return
@@ -483,7 +483,7 @@ export default function MapView({
       entry.source = entry.previous = undefined
     }
 
-    /** Deja arriba la primera capa de la lista. */
+    /** Leaves the first layer of the list on top. */
     function sort() {
       for (const { id } of [...current.current.layers].reverse()) {
         const entry = entries.get(id)
@@ -525,7 +525,7 @@ export default function MapView({
 
     async function loadLayer(layer: LayerSummary, entry: LoadedLayer) {
       if (!viewer || !signal) return
-      // La capa pudo eliminarse o cambiar de estilo mientras se descargaba.
+      // The layer may have been deleted or restyled while it was downloading.
       const stale = () => signal.aborted || entries.get(layer.id) !== entry
       const start = performance.now()
       try {
@@ -535,7 +535,7 @@ export default function MapView({
         const data: { features: { geometry: object | null; properties: Properties | null }[] } =
           JSON.parse(new TextDecoder().decode(bytes))
         const properties = data.features.map((feature) => feature.properties ?? {})
-        // El id enlaza cada entidad con sus atributos. Cesium no los recibe: usaría algunos, como "fill", para cambiar el estilo.
+        // The id links each entity to its attributes. Cesium does not receive them: it would use some, such as "fill", to change the style.
         const source = await GeoJsonDataSource.load({
           type: 'FeatureCollection',
           features: data.features.map(({ geometry }, index) => ({ type: 'Feature', id: `${index}`, geometry, properties: {} })),

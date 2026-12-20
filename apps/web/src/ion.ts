@@ -1,2 +1,2 @@
-/** Token propio de Cesium ion. Sin él no hay relieve ni edificios, y no se usa el de demostración que trae Cesium. */
+/** Our own Cesium ion token. Without it there is no terrain or buildings, and the demo token that comes with Cesium is never used. */
 export const ionToken = import.meta.env.VITE_CESIUM_ION_TOKEN ?? ''

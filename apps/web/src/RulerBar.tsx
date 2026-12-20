@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect } from 'react'
 import type { Position } from './map-types.ts'
 import { t } from './language.ts'
 
-// La cuenta usa Cesium, que se carga aparte con el mapa.
+// The calculation uses Cesium, which is loaded separately with the map.
 const Total = lazy(async () => {
   const [{ distances }, { distanceText }] = await Promise.all([import('./ruler.ts'), import('./distance.ts')])
   return { default: ({ points }: { points: readonly Position[] }) => <strong>{distanceText(distances(points).at(-1) ?? 0)}</strong> }

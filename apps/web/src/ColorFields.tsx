@@ -7,10 +7,10 @@ import { featureCount, formatNumber, t } from './language.ts'
 
 const byValue = new Intl.Collator('es', { numeric: true })
 
-/** `undefined`: un solo color. Sin campo: todavía no se ha elegido. */
+/** `undefined`: a single color. No field: not chosen yet. */
 export type ColorChoice = LayerStyle['by']
 
-/** Elige entre un color para toda la capa o uno por cada valor de un atributo. */
+/** Chooses between one color for the whole layer and one for each value of an attribute. */
 export function ColorFields({ slug, layer, choice, onChange }: {
   slug: string; layer: LayerSummary; choice: ColorChoice; onChange: (choice: ColorChoice) => void
 }) {

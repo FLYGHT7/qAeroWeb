@@ -63,7 +63,7 @@ def parse_command(raw):
         return "publish", parts[1]
     if parts in (["rollback"], ["status"]):
         return parts[0], None
-    raise DeployError("Comando de despliegue no autorizado")
+    raise DeployError("Unauthorized deployment command")
 
 
 def parse_env_file(text):

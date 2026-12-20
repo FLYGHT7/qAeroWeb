@@ -42,7 +42,8 @@ npm run admin:create
 | WebEditor | Also creates projects, and edits their own and the ones an Admin assigns. | Gives and removes view access by email. |
 | Admin | Views and edits all of them. | Gives view access to any account and edit access to WebEditor accounts. |
 
-- **Public projects.** Projects start private. An Admin or the project's creator makes one public in **Project → Public**. Anyone can then see all its layers and attributes.
+- **Public projects.** Projects start private. An Admin or the project's creator makes one public in **Project → Public**. Anyone can then see all its layers and attributes. If no project is public, people without an account get an empty map.
+- **Project links.** **Project → Link** copies the address of a project. A link gives no access: without an account it only opens public projects.
 - **One rule.** Permissions live in `apps/api/src/access.ts`, and every route uses them, including the GeoJSON. A project you cannot see answers the same as one that does not exist.
 - **New accounts.** People can register with **Create account**, but cannot sign in until an Admin approves them in **Account → Users**. The email is not verified, so approve only people you know. An Admin can also create accounts with a temporary password.
 - **Two-step verification.** Required for Admin and WebEditor, optional for Viewer. Each account gets ten single-use recovery codes. If someone loses their phone and codes, another Admin resets it in **Account → Users**. For the only Admin, run `npm run admin:reset-two-factor -- email@example.com` on the server.
@@ -89,4 +90,4 @@ npm run build
 
 GitHub Actions tests every change. When a change reaches `main` and passes, it is published to the server. Setup, rollback and logs are in [`deploy/README.md`](deploy/README.md).
 
-The planning notes, the sources of the pilot projects and the measurements are in [`PLANEACION.md`](PLANEACION.md) and [`planes/`](planes/), in Spanish.
+The plan, the sources of the pilot projects and the measurements are in [`docs/`](docs/plan.md).

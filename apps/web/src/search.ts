@@ -7,17 +7,17 @@ import { t } from './language.ts'
 export interface Found {
   feature: Feature
   title: string
-  /** Dónde estaba el texto, si no era en el nombre. */
+  /** Where the text was found, if not in the name. */
   where?: { field: string; value: string }
 }
 
 export const maximumResults = 50
-/** Los textos más largos son descripciones: daría resultados sin relación. */
+/** Longer texts are descriptions: they would give unrelated results. */
 const maximumLength = 200
 
 const simple = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
 
-/** Busca en los atributos sin distinguir tildes ni mayúsculas. Primero, lo que coincide en el nombre. */
+/** Searches the attributes ignoring accents and case. Name matches come first. */
 export function search(
   query: string, layers: readonly LayerSummary[], propertiesOf: (layerId: string) => readonly Properties[],
 ): { results: Found[]; total: number } {

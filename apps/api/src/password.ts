@@ -17,7 +17,7 @@ const predictable = new Set([
 ])
 const letters = (text: string) => text.normalize('NFD').toLowerCase().replace(/[^a-z]/g, '')
 
-/** Comprueba una contraseña nueva. Los inicios de sesión no pasan por aquí. */
+/** Checks a new password. Sign-ins do not go through here. */
 export function asNewPassword(input: unknown, owner: { email: string; name: string }): string {
   if (!acceptablePassword(input)) throw new HttpError(422, 'Use a password of at least 12 characters.')
   const words = letters(input)

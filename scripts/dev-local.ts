@@ -8,7 +8,7 @@ function run(command: string, args: string[]): void {
 
 if (!process.env.DATABASE_URL) {
   if (!process.env.VIEWER_DB_PASSWORD) {
-    throw new Error('Configura VIEWER_DB_PASSWORD en .env o indica una DATABASE_URL.')
+    throw new Error('Set VIEWER_DB_PASSWORD in .env, or a DATABASE_URL.')
   }
   run('docker', ['compose', 'up', '-d', '--wait', 'db'])
 }

@@ -1,9 +1,9 @@
--- Verificación en dos pasos. Los secretos se guardan cifrados y los códigos de recuperación, como HMAC.
+-- Two-step verification. Secrets are stored encrypted, and recovery codes as HMACs.
 ALTER TABLE users
   ADD COLUMN totp_secret text,
-  -- El secreto que se está configurando, hasta que su dueño escribe el primer código.
+  -- The secret being set up, until its owner enters the first code.
   ADD COLUMN totp_pending text,
-  -- El último intervalo usado: un código no sirve dos veces.
+  -- The last interval used: a code does not work twice.
   ADD COLUMN totp_last_step bigint;
 
 ALTER TABLE sessions ADD COLUMN two_factor boolean NOT NULL DEFAULT false;

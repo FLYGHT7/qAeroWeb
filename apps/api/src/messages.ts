@@ -8,5 +8,5 @@ export interface Message { key: MessageKey; params?: Params }
 
 export const translate = ({ key, params }: Message, language: Language) => fill(language === 'es' ? spanish[key] : key, params)
 
-/** La web pide el idioma elegido en Accept-Language. Sin él, inglés. */
+/** The web app asks for the chosen language in Accept-Language. Without it, English. */
 export const languageOf = (req: Request): Language => req.acceptsLanguages('en', 'es') === 'es' ? 'es' : 'en'

@@ -40,7 +40,7 @@ function asColor(value: unknown): string {
   return value.toLowerCase()
 }
 
-/** Texto que jsonb puede guardar. */
+/** Text that jsonb can store. */
 const isText = (value: unknown): value is string =>
   typeof value === 'string' && value !== '' && value.length <= maximumText && !value.includes('\0') && value.isWellFormed()
 
@@ -80,17 +80,17 @@ function asStyle(value: unknown): LayerStyle {
   return { color, fillOpacity, outline, ...(icon && { icon }), ...(by !== undefined && { by: asValueColors(by) }) }
 }
 
-/** Evita que dos cambios simultáneos dejen posiciones o identificadores repetidos. */
+/** Stops two simultaneous changes from leaving repeated positions or ids. */
 async function lockProject(db: pg.PoolClient, slug: string) {
   const { rowCount } = await db.query('SELECT 1 FROM projects WHERE slug = $1 FOR UPDATE', [slug])
   if (!rowCount) throw new HttpError(404, 'Project not found.')
 }
 
-/** Importaciones y cambios de capas. Todo requiere permiso de edición. */
+/** Imports and layer changes. Everything needs edit access. */
 export function createLayersRouter(pool: pg.Pool) {
   const router = Router()
 
-  // El permiso se revisa antes de recibir el archivo.
+  // Access is checked before receiving the file.
   const requireEdit: RequestHandler = async (req, res, next) => {
     res.locals.slug = await requireAccess(pool, currentUser(res), req.params.slug, 'edit')
     next()
@@ -108,7 +108,7 @@ export function createLayersRouter(pool: pg.Pool) {
 
     const result = await inTransaction(pool, async (db): Promise<ImportResult> => {
       await lockProject(db, slug)
-      // El permiso pudo retirarse mientras se convertía el archivo.
+      // Access may have been removed while the file was being converted.
       await requireAccess(db, user, slug, 'edit')
       const { rows: [{ id: importId }] } = await db.query<{ id: string }>(
         `INSERT INTO imports (project_slug, file_name, format, source_crs, warnings, original, created_by)
@@ -118,11 +118,11 @@ export function createLayersRouter(pool: pg.Pool) {
       const { rows } = await db.query<{ id: string }>('SELECT id FROM layers WHERE project_slug = $1', [slug])
       const used = new Set(rows.map(({ id }) => id))
       const existing = used.size
-      // Las capas nuevas quedan encima, en el orden del archivo.
+      // New layers go on top, in the order of the file.
       await db.query('UPDATE layers SET position = position + $2 WHERE project_slug = $1', [slug, converted.layers.length])
       const layers = []
       for (const [position, { geojson, color, ...layer }] of converted.layers.entries()) {
-        const base = slugFor(layer.name, 'capa')
+        const base = slugFor(layer.name, 'layer')
         let id = base
         for (let suffix = 2; used.has(id); suffix++) id = `${base}-${suffix}`
         used.add(id)
@@ -138,7 +138,7 @@ export function createLayersRouter(pool: pg.Pool) {
       }
       return { project: await readProject(db, user, slug), layers, crs: converted.crs, warnings: converted.warnings.map((warning) => translate(warning, language)) }
     }).catch((error: unknown) => {
-      // jsonb no admite el carácter nulo ni secuencias Unicode incompletas.
+      // jsonb does not accept the null character or incomplete Unicode sequences.
       if (error instanceof Error && 'code' in error && ['22P02', '22P05', '22021'].includes(String(error.code))) {
         throw new HttpError(422, 'The file has attributes with characters that cannot be stored.')
       }
@@ -174,7 +174,7 @@ export function createLayersRouter(pool: pg.Pool) {
     const id = layerId(req.params.id)
     const { rowCount } = await pool.query('SELECT 1 FROM layers WHERE project_slug = $1 AND id = $2', [slug, id])
     if (!rowCount) throw new HttpError(404, 'This layer no longer exists in the project.')
-    // trim_scale escribe los números como JavaScript: 5.0 es "5". Los atributos con textos largos no sirven para clasificar.
+    // trim_scale writes numbers as JavaScript does: 5.0 is "5". Attributes with long texts are no use for classifying.
     const { rows } = await pool.query<LayerField>(
       `WITH entries AS (
          SELECT p.key AS name, CASE jsonb_typeof(p.value)
@@ -224,7 +224,7 @@ export function createLayersRouter(pool: pg.Pool) {
         'DELETE FROM layers WHERE project_slug = $1 AND id = $2 RETURNING import_id', [slug, layerId(req.params.id)],
       )
       if (!layer) throw new HttpError(404, 'This layer no longer exists in the project.')
-      // El original se borra con la última de sus capas.
+      // The original is deleted with the last of its layers.
       await db.query(
         'DELETE FROM imports i WHERE i.id = $1 AND NOT EXISTS (SELECT 1 FROM layers WHERE import_id = i.id)', [layer.import_id],
       )

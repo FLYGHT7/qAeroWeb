@@ -7,7 +7,7 @@ Wants=network-online.target
 User=visor
 Group=visor
 WorkingDirectory=/srv/visor/current/apps/api
-# systemd lo lee como root: el proceso no puede abrirlo.
+# systemd reads it as root: the process cannot open it.
 EnvironmentFile=/etc/visor/visor.env
 Environment=NODE_ENV=production
 ExecStart=/usr/local/bin/node src/server.ts
@@ -16,7 +16,7 @@ RestartSec=3
 TimeoutStopSec=15
 UMask=0077
 
-# El visor y el conversor de archivos solo hablan con Nginx y PostgreSQL, en esta misma máquina.
+# The viewer and the file converter only talk to Nginx and PostgreSQL, on this same machine.
 IPAddressDeny=any
 IPAddressAllow=localhost
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
@@ -44,7 +44,7 @@ SystemCallErrorNumber=EPERM
 InaccessiblePaths=-/srv/flight7 -/srv/checklists -/srv/qols -/etc/flight7 -/etc/checklists -/etc/qols -/etc/visor -/srv/visor/backups
 MemoryMax=1G
 TasksMax=128
-# MemoryDenyWriteExecute no se usa: el motor de JavaScript necesita memoria ejecutable.
+# MemoryDenyWriteExecute is not used: the JavaScript engine needs executable memory.
 
 [Install]
 WantedBy=multi-user.target

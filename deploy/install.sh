@@ -1,51 +1,51 @@
 #!/usr/bin/env bash
-# Primera instalación del visor en la VPS compartida. Como root:
-#   bash install.sh <nombre-dns>
-# Necesita a su lado los demás archivos de deploy/. Se puede repetir. Solo crea cosas del visor.
+# First installation of the viewer on the shared VPS. As root:
+#   bash install.sh <dns-name>
+# Needs the other deploy/ files next to it. Safe to repeat. Only creates things for the viewer.
 set -euo pipefail
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 step() { echo; echo "== $*"; }
 
-[[ $EUID -eq 0 ]] || die "ejecútalo como root"
+[[ $EUID -eq 0 ]] || die "run it as root"
 NAME="${1:-}"
-[[ "$NAME" =~ ^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$ ]] || die "uso: bash install.sh <nombre-dns>"
+[[ "$NAME" =~ ^[a-z0-9][a-z0-9.-]*\.[a-z]{2,}$ ]] || die "usage: bash install.sh <dns-name>"
 cd "$(dirname "$(readlink -f "$0")")"
 
-step "Comprobaciones"
+step "Checks"
 for f in receive_release.py visor.service visor.nginx.conf visor-proxy.conf visor-ratelimit.conf visor-admin.sh sudoers.visor-deploy; do
-  [[ -f $f ]] || die "falta el archivo $f"
+  [[ -f $f ]] || die "missing file $f"
 done
 for c in nginx certbot psql pg_dump openssl visudo ss curl python3; do
-  command -v "$c" >/dev/null || die "falta el programa $c"
+  command -v "$c" >/dev/null || die "missing program $c"
 done
-[[ -x /usr/local/bin/npm ]] || die "falta /usr/local/bin/npm"
-[[ "$(/usr/local/bin/node -v)" == v26.* ]] || die "/usr/local/bin/node debe ser Node 26"
+[[ -x /usr/local/bin/npm ]] || die "missing /usr/local/bin/npm"
+[[ "$(/usr/local/bin/node -v)" == v26.* ]] || die "/usr/local/bin/node must be Node 26"
 if ss -ltn | grep -qE ':8004\b' && ! systemctl is-active --quiet visor.service; then
-  die "otro programa usa el puerto 8004"
+  die "another program is using port 8004"
 fi
 server_ip=$(curl -4 -fsS --max-time 10 https://api.ipify.org)
 dns_ip=$(getent ahostsv4 "$NAME" | awk 'NR==1 {print $1}' || true)
-[[ "$dns_ip" == "$server_ip" ]] || die "$NAME apunta a '${dns_ip:-nada}' y este servidor es $server_ip"
+[[ "$dns_ip" == "$server_ip" ]] || die "$NAME points to '${dns_ip:-nothing}' and this server is $server_ip"
 
-step "GDAL para convertir las importaciones"
+step "GDAL for converting imports"
 python3 -I -c 'from osgeo import gdal' 2>/dev/null || {
   apt-get update -q
   DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends python3-gdal
 }
 python3 -I -c 'from osgeo import gdal; print("GDAL", gdal.__version__)'
 
-step "Cuentas y carpetas"
+step "Accounts and folders"
 id visor >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin visor
 id visor-deploy >/dev/null 2>&1 || useradd --system --create-home --shell /bin/bash visor-deploy
 install -d -o visor-deploy -g visor-deploy -m 0755 /srv/visor /srv/visor/releases
 install -d -o visor-deploy -g visor-deploy -m 0700 /srv/visor/backups
 install -d -o root -g visor-deploy -m 0750 /etc/visor
 
-step "Base de datos"
+step "Database"
 pg() { (cd /tmp && sudo -u postgres psql -v ON_ERROR_STOP=1 "$@"); }
 exists() { [[ -n "$(pg -tAc "$1")" ]]; }
-# visor es dueño de las tablas: migra y respalda. visor_app es el de la API: solo lee y escribe datos.
+# visor owns the tables: it migrates and backs up. visor_app is the API's role: it only reads and writes data.
 for role in visor visor_app; do
   exists "SELECT 1 FROM pg_roles WHERE rolname='$role'" ||
     pg -c "CREATE ROLE $role LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE" >/dev/null
@@ -60,8 +60,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO visor_app
 ALTER DEFAULT PRIVILEGES FOR ROLE visor IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO visor_app;
 SQL
 
-step "Archivos de configuración"
-# Por la entrada estándar, para que la contraseña no salga en la lista de procesos.
+step "Configuration files"
+# Through standard input, so that the password does not show up in the process list.
 new_password() { local value; value=$(openssl rand -hex 24); pg >/dev/null <<<"ALTER ROLE $1 PASSWORD '$value';"; printf %s "$value"; }
 if [[ ! -f /etc/visor/deploy.env ]]; then
   password=$(new_password visor)
@@ -76,7 +76,7 @@ sed -i "s|^VIEWER_ORIGIN=.*|VIEWER_ORIGIN=https://$NAME|" /etc/visor/visor.env
 chown root:visor-deploy /etc/visor/deploy.env; chmod 0640 /etc/visor/deploy.env
 chown root:root /etc/visor/visor.env; chmod 0600 /etc/visor/visor.env
 
-step "Receptor de versiones y servicio"
+step "Release receiver and service"
 install -d -m 0755 /usr/local/libexec /usr/local/sbin /etc/nginx/snippets
 install -o root -g root -m 0755 receive_release.py /usr/local/libexec/visor-receive
 install -o root -g root -m 0750 visor-admin.sh /usr/local/sbin/visor-admin
@@ -84,39 +84,39 @@ visudo -cf sudoers.visor-deploy
 install -o root -g root -m 0440 sudoers.visor-deploy /etc/sudoers.d/visor-deploy
 install -m 0644 visor.service /etc/systemd/system/visor.service
 systemctl daemon-reload
-systemctl enable visor.service   # arranca con la primera versión publicada
+systemctl enable visor.service   # starts with the first published release
 
 if [[ -f visor-actions.pub ]]; then
-  step "Llave de GitHub Actions"
+  step "GitHub Actions key"
   pubkey=$(cat visor-actions.pub)
-  [[ "$pubkey" == ssh-ed25519\ * && "$pubkey" != *$'\n'* ]] || die "visor-actions.pub no es una llave pública ed25519"
+  [[ "$pubkey" == ssh-ed25519\ * && "$pubkey" != *$'\n'* ]] || die "visor-actions.pub is not an ed25519 public key"
   home=$(getent passwd visor-deploy | cut -d: -f6)
   install -d -o visor-deploy -g visor-deploy -m 0700 "$home/.ssh"
-  # Esta llave solo puede ejecutar el receptor: ni consola ni túneles.
+  # This key can only run the receiver: no shell and no tunnels.
   printf 'restrict,command="/usr/local/libexec/visor-receive" %s\n' "$pubkey" > "$home/.ssh/authorized_keys"
   chown visor-deploy:visor-deploy "$home/.ssh/authorized_keys"
   chmod 0600 "$home/.ssh/authorized_keys"
 
-  # El acceso por SSH está limitado a una lista de cuentas. Se añade visor-deploy a esa lista.
+  # SSH access is limited to a list of accounts. Add visor-deploy to that list.
   access=/etc/ssh/sshd_config.d/00-acceso.conf
   if [[ -f $access ]] && grep -q '^AllowUsers ' "$access" && ! grep -qE '^AllowUsers .*\bvisor-deploy( |$)' "$access"; then
     before=$(mktemp); cat "$access" > "$before"
     sed -i '/^AllowUsers /s/[[:space:]]*$/ visor-deploy/' "$access"
-    if ! sshd -t; then cat "$before" > "$access"; rm -f "$before"; die "sshd rechazó el cambio. Se dejó como estaba"; fi
+    if ! sshd -t; then cat "$before" > "$access"; rm -f "$before"; die "sshd rejected the change. It was left as it was"; fi
     rm -f "$before"
     systemctl reload ssh
   fi
   allowed=$(sshd -T | grep -i '^allowusers ' || true)
-  [[ -z "$allowed" ]] || grep -qi 'visor-deploy' <<< "$allowed" || die "SSH no permite entrar a visor-deploy"
+  [[ -z "$allowed" ]] || grep -qi 'visor-deploy' <<< "$allowed" || die "SSH does not let visor-deploy in"
 fi
 
-step "Certificado y nginx"
+step "Certificate and nginx"
 site=/etc/nginx/sites-available/visor
 link=/etc/nginx/sites-enabled/visor
 reload_nginx() {
   if ! nginx -t; then
     rm -f "$link" /etc/nginx/conf.d/visor-ratelimit.conf
-    die "nginx rechazó la configuración del visor. Se retiró y nginx sigue como estaba"
+    die "nginx rejected the viewer configuration. It was removed and nginx is as it was"
   fi
   systemctl reload nginx
 }
@@ -141,6 +141,6 @@ sed "s/visor\.example\.com/$NAME/g" visor.nginx.conf > "$site"
 ln -sfn "$site" "$link"
 reload_nginx
 
-step "Listo"
-ss -ltn | grep -E ':(5432|8004)\b' | grep -vE '127\.0\.0\.1|\[::1\]' && echo "AVISO: PostgreSQL o la API escuchan fuera de esta máquina."
-echo "Falta publicar la primera versión para https://$NAME (deploy/publish.sh, desde tu equipo)."
+step "Done"
+ss -ltn | grep -E ':(5432|8004)\b' | grep -vE '127\.0\.0\.1|\[::1\]' && echo "WARNING: PostgreSQL or the API is listening outside this machine."
+echo "If nothing is published yet at https://$NAME, run deploy/publish.sh from your computer."

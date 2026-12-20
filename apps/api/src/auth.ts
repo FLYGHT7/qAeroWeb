@@ -11,23 +11,23 @@ import { acceptablePassword, asNewPassword, matchesPassword, passwordHash } from
 import { createVault, spendCode } from './totp.ts'
 
 export interface AppConfig {
-  /** Orígenes desde los que se aceptan escrituras. */
+  /** Origins that are allowed to write. */
   origins: readonly string[]
   secureCookies: boolean
-  /** La API recibe las solicitudes a través de Nginx. */
+  /** The API receives its requests through Nginx. */
   behindProxy: boolean
-  /** Cifra los secretos de la verificación en dos pasos. 32 bytes. */
+  /** Encrypts the two-step verification secrets. 32 bytes. */
   secretKey: Buffer
 }
 
 const sessionHours = 8
-/** Lo que dura la entrada con la contraseña correcta mientras falta el código. */
+/** How long a sign-in with the right password waits for its code. */
 const codeMinutes = 10
-/** Solicitudes sin revisar que se aceptan a la vez. Evita que llenen la lista de un Admin. */
+/** Unreviewed requests accepted at a time, so that nobody can flood an Admin's list. */
 const maximumRequests = 50
 const badCredentials = 'The email or password is incorrect.'
 
-/** Con IPv6 una sola conexión dispone de toda una red /64, así que se cuenta la red. */
+/** A single IPv6 connection has a whole /64 network, so the network is what counts. */
 export function addressKey(address = ''): string {
   if (!isIPv6(address) || address.includes('.')) return address.replace(/^::ffff:/i, '')
   const [head, tail] = address.replace(/%.*/, '').split('::').map((part) => part.split(':').filter(Boolean))
@@ -51,7 +51,7 @@ export function protectWrites(origins: readonly string[]): RequestHandler {
   }
 }
 
-/** La cuenta, o null para quien consulta sin iniciar sesión. */
+/** The account, or null for someone viewing while signed out. */
 export function optionalUser(res: Response): SessionUser | null {
   return res.locals.user ?? null
 }
@@ -75,7 +75,7 @@ interface AccountState extends Pick<SessionUser, 'id' | 'name' | 'role'> {
 }
 const stateColumns = `u.id, u.name, u.role, u.must_change_password AS "mustChangePassword", u.totp_secret IS NOT NULL AS enrolled`
 
-/** Lo que falta para usar el visor. Primero el código: sin él, la contraseña no basta para cambiar nada. */
+/** What is left before using the viewer. The code goes first: without it, the password alone cannot change anything. */
 function toSessionUser({ id, name, role, mustChangePassword, enrolled }: AccountState, verified: boolean): SessionUser {
   const pending = enrolled && !verified ? 'code' : mustChangePassword ? 'password' : !enrolled && role !== 'viewer' ? 'setup' : null
   return { id, name, role, pending }
@@ -128,7 +128,7 @@ export function createAuthentication(pool: pg.Pool, config: AppConfig) {
     if (!email || !acceptablePassword(body.password)) throw new HttpError(401, badCredentials)
     const address = addressKey(req.ip)
     const ownKey = hash(`email:${email} address:${address}`)
-    // El límite corto es por cuenta y dirección: fallar a propósito desde otro lugar no deja fuera a su dueño.
+    // The short limit is per account and address: failing on purpose from elsewhere does not lock the owner out.
     await limitAttempts(pool, res, [
       { key: hash(`address:${address}`), maximum: 40 }, { key: ownKey, maximum: 8 }, { key: hash(`email:${email}`), maximum: 100 },
     ])
@@ -136,9 +136,9 @@ export function createAuthentication(pool: pg.Pool, config: AppConfig) {
     const { rows: [account] } = await pool.query<{ id: string; password_hash: string; requested: boolean }>(
       'SELECT id, password_hash, requested FROM users WHERE email = $1 AND (active OR requested)', [email],
     )
-    // Sin cuenta se calcula igualmente el hash, para no revelar por tiempo si existe.
+    // The hash is computed even without an account, so that timing does not reveal whether it exists.
     if (!await matchesPassword(body.password, account?.password_hash)) throw new HttpError(401, badCredentials)
-    // Solo lo sabe quien conoce la contraseña.
+    // Only someone who knows the password gets to see this.
     if (account.requested) throw new HttpError(403, 'Your account is waiting for an Admin to approve it.')
 
     const { user, token, maxAge } = await inTransaction(pool, async (db) => {
@@ -168,7 +168,7 @@ export function createAuthentication(pool: pg.Pool, config: AppConfig) {
        ON CONFLICT (email) DO NOTHING`,
       [email, name, await passwordHash(password)],
     )
-    // La respuesta es la misma si el correo ya tenía cuenta, para no revelar quién usa el visor.
+    // The answer is the same if the email already had an account, so as not to reveal who uses the viewer.
     res.sendStatus(202)
   })
 
@@ -176,7 +176,7 @@ export function createAuthentication(pool: pg.Pool, config: AppConfig) {
     const { id, pending } = currentUser(res)
     if (pending !== 'code') throw new HttpError(409, 'This session is already verified.')
     const { code } = asRecord(req.body)
-    // Quien llega aquí sabe la contraseña. El límite diario evita que pruebe códigos con paciencia.
+    // Whoever gets here knows the password. The daily limit stops them from patiently trying codes.
     const limits = [{ key: hash(`code:${id}`), maximum: 8 }, { key: hash(`code-day:${id}`), maximum: 50, minutes: 24 * 60 }]
     await limitAttempts(pool, res, limits)
     const { user, token, maxAge } = await inTransaction(pool, async (db) => {

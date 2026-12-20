@@ -34,12 +34,12 @@ interface FormProps {
   label: string
   submit: string
   children: ReactNode
-  /** Devuelve el mensaje que se muestra al terminar. */
+  /** Returns the message to show when done. */
   action: (data: FormData, form: HTMLFormElement) => Promise<string | void>
   resetOnSuccess?: boolean
 }
 
-/** Formulario con envío único y resultado anunciado. */
+/** Form that submits once and announces its result. */
 export function ActionForm({ label, submit, children, action, resetOnSuccess }: FormProps) {
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<{ error: boolean; text: string } | null>(null)

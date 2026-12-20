@@ -10,7 +10,8 @@ import { FeaturePanel } from './FeaturePanel.tsx'
 import type { Picked } from './FeaturePanel.tsx'
 import { LayersPanel } from './LayersPanel.tsx'
 import type { Basemap, Feature, LayerReport, MapHandle, MapMode, Position } from './map-types.ts'
-import { NewProjectPanel, ProjectPanel } from './ProjectPanels.tsx'
+import { honduras, NewProjectPanel, ProjectPanel } from './ProjectPanels.tsx'
+import { linkedProject, rememberProject } from './project-link.ts'
 import { ionToken } from './ion.ts'
 import { RulerBar } from './RulerBar.tsx'
 import { search } from './search.ts'
@@ -20,15 +21,20 @@ import { LanguageButton } from './LanguageButton.tsx'
 
 const MapView = lazy(() => import('./MapView.tsx'))
 
-/** Solo hay un panel abierto a la vez. */
+/** Only one panel is open at a time. */
 type PanelName = 'layers' | 'project' | 'new' | 'account' | 'users' | null
 
-function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, onSaved, onDeleted }: {
-  project: ViewerProject; user: SessionUser | null; panel: PanelName; setPanel: (panel: PanelName) => void
+/** What the map shows when there is no project to open. */
+const emptyMap: ViewerProject = {
+  slug: '', name: '', access: 'view', canManage: false, public: false, bounds: honduras, notice: '', layers: [],
+}
+
+function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, setPicked, onSaved, onDeleted }: {
+  project: ViewerProject; hint?: string; user: SessionUser | null; panel: PanelName; setPanel: (panel: PanelName) => void
   map: RefObject<MapHandle | null>; picked: Picked | null; setPicked: (picked: Picked | null) => void
   onSaved: (project: ViewerProject) => void; onDeleted: () => void
 }) {
-  // Guardar otro encuadre no debe mover el mapa abierto.
+  // Saving another view must not move the open map.
   const [initialBounds] = useState(project.bounds)
   const [mode, setMode] = useState<MapMode>('2D')
   const [basemap, setBasemap] = useState<Basemap>('satellite')
@@ -46,7 +52,7 @@ function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, on
   const addPoint = useCallback((point: Position) => setRuler((current) => current && [...current, point]), [])
   const closeFeature = useCallback(() => setPicked(null), [setPicked])
 
-  // La ficha solo trata de lo que se ve: ocultar o eliminar una capa quita sus elementos.
+  // The feature panel only covers what is visible: hiding or deleting a layer removes its features.
   useEffect(() => {
     if (!picked) return
     const shown = picked.features.filter(({ layerId }) => enabled.has(layerId) && project.layers.some(({ id }) => id === layerId))
@@ -75,7 +81,7 @@ function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, on
   const layersNotice = panel === 'layers' ? ''
     : states.includes('error') ? t('Some layers did not load. Open Layers to see why.')
       : states.includes('loading') ? t('Loading layers…') : ''
-  const notice = mapError || layersNotice || basemapError
+  const notice = mapError || layersNotice || basemapError || hint
 
   return (
     <>
@@ -165,21 +171,22 @@ function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, on
   )
 }
 
-/** Sin `user`, muestra los proyectos públicos. */
+/** Without `user`, shows the public projects. */
 function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
   user: SessionUser | null; onSignIn: () => void; onLogout: () => void; onOwnChange: () => void
 }) {
   const [projects, setProjects] = useState<ProjectSummary[]>([])
-  const [slug, setSlug] = useState('')
+  const [slug, setSlug] = useState(linkedProject)
   const [project, setProject] = useState<ViewerProject | null>(null)
   const narrow = useMediaQuery('(max-width: 1099px)')
-  // En pantallas angostas el panel tapa el mapa: se abre solo cuando se pide.
+  // On narrow screens the panel covers the map: it only opens on request.
   const [panel, setPanel] = useState<PanelName>(() => narrow ? null : 'layers')
   const [picked, setPicked] = useState<Picked | null>(null)
   const [error, setError] = useState('')
   const [catalogLoaded, setCatalogLoaded] = useState(false)
   const [reload, setReload] = useState(0)
   const map = useRef<MapHandle | null>(null)
+  const signedIn = user !== null
   const canCreate = user !== null && user.role !== 'viewer'
 
   useEffect(() => {
@@ -189,8 +196,9 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
       if (abort.signal.aborted) return
       setProjects(entries)
       setCatalogLoaded(true)
-      setSlug((current) => entries.find((entry) => entry.slug === current)?.slug ??
-        entries.find((entry) => entry.slug === 'santa-rosa')?.slug ?? entries[0]?.slug ?? '')
+      // A link to a project that cannot be seen says so, until the person asks for the rest with Refresh.
+      setSlug((current) => (reload === 0 && current) || entries.find((entry) => entry.slug === current)?.slug ||
+        entries.find((entry) => entry.slug === 'santa-rosa')?.slug || entries[0]?.slug || '')
     }).catch(() => {
       if (!abort.signal.aborted) setError(t('Projects could not be loaded. Try again in a moment.'))
     })
@@ -208,11 +216,17 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
     }).catch((reason) => {
       if (abort.signal.aborted) return
       setError(reason instanceof ApiError && [401, 404].includes(reason.status)
-        ? t('This project is no longer available to you.')
+        ? signedIn ? t('This project is not available to you.') : t('This map is not public. Sign in if it was shared with you.')
         : t('The project could not be loaded. Try again in a moment.'))
     })
     return () => abort.abort()
-  }, [slug, reload])
+  }, [slug, reload, signedIn])
+
+  const loadedSlug = project?.slug
+  const nothingToOpen = catalogLoaded && !slug
+  useEffect(() => {
+    if (loadedSlug || nothingToOpen) rememberProject(loadedSlug ?? '')
+  }, [loadedSlug, nothingToOpen])
 
   function saved(next: ViewerProject) {
     setProject(next)
@@ -232,7 +246,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
     setPanel(null)
   }
 
-  // En pantallas angostas la ficha ocupa el lugar del panel, que vuelve al cerrarla.
+  // On narrow screens the feature takes the panel's place, and the panel returns when it closes.
   const covered = narrow && picked !== null
   const open = covered ? null : panel
   function toggle(name: PanelName) {
@@ -245,7 +259,8 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
     </button>
   )
   const shown = project?.slug === slug && !error ? project : null
-  const layout = ['viewer', panel && 'with-panel', picked && 'with-feature'].filter(Boolean).join(' ')
+  const empty = nothingToOpen && !error
+  const layout = ['viewer', panel && !(empty && panel === 'layers') && 'with-panel', picked && 'with-feature'].filter(Boolean).join(' ')
 
   return (
     <main className={layout}>
@@ -255,6 +270,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
           <label className="project-select">
             <span>{t('Project')}</span>
             <select value={slug} onChange={(event) => setSlug(event.currentTarget.value)}>
+              {!projects.some((entry) => entry.slug === slug) && <option value={slug} disabled>{t('Choose a project')}</option>}
               {projects.map((entry) => <option key={entry.slug} value={entry.slug}>{entry.name}</option>)}
             </select>
           </label>
@@ -282,12 +298,15 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
           key={shown.slug} project={shown} user={user} panel={panel} setPanel={setPanel} map={map}
           picked={picked} setPicked={setPicked} onSaved={saved} onDeleted={deleted}
         />
+      ) : empty ? (
+        <ProjectMap
+          key="" project={emptyMap} user={user} panel={null} setPanel={setPanel} map={map}
+          picked={picked} setPicked={setPicked} onSaved={saved} onDeleted={deleted}
+          hint={!user ? t('No public maps yet. Sign in to see yours.')
+            : canCreate ? t('You have no projects yet. Create the first one with New.') : t('No projects have been shared with you yet.')}
+        />
       ) : (
-        <p className="notice status-center" role="status">
-          {!catalogLoaded || slug ? t('Loading project…')
-            : !user ? t('No public maps yet. Sign in to see yours.')
-              : canCreate ? t('You have no projects yet. Create the first one with New.') : t('No projects have been shared with you yet.')}
-        </p>
+        <p className="notice status-center" role="status">{t('Loading project…')}</p>
       )}
       {panel === 'new' && canCreate && (
         <NewProjectPanel currentView={() => map.current?.readView() ?? null} onClose={() => setPanel(null)} onCreated={created} />
@@ -307,14 +326,14 @@ export default function App() {
   const [failed, setFailed] = useState(false)
   const [check, setCheck] = useState(0)
   const [signingIn, setSigningIn] = useState(false)
-  // Al cambiar el idioma se vuelve a dibujar todo, sin recargar el mapa.
+  // Changing the language redraws everything without reloading the map.
   useSyncExternalStore(subscribe, getLanguage)
   const hasSession = useRef(false)
   useEffect(() => { hasSession.current = Boolean(user) }, [user])
 
   useEffect(() => {
     watchSession(() => {
-      // A quien solo consulta no se le pide una cuenta: esto es para una sesión que venció.
+      // People who are just viewing are not asked for an account: this is for a session that expired.
       if (!hasSession.current) return
       setUser(null)
       setSigningIn(true)
@@ -349,9 +368,9 @@ export default function App() {
       <FinishLogin key={user.pending} user={user} step={user.pending} onVerified={setUser} onDone={recheck} onLogout={() => setUser(null)} />
     )
   }
-  // La clave descarta todo lo cargado al cambiar de cuenta o de rol.
+  // The key discards everything loaded when the account or role changes.
   return (
     <Workspace key={user ? `${user.id}:${user.role}` : 'public'} user={user}
-      onSignIn={() => setSigningIn(true)} onLogout={() => setUser(null)} onOwnChange={recheck} />
+      onSignIn={() => setSigningIn(true)} onLogout={() => { rememberProject(''); setUser(null) }} onOwnChange={recheck} />
   )
 }

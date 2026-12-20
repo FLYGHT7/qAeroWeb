@@ -2,24 +2,24 @@ import type { LayerStyle } from '../../../shared/viewer.ts'
 
 export type Properties = Readonly<Record<string, unknown>>
 
-/** Colores que se proponen para los valores de un atributo. */
+/** Colors proposed for the values of an attribute. */
 const palette = [
   '#f04452', '#00a2ff', '#ffb300', '#3ddc84', '#b36bff', '#ff7ac6', '#00d1c7', '#ff7a1a', '#c6e03a', '#5b7cff',
   '#a0674b', '#e8d5a3', '#8fd3ff', '#9b1c31', '#1f8a4c', '#6b3fa0', '#ffd9e8', '#7a8b99', '#005f99', '#f2f2f2',
 ]
 
-/** Reúne el número 5 y el texto "5". Lo que no es un valor simple queda vacío. */
+/** Treats the number 5 and the text "5" as the same. Anything that is not a simple value becomes empty. */
 export const valueText = (value: unknown): string =>
   typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : ''
 
-/** Devuelve la función que da color a cada elemento de una capa. */
+/** Returns the function that colors each feature of a layer. */
 export function colorizer({ color, by }: LayerStyle): (properties: Properties) => string {
   if (!by) return () => color
   const colors = new Map(by.colors.map((entry) => [entry.value, entry.color]))
   return (properties) => colors.get(valueText(Object.hasOwn(properties, by.field) ? properties[by.field] : undefined)) ?? color
 }
 
-/** Si un símbolo oscuro se lee mejor que uno blanco sobre este color. */
+/** Whether a dark symbol reads better than a white one on this color. */
 export function isLight(color: string): boolean {
   const [red, green, blue] = [1, 3, 5].map((start) => {
     const channel = Number.parseInt(color.slice(start, start + 2), 16) / 255
@@ -28,14 +28,14 @@ export function isLight(color: string): boolean {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue > 0.3
 }
 
-/** Si algún elemento usa el color del resto por no tener un valor de la lista. */
+/** Whether some feature uses the color for the rest because its value is not in the list. */
 export function hasOthers({ by }: LayerStyle, features: readonly Properties[]): boolean {
   if (!by) return false
   const values = new Set(by.colors.map(({ value }) => value))
   return features.some((properties) => !values.has(valueText(properties[by.field])))
 }
 
-/** Conserva los colores ya elegidos y propone los demás sin repetir. */
+/** Keeps the colors already chosen and proposes the others without repeating. */
 export function proposeColors(values: readonly string[], chosen: Readonly<Record<string, string>> = {}): Record<string, string> {
   const used = new Set(values.flatMap((value) => Object.hasOwn(chosen, value) ? [chosen[value]] : []))
   const free = palette.filter((color) => !used.has(color))
@@ -45,7 +45,7 @@ export function proposeColors(values: readonly string[], chosen: Readonly<Record
 
 const titleFields = [/^(name|nombre|title|t[ií]tulo)$/i, /nombre|name|nam$/i, /proyecto/i]
 
-/** El nombre del elemento, si alguno de sus atributos parece serlo. */
+/** The feature's name, if one of its attributes looks like one. */
 export function titleOf(properties: Properties): string {
   const names = Object.keys(properties)
   for (const pattern of titleFields) {

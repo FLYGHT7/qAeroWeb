@@ -7,12 +7,12 @@ import { distanceText } from './distance.ts'
 
 const color = Color.fromCssColorString('#fde047')
 
-/** Metros por el suelo entre dos puntos, sobre el elipsoide WGS 84. */
+/** Meters along the ground between two points, on the WGS 84 ellipsoid. */
 function metersBetween([west, south]: Position, [east, north]: Position): number {
   return new EllipsoidGeodesic(Cartographic.fromDegrees(west, south), Cartographic.fromDegrees(east, north)).surfaceDistance
 }
 
-/** Distancia desde el primer punto hasta cada uno. */
+/** Distance from the first point to each one. */
 export function distances(points: readonly Position[]): number[] {
   let total = 0
   return points.map((point, index) => total += index ? metersBetween(points[index - 1], point) : 0)

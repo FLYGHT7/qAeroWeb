@@ -1,9 +1,9 @@
-"""Convierte un archivo importado a capas GeoJSON en WGS 84.
+"""Converts an imported file to GeoJSON layers in WGS 84.
 
-Uso: python3 -I convert.py <kml|shapefile|geojson> <archivo> <nombre> <carpeta de salida> [EPSG]
+Usage: python3 -I convert.py <kml|shapefile|geojson> <file> <name> <output folder> [EPSG]
 
-Escribe layer-N.json en la carpeta de salida y describe el resultado por la salida estándar.
-Un problema del archivo se informa como {"error": ...} y termina con código 0.
+Writes layer-N.json to the output folder and describes the result on standard output.
+A problem with the file is reported as {"error": ...} and exits with code 0.
 """
 
 import io
@@ -29,7 +29,7 @@ except ImportError as missing:
 
 
 def message(key, **params):
-    """Un texto para la persona que importa. La API lo traduce con spanish.ts."""
+    """A text for the person importing. The API translates it with spanish.ts."""
     return {"key": key, "params": params}
 
 
@@ -60,7 +60,7 @@ def crs_label(reference):
     return f"EPSG:{code}" if code else reference.GetName() or "?"
 
 
-# --- Lectores. Cada uno da (nombre, CRS, color, [(atributos, geometría OGR o None)]) ---
+# --- Readers. Each one yields (name, CRS, color, [(attributes, OGR geometry or None)]) ---
 
 def geometry_from(data):
     if not isinstance(data, dict):
@@ -99,7 +99,7 @@ def read_geojson(path, name, epsg, warnings):
     elif not declared:
         reference = spatial_reference(4326)
     else:
-        # Solo nombres conocidos: el campo también admite enlaces, que no se siguen.
+        # Known names only: the field also allows links, which are not followed.
         properties = declared.get("properties") if isinstance(declared, dict) else None
         text = str(properties.get("name")) if isinstance(properties, dict) else ""
         match = re.fullmatch(r"(?:urn:ogc:def:crs:)?EPSG:(?:[\d.]*:)?(\d{4,6})", text, re.IGNORECASE)
@@ -186,7 +186,7 @@ def kml_row(placemark):
 
 
 def kml_color(style):
-    # KML escribe los colores como alfa, azul, verde, rojo.
+    # KML writes colors as alpha, blue, green, red.
     for part in children(style, "PolyStyle", "LineStyle", "IconStyle"):
         match = re.fullmatch(r"#?[0-9a-f]{2}([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})", text_of(part, "color"), re.IGNORECASE)
         if match:
@@ -195,7 +195,7 @@ def kml_color(style):
 
 
 def open_kml(path):
-    """Un KMZ es un ZIP con un KML dentro. Google Earth lo llama doc.kml; si no está, vale el primero más cercano a la raíz."""
+    """A KMZ is a ZIP with a KML inside. Google Earth calls it doc.kml; otherwise, the first one closest to the root is used."""
     if not zipfile.is_zipfile(path):
         return path
     try:
@@ -260,7 +260,7 @@ def read_kml(path, name, epsg, warnings):
 
 
 def unpack_shapefiles(path, folder):
-    """Extrae solo las partes conocidas de cada Shapefile, con nombres propios."""
+    """Extracts only the known parts of each Shapefile, under our own names."""
     try:
         archive = zipfile.ZipFile(path)
     except zipfile.BadZipFile:
@@ -326,10 +326,10 @@ def read_shapefile(path, name, epsg, warnings):
         del layer, dataset
 
 
-# --- Normalización ---
+# --- Normalization ---
 
 def same_kind(geometry, dimension):
-    """Conserva las partes de la dimensión original: al reparar un polígono pueden sobrar líneas o puntos."""
+    """Keeps the parts of the original dimension: repairing a polygon can leave stray lines or points."""
     if geometry.GetGeometryName() != "GEOMETRYCOLLECTION":
         return geometry if geometry.GetDimension() == dimension else None
     parts = []
@@ -347,7 +347,7 @@ def same_kind(geometry, dimension):
 
 
 def normalize(geometry, transform):
-    """Devuelve (geometría o None, si hubo que repararla)."""
+    """Returns (geometry or None, whether it had to be repaired)."""
     if geometry is None or geometry.IsEmpty():
         return None, False
     geometry = geometry.GetLinearGeometry()

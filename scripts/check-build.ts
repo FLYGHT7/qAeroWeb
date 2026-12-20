@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-// Revisa lo que se va a publicar: ni tokens ajenos, ni valores privados de .env, ni mapas de código.
+// Checks what is about to be published: no foreign tokens, no private .env values and no source maps.
 const folder = join(import.meta.dirname, '../apps/web/dist')
 const own = process.env.VITE_CESIUM_ION_TOKEN
 const secrets = Object.entries(process.env)
@@ -12,17 +12,17 @@ for (const entry of readdirSync(folder, { recursive: true, withFileTypes: true }
   if (!entry.isFile()) continue
   const path = join(entry.parentPath, entry.name)
   const name = path.slice(folder.length + 1)
-  if (/\.map$|^\.env/.test(entry.name)) problems.push(`${name} no debe publicarse`)
+  if (/\.map$|^\.env/.test(entry.name)) problems.push(`${name} must not be published`)
   const content = readFileSync(path, 'latin1')
   for (const [token] of content.matchAll(/eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]+/g)) {
-    if (token !== own) problems.push(`${name} contiene un token ajeno`)
+    if (token !== own) problems.push(`${name} contains a foreign token`)
   }
   for (const [variable, value] of secrets) {
-    if (value && content.includes(Buffer.from(value).toString('latin1'))) problems.push(`${name} contiene el valor de ${variable}`)
+    if (value && content.includes(Buffer.from(value).toString('latin1'))) problems.push(`${name} contains the value of ${variable}`)
   }
 }
 if (problems.length) {
-  console.error(`La compilación no se puede publicar:\n- ${[...new Set(problems)].join('\n- ')}`)
+  console.error(`The build cannot be published:\n- ${[...new Set(problems)].join('\n- ')}`)
   process.exit(1)
 }
-console.log('Compilación revisada: sin tokens ajenos, valores privados ni mapas de código.')
+console.log('Build checked: no foreign tokens, private values or source maps.')

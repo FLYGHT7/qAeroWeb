@@ -25,13 +25,13 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       {
-        // Cesium incluye un token de demostración de su cuenta. El visor usa el suyo o ninguno.
+        // Cesium ships a demo token from its own account. The viewer uses its own or none.
         name: 'viewer-without-demo-token',
         apply: 'build',
         transform(code, id) {
           if (!/@cesium[\\/]engine[\\/]Source[\\/]Core[\\/]Ion\.js$/.test(id)) return
           const clean = code.replace(/"eyJ[\w.-]+"/, '""')
-          if (clean === code) this.error('No se encontró el token de demostración de Cesium. Revisa dónde está ahora.')
+          if (clean === code) this.error('The Cesium demo token was not found. Check where it is now.')
           return { code: clean, map: null }
         },
       },
@@ -70,7 +70,7 @@ export default defineConfig(({ mode }) => {
         },
       },
     ],
-    // Del .env de la raíz, el navegador solo recibe las variables que empiezan por VITE_.
+    // From the root .env, the browser only receives the variables that start with VITE_.
     envDir: fileURLToPath(new URL('../../', import.meta.url)),
     define: { CESIUM_BASE_URL: JSON.stringify('/cesium/') },
     server: {
@@ -86,8 +86,8 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       rolldownOptions: {
-        // Los controles de Cesium no se usan. Sin esto se incluirían igual, con una librería que evalúa texto
-        // como código, algo que la política de contenido (CSP) bloquea.
+        // Cesium's controls are not used. Without this they would be bundled anyway, with a library that evaluates text
+        // as code, which the content security policy (CSP) blocks.
         treeshake: { moduleSideEffects: [{ test: /@cesium[\\/]widgets/, sideEffects: false }] },
         output: { codeSplitting: { groups: [{ name: 'cesium', test: /node_modules[\\/](cesium|@cesium)[\\/]/ }] } },
       },

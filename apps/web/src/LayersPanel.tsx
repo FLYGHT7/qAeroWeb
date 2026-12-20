@@ -19,7 +19,7 @@ function Symbol({ color, icon }: { color: string; icon?: LayerIcon }) {
   )
 }
 
-/** Color de la capa o, si depende de un atributo, una muestra de los primeros. */
+/** The layer color or, if it depends on an attribute, a sample of the first ones. */
 export function Swatch({ style: { color, by, icon } }: { style: LayerStyle }) {
   if (icon) return <Symbol color={by?.colors[0].color ?? color} icon={icon} />
   const colors = by?.colors.slice(0, 3).map((entry) => entry.color) ?? [color]
@@ -31,7 +31,7 @@ function Legend({ style: { color, by, icon }, name, others }: { style: LayerStyl
   if (!by) return null
   return (
     <div className="legend">
-      {/* Con textos propios, el nombre técnico del atributo sobra. */}
+      {/* With custom texts, the attribute's technical name is not needed. */}
       {by.colors.some(({ label }) => !label) && <small>{by.field}</small>}
       <ul aria-label={t('Legend of {name}', { name })}>
         {by.colors.map((entry) => (
@@ -45,7 +45,7 @@ function Legend({ style: { color, by, icon }, name, others }: { style: LayerStyl
 
 export function LayersPanel({ layers, enabled, reports, showMetrics, find, onToggle, onFound, onClose }: {
   layers: readonly LayerSummary[]; enabled: ReadonlySet<string>; reports: Readonly<Record<string, LayerReport>>
-  /** Pesos y tiempos de carga, para medir el visor. */
+  /** Load sizes and times, for measuring the viewer. */
   showMetrics: boolean
   find: (query: string) => ReturnType<typeof search>
   onFound: (feature: Feature) => void

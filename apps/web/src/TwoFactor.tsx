@@ -10,7 +10,7 @@ const CodeField = () => (
     title={t('The 6 digits shown in the app')} maxLength={9} autoFocus enterKeyHint="go" />
 )
 
-/** Segundo paso al entrar. */
+/** Second step when signing in. */
 export function CodeForm({ onVerified }: { onVerified: (user: SessionUser) => void }) {
   const [recovery, setRecovery] = useState(false)
   return (
@@ -30,7 +30,7 @@ export function CodeForm({ onVerified }: { onVerified: (user: SessionUser) => vo
 
 function QrCode({ text }: { text: string }) {
   const { size, path } = useMemo(() => {
-    // Los lectores necesitan un margen blanco de cuatro módulos.
+    // Scanners need a white margin of four modules.
     const { data, size } = encode(text, { ecc: 'M', border: 4 })
     return { size, path: data.flatMap((row, y) => row.flatMap((dark, x) => dark ? `M${x} ${y}h1v1h-1z` : [])).join('') }
   }, [text])
@@ -57,7 +57,7 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
   )
 }
 
-/** Vincula una app de códigos. Al terminar enseña los códigos de recuperación. */
+/** Links an authenticator app. When done, shows the recovery codes. */
 export function TwoFactorForm({ password, onDone }: { password?: string; onDone: () => void }) {
   const [setup, setSetup] = useState<TwoFactorSetup | null>(null)
   const [codes, setCodes] = useState<string[] | null>(null)
@@ -98,7 +98,7 @@ export function TwoFactorForm({ password, onDone }: { password?: string; onDone:
   )
 }
 
-/** Sección del panel Cuenta. */
+/** Section of the Account panel. */
 export function TwoFactorSection({ user }: { user: SessionUser }) {
   const [status, setStatus] = useState<TwoFactorStatus | null>(null)
   const [password, setPassword] = useState<string>()

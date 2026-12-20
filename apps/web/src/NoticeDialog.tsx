@@ -1,14 +1,14 @@
 import { useEffect, useRef } from 'react'
 import { t } from './language.ts'
 
-const prefix = 'aviso:'
+const prefix = 'notice:'
 const keyOf = (userId: string | undefined, slug: string) => `${prefix}${userId ?? ''}:${slug}`
 
-/** Guarda el texto leído: si el aviso cambia, vuelve a mostrarse. */
+/** Stores the text that was read: if the notice changes, it is shown again. */
 export const wasRead = (userId: string | undefined, slug: string, notice: string) => sessionStorage.getItem(keyOf(userId, slug)) === notice
 export const markRead = (userId: string | undefined, slug: string, notice: string) => sessionStorage.setItem(keyOf(userId, slug), notice)
 
-/** Al iniciar sesión, los avisos se muestran otra vez. */
+/** Signing in shows the notices again. */
 export function forgetNotices() {
   for (const key of Object.keys(sessionStorage)) if (key.startsWith(prefix)) sessionStorage.removeItem(key)
 }

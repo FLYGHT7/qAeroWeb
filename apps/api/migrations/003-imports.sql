@@ -1,4 +1,4 @@
--- Conserva el archivo original separado del GeoJSON normalizado que entrega el visor.
+-- Keeps the original file apart from the normalized GeoJSON that the viewer serves.
 CREATE TABLE imports (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   project_slug text NOT NULL REFERENCES projects (slug) ON DELETE CASCADE,
@@ -12,6 +12,6 @@ CREATE TABLE imports (
 );
 CREATE INDEX imports_project_idx ON imports (project_slug);
 
--- Las capas de muestra no tienen importación.
+-- Sample layers have no import.
 ALTER TABLE layers ADD COLUMN import_id uuid REFERENCES imports (id);
 CREATE INDEX layers_import_idx ON layers (import_id);

@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <kml xmlns="http://www.opengis.net/kml/2.2">
   <Document>
-    <name>Muestra ficticia FLYGHT7</name>
-    <Style id="linea-demo">
+    <name>FLYGHT7 sample</name>
+    <Style id="sample-line">
       <LineStyle>
         <color>ffffa200</color>
         <width>3</width>
       </LineStyle>
     </Style>
     <Placemark>
-      <name>Línea ficticia</name>
-      <styleUrl>#linea-demo</styleUrl>
+      <name>Sample line</name>
+      <styleUrl>#sample-line</styleUrl>
       <LineString>
         <altitudeMode>absolute</altitudeMode>
         <coordinates>

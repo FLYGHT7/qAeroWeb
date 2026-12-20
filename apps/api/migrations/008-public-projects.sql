@@ -1,2 +1,2 @@
--- Un proyecto público se puede consultar sin cuenta.
+-- A public project can be viewed without an account.
 ALTER TABLE projects ADD COLUMN public boolean NOT NULL DEFAULT false;

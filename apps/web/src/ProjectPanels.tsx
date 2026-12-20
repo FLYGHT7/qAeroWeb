@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import type { Access, Bounds, ImportResult, ProjectMember, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
 import { DeleteProject } from './DeleteProject.tsx'
@@ -7,8 +7,9 @@ import type { MapHandle } from './map-types.ts'
 import { addMember, createProject, listMembers, removeMember, updateProject } from './api.ts'
 import { ActionForm, EmailField, Field, messageOf, Panel } from './forms.tsx'
 import { formatNumber, t } from './language.ts'
+import { projectLink } from './project-link.ts'
 
-const honduras: Bounds = [-89.45, 12.95, -82.8, 17.3]
+export const honduras: Bounds = [-89.45, 12.95, -82.8, 17.3]
 
 export function NewProjectPanel({ currentView, onClose, onCreated }: {
   currentView: () => Bounds | null; onClose: () => void; onCreated: (project: ViewerProject) => void
@@ -22,6 +23,35 @@ export function NewProjectPanel({ currentView, onClose, onCreated }: {
           hint={t('It will open with the current map view. You can change it later.')} />
       </ActionForm>
     </Panel>
+  )
+}
+
+function ProjectLink({ project }: { project: ViewerProject }) {
+  const [note, setNote] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(projectLink(project.slug))
+      setNote(t('Link copied.'))
+    } catch {
+      input.current?.select()
+      setNote(t('Copy the selected link.'))
+    }
+  }
+
+  return (
+    <section>
+      <h3>{t('Link')}</h3>
+      <label className="field">{t('Address of this project')}
+        <input ref={input} readOnly value={projectLink(project.slug)} onFocus={(event) => event.currentTarget.select()} />
+        <small>{project.public
+          ? t('Anyone with the link can open it, without an account.')
+          : t('Only accounts with access can open it. Make the project public to share it with people who have no account.')}</small>
+      </label>
+      <button type="button" onClick={() => void copy()}>{t('Copy link')}</button>
+      <small role="status">{note}</small>
+    </section>
   )
 }
 
@@ -128,6 +158,7 @@ export function ProjectPanel({ project, user, map, onClose, onSaved, onImported,
         )}
       </ActionForm>
       <LayersSection project={project} map={map} onSaved={onSaved} onImported={onImported} />
+      <ProjectLink project={project} />
       <Members slug={project.slug} isAdmin={user.role === 'admin'} />
       {project.canManage && <DeleteProject project={project} onDeleted={onDeleted} />}
     </Panel>

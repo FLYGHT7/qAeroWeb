@@ -1,4 +1,4 @@
-/** Los mensajes de la API. La clave es el texto en inglés. Los del final los escribe convert.py. */
+/** The API messages. The key is the English text. The ones at the end come from convert.py. */
 export const spanish = {
   'Enter your verification code to continue.': 'Escribe el código de verificación para continuar.',
   'Change your temporary password to continue.': 'Cambia tu contraseña temporal para continuar.',

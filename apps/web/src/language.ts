@@ -10,7 +10,7 @@ let language: Language = 'en'
 
 export const getLanguage = () => language
 
-/** Traduce al idioma elegido. Se llama al dibujar, no al cargar el módulo, para que el cambio se note. */
+/** Translates to the chosen language. Call it when rendering, not when the module loads, so that a change shows. */
 export const t = (key: TextKey, params?: Params) => fill(language === 'es' ? spanish[key] : key, params)
 
 export const formatNumber = (value: number, options?: Intl.NumberFormatOptions) =>
@@ -34,17 +34,17 @@ function describePage() {
   document.title = `FLYGHT7 · ${t('Web viewer')}`
 }
 
-/** El visor abre en inglés salvo que en este navegador se haya elegido español. */
+/** The viewer opens in English unless Spanish was chosen in this browser. */
 export function startLanguage() {
-  // El navegador puede tener bloqueado el almacenamiento. Entonces la elección dura hasta recargar.
+  // The browser may block storage. Then the choice lasts until the page reloads.
   try {
     if (localStorage.getItem(storageKey) === 'es') language = 'es'
-  } catch { /* Sin almacenamiento. */ }
+  } catch { /* No storage. */ }
   describePage()
   subscribe(() => {
     describePage()
     try {
       localStorage.setItem(storageKey, language)
-    } catch { /* Sin almacenamiento. */ }
+    } catch { /* No storage. */ }
   })
 }

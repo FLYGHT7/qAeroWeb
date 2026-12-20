@@ -4,7 +4,7 @@ import type { LayerIcon } from '../../../shared/viewer.ts'
 import { iconChoices } from './icons.tsx'
 import { isLight } from './symbology.ts'
 
-/** Tamaño en pantalla. El dibujo tiene el doble de resolución. */
+/** Size on screen. The drawing has twice the resolution. */
 export const markerSize = 28
 const glyphSize = 16
 
@@ -23,7 +23,7 @@ export async function loadGlyphs(icon: LayerIcon): Promise<Glyphs> {
   return { light, dark }
 }
 
-/** Círculo del color de la capa con su símbolo, claro u oscuro según contraste. */
+/** Circle in the layer color with its symbol, light or dark depending on contrast. */
 export function drawMarker(glyphs: Glyphs, color: string): HTMLCanvasElement {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = markerSize * 2

@@ -1,4 +1,4 @@
-/** Los textos de la interfaz. La clave es el texto en inglés, que es el idioma por defecto. */
+/** The interface texts. The key is the English text, which is the default language. */
 export const spanish = {
   'An Admin will review your account. Once it is approved, sign in with your email and password. If you already had an account, nothing has changed.': 'Un Admin revisará tu cuenta. Cuando la apruebe, entra con tu correo y tu contraseña. Si ya tenías cuenta, sigue igual que antes.',
   'Your account can change maps, so it asks for a code from your phone as well as your password.': 'Tu cuenta puede cambiar mapas, así que además de la contraseña pide un código de tu teléfono.',
@@ -145,7 +145,16 @@ export const spanish = {
   'The project could not be loaded. Try again in a moment.': 'No se pudo cargar el proyecto. Prueba de nuevo en un momento.',
   'Tilt and turn with the right button, Ctrl + drag or two fingers': 'Inclina y gira con el botón derecho, Ctrl + arrastrar o dos dedos',
   'Some layers did not load. Open Layers to see why.': 'Hay capas que no cargaron. Abre Capas para ver el motivo.',
-  'This project is no longer available to you.': 'Este proyecto ya no está disponible para ti.',
+  'This project is not available to you.': 'Este proyecto no está disponible para ti.',
+  'This map is not public. Sign in if it was shared with you.': 'Este mapa no es público. Inicia sesión si lo compartieron contigo.',
+  'Choose a project': 'Elige un proyecto',
+  'Link': 'Enlace',
+  'Address of this project': 'Dirección de este proyecto',
+  'Anyone with the link can open it, without an account.': 'Cualquiera con el enlace puede abrirlo, sin cuenta.',
+  'Only accounts with access can open it. Make the project public to share it with people who have no account.': 'Solo pueden abrirlo las cuentas con acceso. Haz público el proyecto para compartirlo con quien no tiene cuenta.',
+  'Copy link': 'Copiar enlace',
+  'Link copied.': 'Enlace copiado.',
+  'Copy the selected link.': 'Copia el enlace seleccionado.',
   'You have no projects yet. Create the first one with New.': 'Aún no tienes proyectos. Crea el primero con Nuevo.',
   'No projects have been shared with you yet.': 'Aún no han compartido proyectos contigo.',
   'Loading project…': 'Cargando proyecto…',

@@ -6,7 +6,7 @@ import { getLanguage, t } from './language.ts'
 
 export class ApiError extends Error {
   readonly status: number
-  /** El archivo no dice en qué sistema de coordenadas está. */
+  /** The file does not say which coordinate system it uses. */
   readonly needsEpsg: boolean
 
   constructor(status: number, message: string, needsEpsg = false) {
@@ -17,7 +17,7 @@ export class ApiError extends Error {
 }
 
 let onSessionLost = () => {}
-/** Se llama cuando la API responde que ya no hay sesión. */
+/** Called when the API answers that the session is gone. */
 export function watchSession(listener: () => void) {
   onSessionLost = listener
 }

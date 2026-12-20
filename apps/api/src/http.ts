@@ -7,7 +7,7 @@ export class HttpError extends Error {
   readonly text: Message
   readonly details: object
 
-  /** `details` se añade a la respuesta, para que la web sepa cómo continuar. */
+  /** `details` is added to the response, so that the web app knows how to continue. */
   constructor(status: number, text: MessageKey | Message, details: object = {}) {
     const message = typeof text === 'string' ? { key: text } : text
     super(translate(message, 'en'))
@@ -29,7 +29,7 @@ export const sendError: ErrorRequestHandler = (error: unknown, req, res, next) =
     send(error.status, error.text, error.details)
     return
   }
-  // Errores de Express y del lector de JSON: rutas o cuerpos mal formados.
+  // Errors from Express and the JSON parser: malformed paths or bodies.
   const status = error instanceof Error && 'status' in error ? Number(error.status) : 500
   if (status === 413) {
     send(413, { key: 'The content is too large. Files can be up to 25 MB.' })

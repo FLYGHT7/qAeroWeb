@@ -6,27 +6,27 @@ export interface SessionUser {
   id: string
   name: string
   role: Role
-  /** Lo que falta para terminar de entrar. Hasta entonces, la API no le da nada más. */
+  /** What is left to finish signing in. Until then, the API gives nothing else. */
   pending: 'code' | 'password' | 'setup' | null
 }
 
 export interface Account extends Omit<SessionUser, 'pending'> {
   email: string
   active: boolean
-  /** Se registró y espera la aprobación de un Admin. */
+  /** Registered and waiting for an Admin's approval. */
   requested: boolean
   twoFactor: boolean
 }
 
 export interface TwoFactorStatus {
   enabled: boolean
-  /** Códigos de recuperación sin usar. */
+  /** Unused recovery codes. */
   recoveryCodes: number
 }
 
 export interface TwoFactorSetup {
   secret: string
-  /** Lo que lee la app de códigos desde el QR. */
+  /** What the authenticator app reads from the QR code. */
   uri: string
 }
 
@@ -44,28 +44,28 @@ export const layerIcons = ['plane', 'helicopter', 'tower', 'water', 'plant', 'wi
 export type LayerIcon = typeof layerIcons[number]
 
 export interface ValueColor {
-  /** El valor como texto: el número 5 y el texto "5" son el mismo. */
+  /** The value as text: the number 5 and the text "5" are the same. */
   value: string
   color: string
-  /** Texto de la leyenda. Si falta, se muestra el valor. */
+  /** Legend text. If missing, the value is shown. */
   label?: string
 }
 
 export interface LayerStyle {
-  /** Con `by`, es el color de los valores que no están en la lista. */
+  /** With `by`, the color of the values that are not in the list. */
   color: string
   fillOpacity: number
-  /** Borde de los polígonos. Las líneas se dibujan siempre: continuas o discontinuas. */
+  /** Polygon border. Lines are always drawn: solid or dashed. */
   outline: Outline
-  /** Símbolo dentro de los marcadores. */
+  /** Symbol inside the markers. */
   icon?: LayerIcon
   by?: { field: string; colors: ValueColor[] }
 }
 
-/** Atributo de una capa con sus valores más frecuentes. */
+/** A layer attribute with its most frequent values. */
 export interface LayerField {
   name: string
-  /** Cuántos valores distintos tiene, aunque no estén todos en `values`. */
+  /** How many different values it has, even if not all are in `values`. */
   total: number
   values: { value: string; features: number }[]
 }
@@ -85,11 +85,11 @@ export interface ProjectSummary {
 
 export interface ViewerProject extends ProjectSummary {
   bounds: Bounds
-  /** Admin, o la cuenta WebEditor que lo creó: puede borrarlo y hacerlo público. */
+  /** Admin, or the WebEditor account that created it: can delete it and make it public. */
   canManage: boolean
-  /** Cualquiera puede consultarlo sin cuenta. */
+  /** Anyone can view it without an account. */
   public: boolean
-  /** Se muestra al abrir el proyecto. Vacío si no tiene. */
+  /** Shown when the project opens. Empty if there is none. */
   notice: string
   layers: LayerSummary[]
 }
@@ -98,9 +98,9 @@ export interface ImportedLayer {
   id: string
   name: string
   features: number
-  /** Geometrías inválidas que se corrigieron. */
+  /** Invalid geometries that were fixed. */
   repaired: number
-  /** Elementos sin una geometría que se pueda dibujar. */
+  /** Features without a geometry that can be drawn. */
   skipped: number
   bounds: Bounds
 }
