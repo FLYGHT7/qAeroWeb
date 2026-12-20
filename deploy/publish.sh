@@ -13,8 +13,7 @@ npm run build
 
 file=$(mktemp --suffix=.tgz)
 trap 'rm -f -- "$file"' EXIT
-tar -czf "$file" --exclude=node_modules --exclude='.env*' --exclude=apps/api/test \
-  package.json package-lock.json shared muestras apps/api apps/web/package.json apps/web/dist
+bash deploy/pack.sh "$file"
 echo "Versión ${sha:0:7}, $(du -h "$file" | cut -f1)"
 remote="/tmp/visor-$sha.tgz"
 scp -q "$file" "$host:$remote"

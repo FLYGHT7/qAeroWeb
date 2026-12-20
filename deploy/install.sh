@@ -86,6 +86,30 @@ install -m 0644 visor.service /etc/systemd/system/visor.service
 systemctl daemon-reload
 systemctl enable visor.service   # arranca con la primera versión publicada
 
+if [[ -f visor-actions.pub ]]; then
+  step "Llave de GitHub Actions"
+  pubkey=$(cat visor-actions.pub)
+  [[ "$pubkey" == ssh-ed25519\ * && "$pubkey" != *$'\n'* ]] || die "visor-actions.pub no es una llave pública ed25519"
+  home=$(getent passwd visor-deploy | cut -d: -f6)
+  install -d -o visor-deploy -g visor-deploy -m 0700 "$home/.ssh"
+  # Esta llave solo puede ejecutar el receptor: ni consola ni túneles.
+  printf 'restrict,command="/usr/local/libexec/visor-receive" %s\n' "$pubkey" > "$home/.ssh/authorized_keys"
+  chown visor-deploy:visor-deploy "$home/.ssh/authorized_keys"
+  chmod 0600 "$home/.ssh/authorized_keys"
+
+  # El acceso por SSH está limitado a una lista de cuentas. Se añade visor-deploy a esa lista.
+  access=/etc/ssh/sshd_config.d/00-acceso.conf
+  if [[ -f $access ]] && grep -q '^AllowUsers ' "$access" && ! grep -qE '^AllowUsers .*\bvisor-deploy( |$)' "$access"; then
+    before=$(mktemp); cat "$access" > "$before"
+    sed -i '/^AllowUsers /s/[[:space:]]*$/ visor-deploy/' "$access"
+    if ! sshd -t; then cat "$before" > "$access"; rm -f "$before"; die "sshd rechazó el cambio. Se dejó como estaba"; fi
+    rm -f "$before"
+    systemctl reload ssh
+  fi
+  allowed=$(sshd -T | grep -i '^allowusers ' || true)
+  [[ -z "$allowed" ]] || grep -qi 'visor-deploy' <<< "$allowed" || die "SSH no permite entrar a visor-deploy"
+fi
+
 step "Certificado y nginx"
 site=/etc/nginx/sites-available/visor
 link=/etc/nginx/sites-enabled/visor

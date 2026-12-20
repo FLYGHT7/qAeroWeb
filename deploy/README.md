@@ -43,8 +43,16 @@ Publicar comprueba que la versión nueva responda; si falla, vuelve sola a la an
 
 Las cabeceras de seguridad de `visor.nginx.conf` deben coincidir con `apps/web/security-headers.ts`. Una prueba lo comprueba.
 
+## Publicación automática
+
+Cada cambio en `main` se prueba en GitHub Actions y, si todo pasa, se publica. Para conectarlo, una sola vez:
+
+```sh
+bash deploy/connect-github.sh
+```
+
+Crea una llave que en la VPS solo puede ejecutar el receptor de versiones, y guarda en GitHub esa llave y el token de Cesium. Actions no tiene `sudo`: si cambia algo de `deploy/` (nginx, servicio o receptor), repite ese comando. Para pausar la publicación, pon la variable `VISOR_DEPLOY_ENABLED` en `false`.
+
 ## Pendiente
 
 - Respaldo diario fuera de la VPS y prueba de restauración. Hoy solo se respalda al publicar.
-- Publicación automática desde GitHub Actions, cuando el código esté en el repositorio de Fligh7.
-- Token de Cesium ion para este dominio, en `VITE_CESIUM_ION_TOKEN` al compilar.

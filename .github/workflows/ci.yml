@@ -1,0 +1,109 @@
+name: CI y despliegue
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # En main no se corta: podría estar publicando.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    # La misma versión que la VPS, para probar las importaciones con su GDAL.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: web_viewer_map
+          POSTGRES_USER: web_viewer_map
+          POSTGRES_PASSWORD: web_viewer_map
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U web_viewer_map -d web_viewer_map"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://web_viewer_map:web_viewer_map@127.0.0.1:5432/web_viewer_map
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install GDAL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-gdal
+          python3 -I -c 'from osgeo import gdal; print(gdal.__version__)'
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Deploy receiver tests
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s deploy -p 'test_*.py'
+      - name: Dependency audit
+        run: npm audit --omit=dev --audit-level=high
+
+  deploy:
+    needs: test
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
+      vars.VISOR_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Build the web bundle
+        run: npm run build
+        env:
+          VITE_CESIUM_ION_TOKEN: ${{ secrets.VITE_CESIUM_ION_TOKEN }}
+      - name: Pack the release
+        run: bash deploy/pack.sh "$RUNNER_TEMP/release.tgz"
+      - name: Ship the release to the VPS
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VPS_HOST: ${{ vars.VISOR_VPS_HOST }}
+          SSH_KEY: ${{ secrets.VISOR_VPS_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.VISOR_VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          : "${SSH_KEY:?Missing deployment key}" "${SSH_KNOWN_HOSTS:?Missing VPS host key}"
+          [[ "$VPS_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo "A newer revision is on main; skipping this one." >&2
+            exit 1
+          fi
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf -- "$dir"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$dir/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$dir/known_hosts"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes \
+            -o UserKnownHostsFile="$dir/known_hosts" -i "$dir/key" \
+            "visor-deploy@$VPS_HOST" "publish $GITHUB_SHA" < "$RUNNER_TEMP/release.tgz"
+      - name: Check the public site
+        env:
+          SITE_URL: ${{ vars.VISOR_SITE_URL }}
+        run: curl -fsS --max-time 15 "$SITE_URL/api/health" | grep -F "\"revision\":\"$GITHUB_SHA\""
