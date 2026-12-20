@@ -1,4 +1,4 @@
-# Fase 0 · Alcance del piloto de Fligh7
+# Fase 0 · Alcance del piloto de FLYGHT7
 
 El piloto reúne dos proyectos del mismo visor. El primero recrea las capas, el encuadre y la simbología de Honduras Drone Map. El segundo muestra el área azul de Santa Rosa, Cortés, con su marcador. Admin y WebEditor pueden crear proyectos y compartirlos con cuentas Viewer. Viewer inicia sesión y consulta sus proyectos autorizados en 2D y 3D, con los controles de capas a la derecha.
 
@@ -19,7 +19,7 @@ El HTML publicado carga nueve archivos GeoJSON. El 18 de diciembre de 2026 se de
 | Energía Eólica | 7 puntos · [eolica.geojson](https://flyght7.com/hondurasdronemap/data/eolica.geojson) | `Proyecto`, `Departamen`, `Estado`. Icono de aerogenerador. |
 
 - **Validación preliminar.** GDAL marcó 16 geometrías de Áreas Protegidas y 2 de Zonas Protegidas, Restringidas y Peligrosas como inválidas. En la fase de importación se probará cómo informar y tratar esos elementos conservando los archivos de origen. Áreas Protegidas, con 10,94 MB, será la muestra de carga para la prueba cartográfica.
-- **Procedencia y aviso.** Mantener en la reproducción el aviso del mapa original, que lo presenta como material de investigación de Fligh7 y la UNAH y remite a la AHAC para la información oficial. Registrar la procedencia y versión de los datos que se usen en el piloto. [Aviso del mapa original](https://flyght7.com/hondurasdronemap/map.html) · [Artículo del prototipo publicado por la UNAH](https://revistas.unah.edu.hn/index.php/CE/article/download/239/211/417)
+- **Procedencia y aviso.** Mantener en la reproducción el aviso del mapa original, que lo presenta como material de investigación de FLYGHT7 y la UNAH y remite a la AHAC para la información oficial. Registrar la procedencia y versión de los datos que se usen en el piloto. [Aviso del mapa original](https://flyght7.com/hondurasdronemap/map.html) · [Artículo del prototipo publicado por la UNAH](https://revistas.unah.edu.hn/index.php/CE/article/download/239/211/417)
 - **Archivos fuente.** Las nueve copias de trabajo se descargaron para el inventario. Los enlaces de la tabla permiten volver a obtenerlas. Las muestras del directorio `muestras/` son ficticias y se pueden usar para desarrollar y demostrar la importación.
 
 ## Segundo proyecto · Santa Rosa

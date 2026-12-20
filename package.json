@@ -5,15 +5,15 @@
   "engines": { "node": "^26.0.0" },
   "workspaces": ["apps/*"],
   "scripts": {
-    "dev": "concurrently -k -n api,web \"npm run dev -w @fligh7/viewer-api\" \"npm run dev -w @fligh7/viewer-web\"",
+    "dev": "concurrently -k -n api,web \"npm run dev -w @flyght7/viewer-api\" \"npm run dev -w @flyght7/viewer-web\"",
     "dev:local": "node --env-file-if-exists=.env scripts/dev-local.ts",
-    "db:migrate": "npm run migrate -w @fligh7/viewer-api",
-    "admin:create": "npm run admin:create -w @fligh7/viewer-api",
-    "admin:reset-two-factor": "npm run admin:reset-two-factor -w @fligh7/viewer-api --",
-    "db:seed": "npm run seed -w @fligh7/viewer-api",
-    "db:seed:pilot": "npm run seed -w @fligh7/viewer-api -- --pilot",
+    "db:migrate": "npm run migrate -w @flyght7/viewer-api",
+    "admin:create": "npm run admin:create -w @flyght7/viewer-api",
+    "admin:reset-two-factor": "npm run admin:reset-two-factor -w @flyght7/viewer-api --",
+    "db:seed": "npm run seed -w @flyght7/viewer-api",
+    "db:seed:pilot": "npm run seed -w @flyght7/viewer-api -- --pilot",
     "typecheck": "tsc --noEmit && npm run typecheck --workspaces",
-    "build": "npm run build -w @fligh7/viewer-web && node --env-file-if-exists=.env scripts/check-build.ts",
+    "build": "npm run build -w @flyght7/viewer-web && node --env-file-if-exists=.env scripts/check-build.ts",
     "test": "npm test --workspaces"
   },
   "devDependencies": {

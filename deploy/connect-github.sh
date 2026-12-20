@@ -4,7 +4,7 @@
 # Pide la contraseña de tu llave SSH y la de sudo en la VPS.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
-repo=FLYGHT7/web_viewer_map name=flight7maps.duckdns.org ip=77.216.129.45 host="${1:-vps}"
+repo=FLYGHT7/web_viewer_map name=flyght7maps.duckdns.org ip=77.216.129.45 host="${1:-vps}"
 key="$HOME/.ssh/visor-actions"
 
 token=$(node --env-file=.env -p 'process.env.VITE_CESIUM_ION_TOKEN?.trim() ?? ""')

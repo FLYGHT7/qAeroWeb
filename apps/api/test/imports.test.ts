@@ -79,7 +79,7 @@ test('KML keeps heights, attributes, folders and its first color', async () => {
   assert.equal(reply.status, 201, JSON.stringify(reply.body))
   assert.equal(reply.body.project.layers[0].style.color, '#00a2ff')
   assert.match(reply.body.warnings.join(), /alturas/)
-  const [line] = (await geojson('muestra-ficticia-fligh7')).features
+  const [line] = (await geojson('muestra-ficticia-flyght7')).features
   assert.deepEqual(line.geometry.coordinates, [[-86.315, 15.275, 100], [-86.295, 15.29, 120], [-86.275, 15.305, 140]])
 
   const folders = await upload('carpetas.kml', `<kml xmlns="http://www.opengis.net/kml/2.2"><Document>

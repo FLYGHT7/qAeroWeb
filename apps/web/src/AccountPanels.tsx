@@ -37,7 +37,7 @@ export function Login({ onLogin }: { onLogin: (user: SessionUser) => void }) {
   return (
     <main className="login">
       <div className="glass card">
-        <h1>Fligh7 · Visor web</h1>
+        <h1>FLYGHT7 · Visor web</h1>
         <p>Inicia sesión para ver tus mapas.</p>
         <ActionForm label="Iniciar sesión" submit="Iniciar sesión" action={async (data) => {
           onLogin((await login(String(data.get('email')), String(data.get('password')))).user)

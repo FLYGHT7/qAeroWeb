@@ -60,7 +60,7 @@ test('Admin and WebEditor must set it up before seeing anything', async () => {
     for (const path of ['/api/projects', '/api/users']) assert.equal((await send('GET', path)).status, 403)
     assert.equal((await send('POST', '/api/auth/two-factor/enable', { code: '123456' })).status, 409)
     const { setup, codes } = await enroll(send)
-    assert.match(setup.uri, /^otpauth:\/\/totp\/Fligh7%20Visor:[a-z_]+%40visor\.test\?secret=[A-Z2-7]{32}&issuer=Fligh7%20Visor$/)
+    assert.match(setup.uri, /^otpauth:\/\/totp\/FLYGHT7%20Viewer:[a-z_]+%40visor\.test\?secret=[A-Z2-7]{32}&issuer=FLYGHT7%20Viewer$/)
     assert.equal(new Set(codes).size, 10)
     assert.equal((await send('GET', '/api/projects')).status, 200)
     assert.deepEqual((await send('GET', '/api/auth/two-factor')).body, { enabled: true, recoveryCodes: 10 })

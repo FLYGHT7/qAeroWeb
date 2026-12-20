@@ -186,7 +186,7 @@ def build(release, env):
     if not (release / "apps" / "web" / "dist" / "index.html").is_file():
         raise DeployError("Release is missing apps/web/dist/index.html")
     run(
-        [NPM, "ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund", "--workspace", "@fligh7/viewer-api"],
+        [NPM, "ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund", "--workspace", "apps/api"],
         env,
         cwd=release,
     )

@@ -398,7 +398,7 @@ test('predictable passwords are refused', async () => {
   const create = async (value: string) => (await admin.send('POST', '/api/users', {
     email: 'marta.lopez@visor.test', name: 'Marta López', role: 'viewer', password: value,
   })).status
-  for (const bad of ['password1234', 'Contraseña2026!', '123456789012', 'aaaaaaaaaaaaaa', 'MartaLopez2026', 'marta.lopez@visor.test', 'Fligh7-2026-2026']) {
+  for (const bad of ['password1234', 'Contraseña2026!', '123456789012', 'aaaaaaaaaaaaaa', 'MartaLopez2026', 'marta.lopez@visor.test', 'Flyght7-2026-2026']) {
     assert.equal(await create(bad), 422, bad)
   }
   assert.equal(await create('mapa verde junto al rio'), 201)

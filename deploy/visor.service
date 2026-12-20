@@ -1,5 +1,5 @@
 [Unit]
-Description=Fligh7 web viewer API (Node)
+Description=FLYGHT7 web viewer API (Node)
 After=network-online.target postgresql.service
 Wants=network-online.target
 

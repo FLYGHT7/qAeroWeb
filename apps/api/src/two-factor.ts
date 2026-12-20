@@ -10,7 +10,7 @@ import { acceptablePassword, matchesPassword } from './password.ts'
 import { base32, clearTwoFactor, matchingStep, newRecoveryCodes, newSecret, plainCode } from './totp.ts'
 import type { Vault } from './totp.ts'
 
-const issuer = 'Fligh7 Visor'
+const issuer = 'FLYGHT7 Viewer'
 
 /** Configuración de la verificación en dos pasos de la propia cuenta. */
 export function createTwoFactorRouter(pool: pg.Pool, vault: Vault) {

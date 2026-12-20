@@ -1,6 +1,6 @@
 # Despliegue en la VPS
 
-Ubuntu 24.04 compartido con otros proyectos de Fligh7. Nginx con HTTPS delante, la API en `127.0.0.1:8004` y PostgreSQL en la misma máquina. Sigue el esquema de `arcgis_qOLS`.
+Ubuntu 24.04 compartido con otros proyectos de FLYGHT7. Nginx con HTTPS delante, la API en `127.0.0.1:8004` y PostgreSQL en la misma máquina. Sigue el esquema de `arcgis_qOLS`.
 
 | Elemento | Valor |
 | --- | --- |
@@ -19,13 +19,13 @@ Ubuntu 24.04 compartido con otros proyectos de Fligh7. Nginx con HTTPS delante, 
 
    ```sh
    scp -r deploy vps:visor-deploy
-   ssh -t vps 'sudo bash visor-deploy/install.sh flight7maps.duckdns.org'
+   ssh -t vps 'sudo bash visor-deploy/install.sh flyght7maps.duckdns.org'
    bash deploy/publish.sh
    ssh -t vps 'sudo visor-admin create'
    ssh -t vps 'sudo visor-admin load-demo'
    ```
 
-3. Entra en `https://flight7maps.duckdns.org`, configura la verificación en dos pasos y guarda los códigos de recuperación.
+3. Entra en `https://flyght7maps.duckdns.org`, configura la verificación en dos pasos y guarda los códigos de recuperación.
 4. Copia `VIEWER_SECRET_KEY` de `/etc/visor/visor.env` a un gestor de contraseñas. Sin ella, un respaldo restaurado obliga a configurar de nuevo la verificación de cada cuenta.
 
 `install.sh` se puede repetir: conserva contraseñas y claves. Si Nginx rechaza la configuración, la retira y no toca los otros sitios.

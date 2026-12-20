@@ -1,4 +1,4 @@
-# Fligh7 · Visor web de mapas
+# FLYGHT7 · Visor web de mapas
 
 Visor local de las Fases 1 a 5. React y Vite muestran el mapa de Cesium. La API de Node.js guarda cuentas, permisos, proyectos y capas en PostgreSQL.
 
@@ -111,7 +111,7 @@ npm run build
 curl -fsS http://127.0.0.1:3005/api/health
 ```
 
-Con la API local activa, puedes abrir también la compilación usando `npm exec -w @fligh7/viewer-web -- vite preview --port 4175`.
+Con la API local activa, puedes abrir también la compilación usando `npm exec -w @flyght7/viewer-web -- vite preview --port 4175`.
 
 1. En **Santa Rosa**, desactiva el marcador y cambia de 2D a 3D y de vuelta a 2D. El área azul debe seguir en pantalla y el marcador debe continuar desactivado hasta que lo vuelvas a activar.
 2. En **Honduras Drone Map**, mira Áreas Protegidas en **Layers**. El panel muestra el tamaño recibido, el tiempo de descarga y el tiempo desde la solicitud hasta el render. Las mediciones requieren entrar como Admin. Cambia de proyecto y vuelve tres veces para medir ambos casos con el mismo equipo. Registra la mediana, el navegador y si WebGL está usando la GPU o software.

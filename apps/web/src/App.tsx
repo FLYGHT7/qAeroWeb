@@ -247,7 +247,7 @@ function Workspace({ user, onLogout, onOwnChange }: {
   return (
     <main className={layout}>
       <header className="glass header">
-        <h1>Fligh7 · Visor web</h1>
+        <h1>FLYGHT7 · Visor web</h1>
         {projects.length > 0 && (
           <label className="project-select">
             <span>Proyecto</span>

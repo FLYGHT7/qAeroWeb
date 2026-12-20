@@ -1,4 +1,4 @@
-# Fligh7 · Visor web de mapas
+# FLYGHT7 · Visor web de mapas
 
 Lista de trabajo por fases para `web_viewer_map`, complemento de `arcgis_qOLS`. El visor permitirá preparar proyectos cartográficos a partir de archivos geoespaciales y consultarlos en 2D y 3D. Cada fase tendrá su propio plan cuando toque implementarla.
 
@@ -26,7 +26,7 @@ Lista de trabajo por fases para `web_viewer_map`, complemento de `arcgis_qOLS`. 
 | API | Node.js y TypeScript. La API en el mismo origen maneja sesiones, permisos por proyecto, importaciones y entrega de capas. El servidor aplica permisos tanto al mapa como a sus datos. |
 | Datos | PostgreSQL con base, rol y migraciones propios. Guardar cuentas, proyectos, configuración de capas y metadatos de importación. Definir dónde conservar originales y geometrías normalizadas. Evaluar PostGIS según el volumen y las consultas espaciales requeridas. |
 | Integración | `arcgis_qOLS` conserva el cálculo de superficies. Probar su exportación GeoJSON como una entrada más y verificar la transformación del CRS proyectado y el tratamiento de las alturas. |
-| Producción | VPS Linux de Fligh7 con Nginx, HTTPS y servicio Node administrado por systemd, siguiendo el esquema operativo de los proyectos existentes. |
+| Producción | VPS Linux de FLYGHT7 con Nginx, HTTPS y servicio Node administrado por systemd, siguiendo el esquema operativo de los proyectos existentes. |
 
 ## Fase 0 · Alcance del piloto
 
@@ -90,7 +90,7 @@ Los proyectos nuevos nacen sin capas. El orden, el nombre y el estilo de las cap
 ## Fase 6 · Publicación y despliegue
 
 - [x] Permitir eliminar proyectos desde la interfaz, con confirmación.
-- [ ] Confirmar el repositorio de destino en Fligh7 y subir el código cuando exista una demo útil o una versión terminada. Usar únicamente la cuenta del usuario y su identidad como autor, sin coautoría.
+- [ ] Confirmar el repositorio de destino en FLYGHT7 y subir el código cuando exista una demo útil o una versión terminada. Usar únicamente la cuenta del usuario y su identidad como autor, sin coautoría.
 - [ ] Completar las pruebas de acceso compartido, permisos y rendimiento con el volumen acordado. Documentar el arranque local y cómo crear y compartir un proyecto.
 - [ ] Preparar dominio, servicio y base PostgreSQL del visor en la VPS. Verificar HTTPS, migraciones y el recorrido principal después del despliegue.
 - [ ] Comprobar el respaldo y la restauración de PostgreSQL y la vuelta a la versión anterior de la aplicación.
