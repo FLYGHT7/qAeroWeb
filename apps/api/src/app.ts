@@ -10,10 +10,10 @@ import { createTwoFactorRouter } from './two-factor.ts'
 import { createUsersRouter } from './users.ts'
 
 const pendingMessages = {
-  code: 'Escribe el código de verificación para continuar.',
-  password: 'Cambia tu contraseña temporal para continuar.',
-  setup: 'Configura la verificación en dos pasos para continuar.',
-}
+  code: 'Enter your verification code to continue.',
+  password: 'Change your temporary password to continue.',
+  setup: 'Set up two-step verification to continue.',
+} as const
 
 /** El commit publicado. El instalador lo escribe y lo comprueba después de arrancar. */
 function readRevision(): string | undefined {
@@ -65,7 +65,7 @@ export function createApp(pool: pg.Pool, config: AppConfig) {
   app.use('/api/projects', createProjectsRouter(pool), createLayersRouter(pool))
   app.use('/api/users', requireRole('admin'), createUsersRouter(pool))
   app.use('/api', () => {
-    throw new HttpError(404, 'Ruta no encontrada.')
+    throw new HttpError(404, 'Route not found.')
   })
   app.use(sendError)
   return app

@@ -21,8 +21,8 @@ export async function requireAccess(
       `SELECT ${accessColumn} AS access FROM projects p WHERE p.slug = $3`, [user?.id, user?.role, slug],
     )
     : { rows: [] }
-  if (!user && (!project?.access || needed === 'edit')) throw new HttpError(401, 'Inicia sesión para continuar.')
-  if (!valid || !project?.access) throw new HttpError(404, 'Proyecto no encontrado.')
-  if (needed === 'edit' && project.access !== 'edit') throw new HttpError(403, 'Solo puedes consultar este proyecto.')
+  if (!user && (!project?.access || needed === 'edit')) throw new HttpError(401, 'Sign in to continue.')
+  if (!valid || !project?.access) throw new HttpError(404, 'Project not found.')
+  if (needed === 'edit' && project.access !== 'edit') throw new HttpError(403, 'You can only view this project.')
   return slug
 }

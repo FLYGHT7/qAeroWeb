@@ -3,6 +3,8 @@ import type pg from 'pg'
 import type { Bounds, LayerStyle } from '../../../shared/viewer.ts'
 import { convert } from './convert.ts'
 import { createPool, inTransaction } from './db.ts'
+import { translate } from './messages.ts'
+import type { Message } from './messages.ts'
 import { honduras, hondurasLayers, readSource, santaRosa } from './pilot.ts'
 
 interface SeedLayer {
@@ -12,7 +14,7 @@ interface SeedLayer {
   style: LayerStyle
   geojson: object | string
   /** Archivo del que sale la capa, para conservarlo como en una importación. */
-  source?: { file: string; crs: string; warnings: string[]; original: Buffer }
+  source?: { file: string; crs: string; warnings: Message[]; original: Buffer }
 }
 interface SeedProject { slug: string; name: string; notice?: string; bounds: Bounds; layers: SeedLayer[] }
 
@@ -64,7 +66,7 @@ async function add(db: pg.PoolClient, project: SeedProject): Promise<boolean> {
       const { rows: [created] } = await db.query<{ id: string }>(
         `INSERT INTO imports (project_slug, file_name, format, source_crs, warnings, original)
          VALUES ($1, $2, 'geojson', $3, $4, $5) RETURNING id`,
-        [project.slug, source.file, source.crs, JSON.stringify(source.warnings), source.original],
+        [project.slug, source.file, source.crs, JSON.stringify(source.warnings.map((warning) => translate(warning, 'en'))), source.original],
       )
       importId = created.id
     }

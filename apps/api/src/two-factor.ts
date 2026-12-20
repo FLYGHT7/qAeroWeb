@@ -18,7 +18,7 @@ export function createTwoFactorRouter(pool: pg.Pool, vault: Vault) {
 
   router.use((_req, res, next) => {
     const { pending } = currentUser(res)
-    if (pending === 'code' || pending === 'password') throw new HttpError(403, 'Termina de iniciar sesión para continuar.')
+    if (pending === 'code' || pending === 'password') throw new HttpError(403, 'Finish signing in to continue.')
     next()
   })
 
@@ -28,7 +28,7 @@ export function createTwoFactorRouter(pool: pg.Pool, vault: Vault) {
     await limitAttempts(pool, res, [{ key, maximum: 8 }])
     const { rows: [account] } = await pool.query<{ password_hash: string }>('SELECT password_hash FROM users WHERE id = $1', [id])
     if (!acceptablePassword(password) || !await matchesPassword(password, account?.password_hash)) {
-      throw new HttpError(422, 'La contraseña no es correcta.')
+      throw new HttpError(422, 'The password is incorrect.')
     }
     await pool.query('DELETE FROM login_limits WHERE rate_key = $1', [key])
   }
@@ -65,9 +65,9 @@ export function createTwoFactorRouter(pool: pg.Pool, vault: Vault) {
     const codes = newRecoveryCodes()
     await inTransaction(pool, async (db) => {
       const { rows: [user] } = await db.query<{ totp_pending: string | null }>('SELECT totp_pending FROM users WHERE id = $1 FOR UPDATE', [id])
-      if (!user?.totp_pending) throw new HttpError(409, 'Vuelve a empezar la configuración.')
+      if (!user?.totp_pending) throw new HttpError(409, 'Start the setup again.')
       const step = /^\d{6}$/.test(code) ? matchingStep(vault.open(id, user.totp_pending), code) : undefined
-      if (step === undefined) throw new HttpError(422, 'El código no es correcto. Revisa que la hora del teléfono sea automática.')
+      if (step === undefined) throw new HttpError(422, 'The code is incorrect. Check that your phone sets its time automatically.')
       await db.query('UPDATE users SET totp_secret = totp_pending, totp_pending = NULL, totp_last_step = $2 WHERE id = $1', [id, step])
       await db.query('DELETE FROM recovery_codes WHERE user_id = $1', [id])
       await db.query('INSERT INTO recovery_codes SELECT $1, unnest($2::text[])', [id, codes.map((entry) => vault.hashCode(id, plainCode(entry)))])
@@ -79,7 +79,7 @@ export function createTwoFactorRouter(pool: pg.Pool, vault: Vault) {
 
   router.post('/disable', async (req, res) => {
     const { id, role } = currentUser(res)
-    if (role !== 'viewer') throw new HttpError(403, 'Tu rol exige la verificación en dos pasos.')
+    if (role !== 'viewer') throw new HttpError(403, 'Your role requires two-step verification.')
     await confirmPassword(res, asRecord(req.body).password)
     await inTransaction(pool, (db) => clearTwoFactor(db, id))
     res.sendStatus(204)

@@ -15,13 +15,13 @@ function asBounds(value: unknown): Bounds {
       return [west, south, east, north]
     }
   }
-  throw new HttpError(422, 'El encuadre no es válido.')
+  throw new HttpError(422, 'The map view is not valid.')
 }
 
 function asNotice(value: unknown): string {
   const notice = typeof value === 'string' ? value.replace(/\r\n?/g, '\n').trim() : undefined
   if (notice === undefined || notice.length > 2000 || notice.includes('\0') || !notice.isWellFormed()) {
-    throw new HttpError(422, 'El aviso admite hasta 2000 caracteres.')
+    throw new HttpError(422, 'The notice can have up to 2000 characters.')
   }
   return notice
 }
@@ -42,7 +42,7 @@ export async function readProject(db: Database, user: SessionUser | null, slug: 
     `SELECT p.slug, p.name, ${accessColumn} AS access, ${managerColumn} AS "canManage", p.public, p.bounds, p.notice FROM projects p WHERE p.slug = $3`,
     [user?.id, user?.role, slug],
   )
-  if (!project?.access) throw new HttpError(404, 'Proyecto no encontrado.')
+  if (!project?.access) throw new HttpError(404, 'Project not found.')
   const { rows: layers } = await db.query<LayerSummary>(
     'SELECT id, name, visible, style FROM layers WHERE project_slug = $1 ORDER BY position, id', [slug],
   )
@@ -99,14 +99,14 @@ export function createProjectsRouter(pool: pg.Pool) {
     const bounds = body.bounds === undefined ? null : asBounds(body.bounds)
     const notice = body.notice === undefined ? null : asNotice(body.notice)
     const open = body.public === undefined ? null : body.public
-    if (open !== null && typeof open !== 'boolean') throw new HttpError(422, 'Indica si el proyecto es público.')
-    if (!name && !bounds && notice === null && open === null) throw new HttpError(422, 'Indica qué quieres cambiar.')
+    if (open !== null && typeof open !== 'boolean') throw new HttpError(422, 'Say whether the project is public.')
+    if (!name && !bounds && notice === null && open === null) throw new HttpError(422, 'Say what you want to change.')
     const { rowCount } = await pool.query(
       `UPDATE projects p SET name = COALESCE($4, name), bounds = COALESCE($5, bounds), notice = COALESCE($6, notice), public = COALESCE($7, public)
        WHERE p.slug = $3 AND ($7::boolean IS NULL OR ${managerColumn})`,
       [user.id, user.role, slug, name, bounds, notice, open],
     )
-    if (!rowCount) throw new HttpError(403, 'Solo Admin o quien creó el proyecto puede hacerlo público.')
+    if (!rowCount) throw new HttpError(403, 'Only an Admin or the project creator can change whether it is public.')
     res.json(await readProject(pool, user, slug))
   })
 
@@ -115,7 +115,7 @@ export function createProjectsRouter(pool: pg.Pool) {
     const slug = await requireAccess(pool, user, req.params.slug, 'edit')
     // Las capas, los archivos originales y los accesos se borran con él.
     const { rowCount } = await pool.query(`DELETE FROM projects p WHERE p.slug = $3 AND ${managerColumn}`, [user.id, user.role, slug])
-    if (!rowCount) throw new HttpError(403, 'Solo Admin o quien creó el proyecto puede eliminarlo.')
+    if (!rowCount) throw new HttpError(403, 'Only an Admin or the project creator can delete it.')
     res.sendStatus(204)
   })
 
@@ -124,7 +124,7 @@ export function createProjectsRouter(pool: pg.Pool) {
     const { rows: [layer] } = req.params.id.includes('\0') ? { rows: [] } : await pool.query<{ geojson: string }>(
       'SELECT geojson::text AS geojson FROM layers WHERE project_slug = $1 AND id = $2', [slug, req.params.id],
     )
-    if (!layer) throw new HttpError(404, 'Capa no encontrada en este proyecto.')
+    if (!layer) throw new HttpError(404, 'Layer not found in this project.')
     // El navegador puede conservar la copia, pero la API revisa el permiso antes de cada uso.
     res.set('Cache-Control', 'private, no-cache').type('application/geo+json').send(layer.geojson)
   })
@@ -144,9 +144,9 @@ export function createProjectsRouter(pool: pg.Pool) {
     const slug = await requireAccess(pool, user, req.params.slug, 'edit')
     const { email: input, access } = asRecord(req.body)
     const email = normalizeEmail(input)
-    if (!email) throw new HttpError(422, 'Escribe un correo válido.')
-    if (access !== 'view' && access !== 'edit') throw new HttpError(422, 'Indica un acceso válido.')
-    if (access === 'edit' && user.role !== 'admin') throw new HttpError(403, 'Solo Admin puede asignar editores.')
+    if (!email) throw new HttpError(422, 'Enter a valid email.')
+    if (access !== 'view' && access !== 'edit') throw new HttpError(422, 'Choose a valid access level.')
+    if (access === 'edit' && user.role !== 'admin') throw new HttpError(403, 'Only an Admin can assign editors.')
     // Un WebEditor puede consultar proyectos de otros. Editar sigue siendo solo para ese rol.
     const roles = access === 'edit' ? ['web_editor'] : ['web_editor', 'viewer']
     const member = await inTransaction(pool, async (db) => {
@@ -154,7 +154,7 @@ export function createProjectsRouter(pool: pg.Pool) {
         'SELECT id, name, email FROM users WHERE email = $1 AND role = ANY($2) AND active FOR SHARE', [email, roles],
       )
       if (!account) {
-        throw new HttpError(404, `No hay una cuenta ${access === 'edit' ? 'WebEditor ' : ''}activa con ese correo.`)
+        throw new HttpError(404, access === 'edit' ? 'There is no active WebEditor account with that email.' : 'There is no active account with that email.')
       }
       const { rowCount } = await db.query(
         `INSERT INTO project_access (project_slug, user_id, access) VALUES ($1, $2, $3)
@@ -163,7 +163,7 @@ export function createProjectsRouter(pool: pg.Pool) {
         [slug, account.id, access, user.role === 'admin'],
       )
       // Compartir no le quita la edición a nadie, tampoco a uno mismo.
-      if (!rowCount) throw new HttpError(409, 'Esa cuenta ya puede editar este proyecto.')
+      if (!rowCount) throw new HttpError(409, 'That account can already edit this project.')
       return { ...account, access } satisfies ProjectMember
     })
     res.json(member)
@@ -177,8 +177,8 @@ export function createProjectsRouter(pool: pg.Pool) {
       const { rows: [member] } = await db.query<{ access: Access }>(
         'SELECT access FROM project_access WHERE project_slug = $1 AND user_id = $2 FOR UPDATE', [slug, userId],
       )
-      if (!member) throw new HttpError(404, 'Esa cuenta ya no tiene acceso.')
-      if (member.access === 'edit' && user.role !== 'admin') throw new HttpError(403, 'Solo Admin puede retirar editores.')
+      if (!member) throw new HttpError(404, 'That account no longer has access.')
+      if (member.access === 'edit' && user.role !== 'admin') throw new HttpError(403, 'Only an Admin can remove editors.')
       await db.query('DELETE FROM project_access WHERE project_slug = $1 AND user_id = $2', [slug, userId])
     })
     res.sendStatus(204)

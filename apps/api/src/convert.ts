@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import type { Bounds } from '../../../shared/viewer.ts'
 import { HttpError } from './http.ts'
+import type { Message } from './messages.ts'
 
 export type ImportFormat = 'kml' | 'shapefile' | 'geojson'
 
@@ -21,11 +22,11 @@ export interface ConvertedLayer {
 
 export interface Conversion {
   crs: string
-  warnings: string[]
+  warnings: Message[]
   layers: ConvertedLayer[]
 }
 
-type Output = { error: string; needsEpsg: boolean } |
+type Output = { error: Message; needsEpsg: boolean } |
   (Omit<Conversion, 'layers'> & { layers: (Omit<ConvertedLayer, 'geojson'> & { file: string })[] })
 
 const script = fileURLToPath(new URL('./convert.py', import.meta.url))
@@ -36,7 +37,7 @@ let last: Promise<unknown> = Promise.resolve()
 
 /** Convierte de una en una, para acotar la memoria del servidor. */
 export async function convert(format: ImportFormat, name: string, original: Buffer, epsg?: number): Promise<Conversion> {
-  if (waiting >= maximumWaiting) throw new HttpError(503, 'Hay otras importaciones en curso. Prueba de nuevo en un minuto.')
+  if (waiting >= maximumWaiting) throw new HttpError(503, 'Other imports are in progress. Try again in a minute.')
   waiting++
   const turn = last.then(() => run(format, name, original, epsg))
   last = turn.catch(() => {})
@@ -77,9 +78,11 @@ async function runPython(args: string[]): Promise<Output> {
     return JSON.parse(stdout)
   } catch (error) {
     const { killed, code, stderr } = error as { killed?: boolean; code?: unknown; stderr?: string }
-    if (killed) throw new HttpError(422, `La conversión tardó más de ${seconds} segundos. Simplifica o divide la capa.`)
+    if (killed) throw new HttpError(422, {
+      key: 'The conversion took more than {seconds} seconds. Simplify or split the layer.', params: { seconds },
+    })
     console.error('Falló la conversión de una importación.', stderr || error)
-    if (code === 'ENOENT' || code === 3) throw new HttpError(503, 'El servidor no tiene GDAL para Python. Avisa a quien lo administra.')
-    throw new HttpError(422, 'No se pudo leer el archivo. Comprueba que se abra en otro programa y vuelve a subirlo.')
+    if (code === 'ENOENT' || code === 3) throw new HttpError(503, 'The server does not have GDAL for Python. Let its administrator know.')
+    throw new HttpError(422, 'The file could not be read. Check that it opens in another program and upload it again.')
   }
 }

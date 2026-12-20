@@ -25,7 +25,7 @@ const sessionHours = 8
 const codeMinutes = 10
 /** Solicitudes sin revisar que se aceptan a la vez. Evita que llenen la lista de un Admin. */
 const maximumRequests = 50
-const badCredentials = 'El correo o la contraseña no son correctos.'
+const badCredentials = 'The email or password is incorrect.'
 
 /** Con IPv6 una sola conexión dispone de toda una red /64, así que se cuenta la red. */
 export function addressKey(address = ''): string {
@@ -45,7 +45,7 @@ function readCookie(req: Request, name: string): string | undefined {
 export function protectWrites(origins: readonly string[]): RequestHandler {
   return (req, _res, next) => {
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !origins.includes(req.get('origin') ?? '')) {
-      throw new HttpError(403, 'Envía la solicitud desde el visor.')
+      throw new HttpError(403, 'Send the request from the viewer.')
     }
     next()
   }
@@ -58,13 +58,13 @@ export function optionalUser(res: Response): SessionUser | null {
 
 export function currentUser(res: Response): SessionUser {
   const user = optionalUser(res)
-  if (!user) throw new HttpError(401, 'Inicia sesión para continuar.')
+  if (!user) throw new HttpError(401, 'Sign in to continue.')
   return user
 }
 
 export function requireRole(...roles: Role[]): RequestHandler {
   return (_req, res, next) => {
-    if (!roles.includes(currentUser(res).role)) throw new HttpError(403, 'Tu cuenta no permite esta acción.')
+    if (!roles.includes(currentUser(res).role)) throw new HttpError(403, 'Your account does not allow this action.')
     next()
   }
 }
@@ -139,7 +139,7 @@ export function createAuthentication(pool: pg.Pool, config: AppConfig) {
     // Sin cuenta se calcula igualmente el hash, para no revelar por tiempo si existe.
     if (!await matchesPassword(body.password, account?.password_hash)) throw new HttpError(401, badCredentials)
     // Solo lo sabe quien conoce la contraseña.
-    if (account.requested) throw new HttpError(403, 'Tu cuenta espera la aprobación de un Admin.')
+    if (account.requested) throw new HttpError(403, 'Your account is waiting for an Admin to approve it.')
 
     const { user, token, maxAge } = await inTransaction(pool, async (db) => {
       const { rows: [active] } = await db.query<AccountState>(
@@ -157,12 +157,12 @@ export function createAuthentication(pool: pg.Pool, config: AppConfig) {
   router.post('/register', async (req, res) => {
     const body = asRecord(req.body)
     const email = normalizeEmail(body.email)
-    if (!email) throw new HttpError(422, 'Escribe un correo válido.')
+    if (!email) throw new HttpError(422, 'Enter a valid email.')
     const name = asName(body.name)
     const password = asNewPassword(body.password, { email, name })
     await limitAttempts(pool, res, [{ key: hash(`register:${addressKey(req.ip)}`), maximum: 5, minutes: 60 }])
     const { rows: [{ waiting }] } = await pool.query<{ waiting: number }>('SELECT count(*)::int AS waiting FROM users WHERE requested')
-    if (waiting >= maximumRequests) throw new HttpError(429, 'Hay muchas solicitudes sin revisar. Avisa a un Admin.')
+    if (waiting >= maximumRequests) throw new HttpError(429, 'There are too many unreviewed requests. Let an Admin know.')
     await pool.query(
       `INSERT INTO users (email, name, password_hash, role, active, requested) VALUES ($1, $2, $3, 'web_editor', false, true)
        ON CONFLICT (email) DO NOTHING`,
@@ -174,7 +174,7 @@ export function createAuthentication(pool: pg.Pool, config: AppConfig) {
 
   router.post('/code', async (req, res) => {
     const { id, pending } = currentUser(res)
-    if (pending !== 'code') throw new HttpError(409, 'Esta sesión ya está verificada.')
+    if (pending !== 'code') throw new HttpError(409, 'This session is already verified.')
     const { code } = asRecord(req.body)
     // Quien llega aquí sabe la contraseña. El límite diario evita que pruebe códigos con paciencia.
     const limits = [{ key: hash(`code:${id}`), maximum: 8 }, { key: hash(`code-day:${id}`), maximum: 50, minutes: 24 * 60 }]
@@ -185,8 +185,8 @@ export function createAuthentication(pool: pg.Pool, config: AppConfig) {
          WHERE s.token_hash = $1 AND u.active FOR UPDATE`,
         [res.locals.session],
       )
-      if (!account) throw new HttpError(401, 'Inicia sesión para continuar.')
-      if (!await spendCode(db, vault, id, code)) throw new HttpError(422, 'El código no es correcto o ya se usó.')
+      if (!account) throw new HttpError(401, 'Sign in to continue.')
+      if (!await spendCode(db, vault, id, code)) throw new HttpError(422, 'The code is incorrect or was already used.')
       await db.query('DELETE FROM login_limits WHERE rate_key = ANY($1)', [limits.map(({ key }) => key)])
       return openSession(db, req, account, true)
     })
@@ -204,7 +204,7 @@ export function createAuthentication(pool: pg.Pool, config: AppConfig) {
   router.post('/password', async (req, res) => {
     const user = currentUser(res)
     const body = asRecord(req.body)
-    if (user.pending === 'code') throw new HttpError(403, 'Escribe el código de verificación para continuar.')
+    if (user.pending === 'code') throw new HttpError(403, 'Enter your verification code to continue.')
     const { current } = body
     const key = hash(`password:${user.id}`)
     await limitAttempts(pool, res, [{ key, maximum: 8 }])
@@ -212,16 +212,16 @@ export function createAuthentication(pool: pg.Pool, config: AppConfig) {
       'SELECT password_hash, email, name FROM users WHERE id = $1', [user.id],
     )
     if (!acceptablePassword(current) || !await matchesPassword(current, account?.password_hash)) {
-      throw new HttpError(422, 'La contraseña actual no es correcta.')
+      throw new HttpError(422, 'The current password is incorrect.')
     }
     const password = asNewPassword(body.password, account)
-    if (password === current) throw new HttpError(422, 'La contraseña nueva debe ser distinta de la actual.')
+    if (password === current) throw new HttpError(422, 'The new password must be different from the current one.')
     const next = await passwordHash(password)
     await inTransaction(pool, async (db) => {
       const { rowCount } = await db.query(
         'UPDATE users SET password_hash = $2, must_change_password = false WHERE id = $1 AND password_hash = $3', [user.id, next, account.password_hash],
       )
-      if (!rowCount) throw new HttpError(409, 'La contraseña cambió mientras tanto. Vuelve a iniciar sesión.')
+      if (!rowCount) throw new HttpError(409, 'The password changed in the meantime. Sign in again.')
       await db.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [user.id, res.locals.session])
       await db.query('DELETE FROM login_limits WHERE rate_key = $1', [key])
     })

@@ -28,9 +28,15 @@ except ImportError as missing:
     sys.exit(MISSING_GDAL)
 
 
+def message(key, **params):
+    """Un texto para la persona que importa. La API lo traduce con spanish.ts."""
+    return {"key": key, "params": params}
+
+
 class ImportProblem(Exception):
-    def __init__(self, message, needs_epsg=False):
-        super().__init__(message)
+    def __init__(self, key, needs_epsg=False, **params):
+        super().__init__(key)
+        self.message = message(key, **params)
         self.needs_epsg = needs_epsg
 
 
@@ -39,7 +45,7 @@ def spatial_reference(epsg):
     try:
         reference.ImportFromEPSG(epsg)
     except RuntimeError:
-        raise ImportProblem(f"No se reconoce el código EPSG:{epsg}.", needs_epsg=True)
+        raise ImportProblem("The code EPSG:{epsg} is not recognized.", needs_epsg=True, epsg=epsg)
     return reference
 
 
@@ -51,7 +57,7 @@ def crs_label(reference):
             code = reference.GetAuthorityCode(None)
         except RuntimeError:
             pass
-    return f"EPSG:{code}" if code else reference.GetName() or "Sin nombre"
+    return f"EPSG:{code}" if code else reference.GetName() or "?"
 
 
 # --- Lectores. Cada uno da (nombre, CRS, color, [(atributos, geometría OGR o None)]) ---
@@ -71,11 +77,11 @@ def read_geojson(path, name, epsg, warnings):
     try:
         data = json.loads(path.read_bytes().decode("utf-8-sig"), parse_constant=reject)
     except UnicodeDecodeError:
-        raise ImportProblem("El GeoJSON no está en UTF-8. Guárdalo con esa codificación y vuelve a subirlo.")
+        raise ImportProblem("The GeoJSON is not in UTF-8. Save it with that encoding and upload it again.")
     except json.JSONDecodeError as error:
-        raise ImportProblem(f"El GeoJSON está mal formado en la línea {error.lineno}, columna {error.colno}.")
+        raise ImportProblem("The GeoJSON is malformed at line {line}, column {column}.", line=error.lineno, column=error.colno)
     except (ValueError, RecursionError):
-        raise ImportProblem("El GeoJSON contiene valores que no son válidos.")
+        raise ImportProblem("The GeoJSON contains values that are not valid.")
 
     kind = data.get("type") if isinstance(data, dict) else None
     if kind == "FeatureCollection" and isinstance(data.get("features"), list):
@@ -85,7 +91,7 @@ def read_geojson(path, name, epsg, warnings):
     elif isinstance(kind, str) and geometry_from(data):
         features = [{"properties": {}, "geometry": data}]
     else:
-        raise ImportProblem("El archivo no es un GeoJSON: falta una FeatureCollection, un Feature o una geometría.")
+        raise ImportProblem("The file is not GeoJSON: it has no FeatureCollection, Feature or geometry.")
 
     declared = data.get("crs")
     if epsg:
@@ -103,7 +109,7 @@ def read_geojson(path, name, epsg, warnings):
             reference = spatial_reference(4326)
         else:
             raise ImportProblem(
-                "El GeoJSON declara un sistema de coordenadas que no se reconoce. Indica su código EPSG.", needs_epsg=True)
+                "The GeoJSON declares a coordinate system that is not recognized. Enter its EPSG code.", needs_epsg=True)
 
     def rows():
         for feature in features:
@@ -197,16 +203,16 @@ def open_kml(path):
             entries = [entry for entry in archive.infolist() if entry.filename.lower().endswith(".kml")
                        and "__MACOSX" not in entry.filename and not entry.is_dir()]
             if not entries:
-                raise ImportProblem("El KMZ no contiene ningún archivo .kml.")
+                raise ImportProblem("The KMZ does not contain any .kml file.")
             entry = min(entries, key=lambda entry: (entry.filename.lower() != "doc.kml", entry.filename.count("/")))
             if entry.file_size > MAX_UNPACKED:
-                raise ImportProblem("El contenido del KMZ supera 100 MB. Divide o simplifica la capa.")
+                raise ImportProblem("The KMZ contents exceed 100 MB. Split or simplify the layer.")
             return io.BytesIO(archive.read(entry))
     except (RuntimeError, NotImplementedError):
-        raise ImportProblem("El KMZ tiene contraseña o usa una compresión que no se admite.")
+        raise ImportProblem("The KMZ has a password or uses an unsupported compression.")
     except (zipfile.BadZipFile, zlib.error, EOFError, OSError, ValueError) as error:
         print(error, file=sys.stderr)
-        raise ImportProblem("El KMZ está dañado. Vuelve a exportarlo.")
+        raise ImportProblem("The KMZ is damaged. Export it again.")
 
 
 def read_kml(path, name, epsg, warnings):
@@ -215,11 +221,11 @@ def read_kml(path, name, epsg, warnings):
         root = ElementTree.parse(source).getroot()
     except ElementTree.ParseError as error:
         line, column = error.position
-        raise ImportProblem(f"El KML está mal formado en la línea {line}, columna {column + 1}.")
+        raise ImportProblem("The KML is malformed at line {line}, column {column}.", line=line, column=column + 1)
     except (LookupError, ValueError):
-        raise ImportProblem("No se reconoce la codificación del KML. Guárdalo en UTF-8 y vuelve a subirlo.")
+        raise ImportProblem("The KML encoding is not recognized. Save it as UTF-8 and upload it again.")
     if local(root) != "kml":
-        raise ImportProblem("El archivo no es un KML.")
+        raise ImportProblem("The file is not KML.")
 
     styles = {}
     maps = {}
@@ -238,7 +244,7 @@ def read_kml(path, name, epsg, warnings):
         if kind in ("kml", "Document", "Folder") and children(element, "Placemark"):
             folders.append(element)
     if ignored:
-        warnings.append(f"No se importan los enlaces ni las imágenes del KML ({', '.join(sorted(ignored))}).")
+        warnings.append(message("Links and images in the KML are not imported ({kinds}).", kinds=", ".join(sorted(ignored))))
 
     def color_of(placemark):
         for style in children(placemark, "Style"):
@@ -258,15 +264,15 @@ def unpack_shapefiles(path, folder):
     try:
         archive = zipfile.ZipFile(path)
     except zipfile.BadZipFile:
-        raise ImportProblem("El archivo no es un ZIP válido.")
+        raise ImportProblem("The file is not a valid ZIP.")
     with archive:
         entries = [entry for entry in archive.infolist() if not entry.is_dir()]
         for entry in entries:
             parts = PurePosixPath(entry.filename.replace("\\", "/"))
             if parts.is_absolute() or ".." in parts.parts or re.match(r"[A-Za-z]:", entry.filename):
-                raise ImportProblem("El ZIP contiene rutas que salen de su carpeta. Vuelve a comprimir solo los archivos.")
+                raise ImportProblem("The ZIP contains paths outside its folder. Compress only the files again.")
         if sum(entry.file_size for entry in entries) > MAX_UNPACKED:
-            raise ImportProblem("El contenido del ZIP supera 100 MB. Divide o simplifica la capa.")
+            raise ImportProblem("The ZIP contents exceed 100 MB. Split or simplify the layer.")
 
         files = {}
         for entry in entries:
@@ -276,20 +282,20 @@ def unpack_shapefiles(path, folder):
         sources = [(stem, PurePosixPath(entry.filename.replace("\\", "/")).stem)
                    for (stem, suffix), entry in files.items() if suffix == ".shp"]
         if not sources:
-            raise ImportProblem("El ZIP no contiene ningún archivo .shp.")
+            raise ImportProblem("The ZIP does not contain any .shp file.")
         for index, (stem, title) in enumerate(sources):
             missing = [suffix for suffix in (".shx", ".dbf") if (stem, suffix) not in files]
             if missing:
-                raise ImportProblem(f"Falta {' y '.join(title + suffix for suffix in missing)} en el ZIP.")
+                raise ImportProblem("Missing from the ZIP: {files}.", files=", ".join(title + suffix for suffix in missing))
             for suffix in (".shp", ".shx", ".dbf", ".prj", ".cpg"):
                 if entry := files.get((stem, suffix)):
                     try:
                         (folder / f"source-{index}{suffix}").write_bytes(archive.read(entry))
                     except (RuntimeError, NotImplementedError):
-                        raise ImportProblem("El ZIP tiene contraseña o usa una compresión que no se admite.")
+                        raise ImportProblem("The ZIP has a password or uses an unsupported compression.")
                     except (zipfile.BadZipFile, EOFError, OSError, ValueError) as error:
                         print(error, file=sys.stderr)
-                        raise ImportProblem("El ZIP está dañado. Vuelve a comprimir los archivos.")
+                        raise ImportProblem("The ZIP is damaged. Compress the files again.")
             yield title, folder / f"source-{index}.shp", (stem, ".cpg") in files
 
 
@@ -300,13 +306,13 @@ def read_shapefile(path, name, epsg, warnings):
             layer = dataset.GetLayer(0)
         except RuntimeError as error:
             print(error, file=sys.stderr)
-            raise ImportProblem(f"No se pudo abrir {title}.shp. El archivo está dañado.")
+            raise ImportProblem("{title}.shp could not be opened. The file is damaged.", title=title)
         reference = spatial_reference(epsg) if epsg else layer.GetSpatialRef()
         if reference is None:
             raise ImportProblem(
-                f"{title} no trae un .prj con su sistema de coordenadas. Indica su código EPSG.", needs_epsg=True)
+                "{title} has no .prj with its coordinate system. Enter its EPSG code.", needs_epsg=True, title=title)
         if not has_encoding:
-            warnings.append(f"{title} no trae un archivo .cpg. Revisa que las tildes se lean bien.")
+            warnings.append(message("{title} has no .cpg file. Check that accented letters read correctly.", title=title))
 
         def rows():
             try:
@@ -315,7 +321,7 @@ def read_shapefile(path, name, epsg, warnings):
                     yield json.loads(feature.ExportToJson())["properties"], geometry and geometry.Clone()
             except RuntimeError as error:
                 print(error, file=sys.stderr)
-                raise ImportProblem(f"{title} tiene registros dañados y no se pudo leer completo.")
+                raise ImportProblem("{title} has damaged records and could not be read in full.", title=title)
         yield title, reference, None, rows()
         del layer, dataset
 
@@ -369,12 +375,13 @@ def convert_layer(name, reference, rows, output, asked_epsg):
     for system in (reference, target):
         system.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
     out_of_range = ImportProblem(
-        f"Las coordenadas de {name} no corresponden a EPSG:{asked_epsg}. Revisa el código." if asked_epsg else
-        f"Las coordenadas de {name} no son longitud y latitud. Indica el código EPSG en que están.", needs_epsg=True)
+        "The coordinates of {name} do not match EPSG:{epsg}. Check the code." if asked_epsg else
+        "The coordinates of {name} are not longitude and latitude. Enter their EPSG code.",
+        needs_epsg=True, name=name, epsg=asked_epsg)
     try:
         transform = None if reference.IsSame(target) else osr.CoordinateTransformation(reference, target)
     except RuntimeError:
-        raise ImportProblem(f"No se puede convertir el sistema de coordenadas de {name}. Indica su código EPSG.", needs_epsg=True)
+        raise ImportProblem("The coordinate system of {name} cannot be converted. Enter its EPSG code.", needs_epsg=True, name=name)
 
     count = repaired = skipped = 0
     has_heights = False
@@ -401,7 +408,7 @@ def convert_layer(name, reference, rows, output, asked_epsg):
                               ensure_ascii=False, separators=(",", ":"))
             size += len(text)
             if size > MAX_UNPACKED:
-                raise ImportProblem(f"{name} es demasiado grande para el visor. Simplifica sus geometrías o divídela.")
+                raise ImportProblem("{name} is too large for the viewer. Simplify its geometries or split it.", name=name)
             file.write("," + text if count else text)
             count += 1
             repaired += fixed
@@ -421,17 +428,17 @@ def convert(kind, path, name, folder, epsg):
         file = f"layer-{len(layers)}.json"
         result = convert_layer(title, reference, rows, folder / file, epsg)
         if not result["features"]:
-            warnings.append(f"{title} no tiene elementos que se puedan dibujar y no se creó.")
+            warnings.append(message("{title} has no features that can be drawn and was not created.", title=title))
             continue
         if len(layers) == MAX_LAYERS:
-            raise ImportProblem(f"El archivo tiene más de {MAX_LAYERS} capas. Divídelo en varios.")
+            raise ImportProblem("The file has more than {maximum} layers. Split it into several files.", maximum=MAX_LAYERS)
         if label not in systems:
             systems.append(label)
         layers.append({"name": title, "color": color, "file": file, **result})
     if not layers:
-        raise ImportProblem("El archivo no tiene elementos que se puedan dibujar.")
+        raise ImportProblem("The file has no features that can be drawn.")
     if any(layer["heights"] for layer in layers):
-        warnings.append("Las alturas se guardaron con los datos. El mapa dibuja las capas sobre el suelo.")
+        warnings.append(message("Heights were kept with the data. The map draws the layers on the ground."))
     return {"crs": ", ".join(systems), "warnings": warnings, "layers": layers}
 
 
@@ -445,9 +452,9 @@ def main():
     try:
         result = convert(kind, path, name, folder, epsg)
     except ImportProblem as problem:
-        result = {"error": str(problem), "needsEpsg": problem.needs_epsg}
+        result = {"error": problem.message, "needsEpsg": problem.needs_epsg}
     except MemoryError:
-        result = {"error": "El archivo es demasiado grande para convertirlo. Simplifica o divide la capa.", "needsEpsg": False}
+        result = {"error": message("The file is too large to convert. Simplify or split the layer."), "needsEpsg": False}
     print(json.dumps(result))
 
 

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import type pg from 'pg'
+import { spanish } from '../src/spanish.ts'
 import { addProject, freshDatabase, grant, startApi } from './support.ts'
 import type { Client } from './support.ts'
 
@@ -78,7 +79,7 @@ test('KML keeps heights, attributes, folders and its first color', async () => {
   const reply = await upload('demo.kml', sample('demo.kml'))
   assert.equal(reply.status, 201, JSON.stringify(reply.body))
   assert.equal(reply.body.project.layers[0].style.color, '#00a2ff')
-  assert.match(reply.body.warnings.join(), /alturas/)
+  assert.match(reply.body.warnings.join(), /Heights were kept/)
   const [line] = (await geojson('muestra-ficticia-flyght7')).features
   assert.deepEqual(line.geometry.coordinates, [[-86.315, 15.275, 100], [-86.295, 15.29, 120], [-86.275, 15.305, 140]])
 
@@ -143,27 +144,27 @@ test('the qOLS export lands on its runway', async () => {
 
 test('damaged and unsafe files explain what to fix and leave nothing behind', async () => {
   const cases: [string, string | Buffer, RegExp][] = [
-    ['a.zip', without('demo.dbf'), /Falta demo\.dbf/],
-    ['a.zip', without('demo.dbf', 'demo.shx'), /Falta demo\.shx y demo\.dbf/],
-    ['a.zip', without('demo.shp'), /ningún archivo \.shp/],
-    ['a.zip', zip("for name, data in files.items(): out.writestr('../' + name, data)"), /rutas/],
+    ['a.zip', without('demo.dbf'), /Missing from the ZIP: demo\.dbf/],
+    ['a.zip', without('demo.dbf', 'demo.shx'), /Missing from the ZIP: demo\.shx, demo\.dbf/],
+    ['a.zip', without('demo.shp'), /any \.shp file/],
+    ['a.zip', zip("for name, data in files.items(): out.writestr('../' + name, data)"), /paths/],
     ['a.zip', zip("out.writestr('a.shp', bytes(101 * 1024 * 1024))"), /100 MB/],
-    ['a.zip', zip("for name, data in files.items(): out.writestr(name, b'roto' if name.endswith('.shp') else data)"), /dañad/],
-    ['a.zip', 'no es un zip', /ZIP válido/],
-    ['a.kml', '<kml><Document><Placemark></kml>', /mal formado en la línea 1/],
-    ['a.kml', '<html/>', /no es un KML/],
-    ['a.kml', '<kml><Document/></kml>', /no tiene elementos/],
-    ['a.geojson', '{"type": "FeatureCollection",\n "features": [}', /línea 2/],
-    ['a.geojson', '{"hola": 1}', /no es un GeoJSON/],
-    ['a.geojson', '[]', /no es un GeoJSON/],
-    ['a.geojson', '{"type":"FeatureCollection","features":[]}', /no tiene elementos/],
+    ['a.zip', zip("for name, data in files.items(): out.writestr(name, b'roto' if name.endswith('.shp') else data)"), /damaged/],
+    ['a.zip', 'no es un zip', /valid ZIP/],
+    ['a.kml', '<kml><Document><Placemark></kml>', /malformed at line 1/],
+    ['a.kml', '<html/>', /is not KML/],
+    ['a.kml', '<kml><Document/></kml>', /no features/],
+    ['a.geojson', '{"type": "FeatureCollection",\n "features": [}', /line 2/],
+    ['a.geojson', '{"hola": 1}', /is not GeoJSON/],
+    ['a.geojson', '[]', /is not GeoJSON/],
+    ['a.geojson', '{"type":"FeatureCollection","features":[]}', /no features/],
     ['a.geojson', Buffer.from([0x7b, 0xff, 0xfe]), /UTF-8/],
-    ['a.geojson', sample('demo.kml'), /mal formado/],
-    ['a.geojson', JSON.stringify(collection(point([1, 1], { a: '\0' }))), /caracteres/],
-    ['a.geojson', '', /vacío/],
-    ['a.shp', 'x', /en un ZIP/],
-    ['a.gpx', 'x', /KML, KMZ, GeoJSON/],
-    ['sinextension', 'x', /KML, KMZ, GeoJSON/],
+    ['a.geojson', sample('demo.kml'), /malformed/],
+    ['a.geojson', JSON.stringify(collection(point([1, 1], { a: '\0' }))), /characters/],
+    ['a.geojson', '', /empty/],
+    ['a.shp', 'x', /as a ZIP/],
+    ['a.gpx', 'x', /KML, KMZ or GeoJSON/],
+    ['sinextension', 'x', /KML, KMZ or GeoJSON/],
   ]
   for (const [name, body, message] of cases) {
     const reply = await upload(name, body)
@@ -175,6 +176,24 @@ test('damaged and unsafe files explain what to fix and leave nothing behind', as
   assert.equal((await upload('bomba.kml', bomb)).status, 422)
   assert.equal((await pool.query('SELECT 1 FROM imports')).rowCount, 0)
   assert.equal((await pool.query('SELECT 1 FROM layers')).rowCount, 1)
+})
+
+test('messages are in English, or in Spanish when asked', async () => {
+  const name = `/api/projects/mapa/imports?name=`
+  const broken = () => Buffer.from(without('demo.dbf'))
+  assert.equal((await send('POST', `${name}a.zip`, broken())).body.error, 'Missing from the ZIP: demo.dbf.')
+  for (const language of ['es', 'es-HN,es;q=0.9']) {
+    assert.equal((await send('POST', `${name}a.zip`, broken(), { 'accept-language': language })).body.error, 'En el ZIP falta: demo.dbf.')
+  }
+  const kml = await send('POST', `${name}demo.kml`, Buffer.from(sample('demo.kml')), { 'accept-language': 'es' })
+  assert.match(kml.body.warnings.join(), /alturas/)
+  assert.equal((await send('GET', '/api/nada', undefined, { 'accept-language': 'fr' })).body.error, 'Route not found.')
+
+  // El tipado no ve lo que escribe convert.py: cada texto debe tener traducción.
+  const script = readFileSync(new URL('../src/convert.py', import.meta.url), 'utf8')
+  const keys = [...script.matchAll(/^.*"([A-Z{][^"]+\.)".*$/gm)].filter(([line]) => !line.includes('"""')).map(([, key]) => key)
+  assert.ok(keys.length > 30, `${keys.length}`)
+  assert.deepEqual(keys.filter((key) => !Object.hasOwn(spanish, key)), [])
 })
 
 test('layers can be renamed, styled, hidden, reordered and deleted', async () => {
@@ -282,9 +301,9 @@ for name in ${JSON.stringify(names)}: out.writestr(name, kml if 'otro' not in na
   assert.deepEqual(await geojson(packed.body.layers[0].id), await geojson(plain.body.layers[0].id))
   assert.equal((await upload('demo.kmz', kmz('carpeta/mapa.kml', 'carpeta/mas/otro.kml'))).status, 201)
   for (const [body, message] of [
-    [kmz('foto.png'), /no contiene ningún archivo \.kml/],
-    [kmz('doc.kml').subarray(0, 300), /mal formado|dañado/],
-    [zip(`out.writestr('doc.kml', b' ' * (101 * 1024 * 1024))`), /supera 100 MB/],
+    [kmz('foto.png'), /does not contain any \.kml/],
+    [kmz('doc.kml').subarray(0, 300), /malformed|damaged/],
+    [zip(`out.writestr('doc.kml', b' ' * (101 * 1024 * 1024))`), /exceed 100 MB/],
   ] as const) {
     const reply = await upload('malo.kmz', body)
     assert.equal(reply.status, 422)

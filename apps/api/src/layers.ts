@@ -9,6 +9,7 @@ import { convert } from './convert.ts'
 import type { ImportFormat } from './convert.ts'
 import { inTransaction } from './db.ts'
 import { asName, asRecord, HttpError } from './http.ts'
+import { languageOf, translate } from './messages.ts'
 import { readProject, slugFor } from './projects.ts'
 
 const formats: Record<string, ImportFormat> = { kml: 'kml', kmz: 'kml', zip: 'shapefile', geojson: 'geojson', json: 'geojson' }
@@ -20,22 +21,22 @@ function asFile(value: unknown): { fileName: string; name: string; format: Impor
   const format = extension && Object.hasOwn(formats, extension.toLowerCase()) ? formats[extension.toLowerCase()] : undefined
   if (format) return { fileName, name: name.slice(0, 120), format }
   if (/^(shp|shx|dbf|prj|cpg)$/i.test(extension)) {
-    throw new HttpError(422, 'Sube el Shapefile en un ZIP con sus archivos .shp, .shx, .dbf y .prj.')
+    throw new HttpError(422, 'Upload the Shapefile as a ZIP with its .shp, .shx, .dbf and .prj files.')
   }
-  throw new HttpError(422, 'Sube un archivo KML, KMZ, GeoJSON o un Shapefile en ZIP.')
+  throw new HttpError(422, 'Upload a KML, KMZ or GeoJSON file, or a zipped Shapefile.')
 }
 
 function asEpsg(value: unknown): number | undefined {
   if (value === undefined) return undefined
   if (typeof value === 'string' && /^\d{4,6}$/.test(value)) return Number(value)
-  throw new HttpError(422, 'Escribe solo el número del código EPSG, por ejemplo 32616.', { needsEpsg: true })
+  throw new HttpError(422, 'Enter only the number of the EPSG code, for example 32616.', { needsEpsg: true })
 }
 
 const maximumColors = 20
 const maximumText = 200
 
 function asColor(value: unknown): string {
-  if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value)) throw new HttpError(422, 'El color no es válido.')
+  if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value)) throw new HttpError(422, 'The color is not valid.')
   return value.toLowerCase()
 }
 
@@ -45,19 +46,23 @@ const isText = (value: unknown): value is string =>
 
 function asValueColors(value: unknown): LayerStyle['by'] {
   const { field, colors } = asRecord(value)
-  if (!isText(field)) throw new HttpError(422, 'Elige el atributo que da color a la capa.')
+  if (!isText(field)) throw new HttpError(422, 'Choose the attribute that colors the layer.')
   if (!Array.isArray(colors) || !colors.length || colors.length > maximumColors) {
-    throw new HttpError(422, `Indica entre 1 y ${maximumColors} valores con su color.`)
+    throw new HttpError(422, {
+      key: 'Provide between 1 and {maximum} values with their color.', params: { maximum: maximumColors },
+    })
   }
   const entries = colors.map((entry): ValueColor => {
     const { value, color, label: input = '' } = asRecord(entry)
-    if (!isText(value)) throw new HttpError(422, 'Un valor del atributo no es válido.')
+    if (!isText(value)) throw new HttpError(422, 'An attribute value is not valid.')
     const label = typeof input === 'string' ? input.trim() : input
-    if (label !== '' && !isText(label)) throw new HttpError(422, `Los textos de la leyenda admiten hasta ${maximumText} caracteres.`)
+    if (label !== '' && !isText(label)) throw new HttpError(422, {
+        key: 'Legend texts can have up to {maximum} characters.', params: { maximum: maximumText },
+      })
     return { value, color: asColor(color), ...(label && { label }) }
   })
   if (new Set(entries.map(({ value }) => value)).size !== entries.length) {
-    throw new HttpError(422, 'Hay un valor del atributo repetido.')
+    throw new HttpError(422, 'An attribute value is repeated.')
   }
   return { field, colors: entries }
 }
@@ -66,19 +71,19 @@ function asStyle(value: unknown): LayerStyle {
   const { color: input, fillOpacity, outline: border, icon: symbol, by } = asRecord(value)
   const color = asColor(input)
   if (typeof fillOpacity !== 'number' || !(fillOpacity >= 0 && fillOpacity <= 1)) {
-    throw new HttpError(422, 'La opacidad debe estar entre 0 y 1.')
+    throw new HttpError(422, 'Opacity must be between 0 and 1.')
   }
   const outline = outlines.find((entry) => entry === border)
-  if (!outline) throw new HttpError(422, 'El contorno no es válido.')
+  if (!outline) throw new HttpError(422, 'The outline is not valid.')
   const icon = layerIcons.find((entry) => entry === symbol)
-  if (symbol !== undefined && !icon) throw new HttpError(422, 'El icono no es válido.')
+  if (symbol !== undefined && !icon) throw new HttpError(422, 'The icon is not valid.')
   return { color, fillOpacity, outline, ...(icon && { icon }), ...(by !== undefined && { by: asValueColors(by) }) }
 }
 
 /** Evita que dos cambios simultáneos dejen posiciones o identificadores repetidos. */
 async function lockProject(db: pg.PoolClient, slug: string) {
   const { rowCount } = await db.query('SELECT 1 FROM projects WHERE slug = $1 FOR UPDATE', [slug])
-  if (!rowCount) throw new HttpError(404, 'Proyecto no encontrado.')
+  if (!rowCount) throw new HttpError(404, 'Project not found.')
 }
 
 /** Importaciones y cambios de capas. Todo requiere permiso de edición. */
@@ -93,10 +98,11 @@ export function createLayersRouter(pool: pg.Pool) {
 
   router.post('/:slug/imports', requireEdit, raw({ type: () => true, limit: '25mb' }), async (req, res) => {
     const user = currentUser(res)
+    const language = languageOf(req)
     const slug: string = res.locals.slug
     const { fileName, name, format } = asFile(req.query.name)
     const epsg = asEpsg(req.query.epsg)
-    if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(422, 'El archivo está vacío.')
+    if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(422, 'The file is empty.')
     const original = req.body
     const converted = await convert(format, name, original, epsg)
 
@@ -107,7 +113,7 @@ export function createLayersRouter(pool: pg.Pool) {
       const { rows: [{ id: importId }] } = await db.query<{ id: string }>(
         `INSERT INTO imports (project_slug, file_name, format, source_crs, warnings, original, created_by)
          VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-        [slug, fileName, format, converted.crs, JSON.stringify(converted.warnings), original, user.id],
+        [slug, fileName, format, converted.crs, JSON.stringify(converted.warnings.map((warning) => translate(warning, 'en'))), original, user.id],
       )
       const { rows } = await db.query<{ id: string }>('SELECT id FROM layers WHERE project_slug = $1', [slug])
       const used = new Set(rows.map(({ id }) => id))
@@ -130,11 +136,11 @@ export function createLayersRouter(pool: pg.Pool) {
         )
         layers.push({ id, name: layer.name, features: layer.features, repaired: layer.repaired, skipped: layer.skipped, bounds: layer.bounds })
       }
-      return { project: await readProject(db, user, slug), layers, crs: converted.crs, warnings: converted.warnings }
+      return { project: await readProject(db, user, slug), layers, crs: converted.crs, warnings: converted.warnings.map((warning) => translate(warning, language)) }
     }).catch((error: unknown) => {
       // jsonb no admite el carácter nulo ni secuencias Unicode incompletas.
       if (error instanceof Error && 'code' in error && ['22P02', '22P05', '22021'].includes(String(error.code))) {
-        throw new HttpError(422, 'Los atributos del archivo tienen caracteres que no se pueden guardar.')
+        throw new HttpError(422, 'The file has attributes with characters that cannot be stored.')
       }
       throw error
     })
@@ -144,13 +150,13 @@ export function createLayersRouter(pool: pg.Pool) {
   router.put('/:slug/layers/order', requireEdit, async (req, res) => {
     const slug: string = res.locals.slug
     const { ids } = asRecord(req.body)
-    if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) throw new HttpError(422, 'El orden no es válido.')
+    if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) throw new HttpError(422, 'The order is not valid.')
     const project = await inTransaction(pool, async (db) => {
       await lockProject(db, slug)
       const { rows } = await db.query<{ id: string }>('SELECT id FROM layers WHERE project_slug = $1', [slug])
       const wanted = new Set(ids)
       if (wanted.size !== ids.length || rows.length !== ids.length || !rows.every(({ id }) => wanted.has(id))) {
-        throw new HttpError(409, 'Las capas cambiaron mientras tanto. Recarga el proyecto.')
+        throw new HttpError(409, 'The layers changed in the meantime. Reload the project.')
       }
       await db.query(
         `UPDATE layers l SET position = o.position - 1
@@ -167,7 +173,7 @@ export function createLayersRouter(pool: pg.Pool) {
     const slug: string = res.locals.slug
     const id = layerId(req.params.id)
     const { rowCount } = await pool.query('SELECT 1 FROM layers WHERE project_slug = $1 AND id = $2', [slug, id])
-    if (!rowCount) throw new HttpError(404, 'Esta capa ya no existe en el proyecto.')
+    if (!rowCount) throw new HttpError(404, 'This layer no longer exists in the project.')
     // trim_scale escribe los números como JavaScript: 5.0 es "5". Los atributos con textos largos no sirven para clasificar.
     const { rows } = await pool.query<LayerField>(
       `WITH entries AS (
@@ -199,14 +205,14 @@ export function createLayersRouter(pool: pg.Pool) {
     const name = body.name === undefined ? null : asName(body.name)
     const style = body.style === undefined ? null : asStyle(body.style)
     const visible = body.visible === undefined ? null : body.visible
-    if (visible !== null && typeof visible !== 'boolean') throw new HttpError(422, 'La visibilidad no es válida.')
-    if (name === null && style === null && visible === null) throw new HttpError(422, 'Indica qué quieres cambiar.')
+    if (visible !== null && typeof visible !== 'boolean') throw new HttpError(422, 'The visibility is not valid.')
+    if (name === null && style === null && visible === null) throw new HttpError(422, 'Say what you want to change.')
     const { rowCount } = await pool.query(
       `UPDATE layers SET name = COALESCE($3, name), style = COALESCE($4, style), visible = COALESCE($5, visible)
        WHERE project_slug = $1 AND id = $2`,
       [slug, layerId(req.params.id), name, style, visible],
     )
-    if (!rowCount) throw new HttpError(404, 'Esta capa ya no existe en el proyecto.')
+    if (!rowCount) throw new HttpError(404, 'This layer no longer exists in the project.')
     res.json(await readProject(pool, currentUser(res), slug))
   })
 
@@ -217,7 +223,7 @@ export function createLayersRouter(pool: pg.Pool) {
       const { rows: [layer] } = await db.query<{ import_id: string | null }>(
         'DELETE FROM layers WHERE project_slug = $1 AND id = $2 RETURNING import_id', [slug, layerId(req.params.id)],
       )
-      if (!layer) throw new HttpError(404, 'Esta capa ya no existe en el proyecto.')
+      if (!layer) throw new HttpError(404, 'This layer no longer exists in the project.')
       // El original se borra con la última de sus capas.
       await db.query(
         'DELETE FROM imports i WHERE i.id = $1 AND NOT EXISTS (SELECT 1 FROM layers WHERE import_id = i.id)', [layer.import_id],
@@ -231,6 +237,6 @@ export function createLayersRouter(pool: pg.Pool) {
 }
 
 function layerId(value: unknown): string {
-  if (typeof value !== 'string' || value.includes('\0')) throw new HttpError(404, 'Esta capa ya no existe en el proyecto.')
+  if (typeof value !== 'string' || value.includes('\0')) throw new HttpError(404, 'This layer no longer exists in the project.')
   return value
 }

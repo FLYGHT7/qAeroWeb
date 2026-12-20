@@ -31,6 +31,6 @@ export async function limitAttempts(pool: pg.Pool, res: Response, limits: Limit[
   if (!wait) return
   res.set('Retry-After', String(wait))
   throw new HttpError(429, wait > 600
-    ? 'Demasiados intentos en un día. Espera unas horas o pide ayuda a un Admin.'
-    : 'Demasiados intentos. Espera diez minutos y vuelve a probar.')
+    ? 'Too many attempts in one day. Wait a few hours or ask an Admin for help.'
+    : 'Too many attempts. Wait ten minutes and try again.')
 }

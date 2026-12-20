@@ -19,11 +19,11 @@ const letters = (text: string) => text.normalize('NFD').toLowerCase().replace(/[
 
 /** Comprueba una contraseña nueva. Los inicios de sesión no pasan por aquí. */
 export function asNewPassword(input: unknown, owner: { email: string; name: string }): string {
-  if (!acceptablePassword(input)) throw new HttpError(422, 'Usa una contraseña de al menos 12 caracteres.')
+  if (!acceptablePassword(input)) throw new HttpError(422, 'Use a password of at least 12 characters.')
   const words = letters(input)
   const own = [owner.email, owner.email.split('@')[0], owner.name].map(letters)
   if (new Set(input).size < 5 || /^[\d\s\W]*$/.test(input) || predictable.has(words) || (words && own.includes(words))) {
-    throw new HttpError(422, 'Esa contraseña es fácil de adivinar. Usa varias palabras, que no sean solo el nombre o el correo.')
+    throw new HttpError(422, 'That password is easy to guess. Use several words, not just the name or email.')
   }
   return input
 }
