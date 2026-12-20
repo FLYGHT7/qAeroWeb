@@ -27,7 +27,10 @@ El visor pide iniciar sesión. Para crear el primer Admin, escribe `VIEWER_ADMIN
 npm run admin:create
 ```
 
-Si ya hay un Admin, el comando no cambia nada. Las demás cuentas se crean desde **Cuenta → Usuarios** con una contraseña temporal que cada persona debe cambiar al entrar.
+Si ya hay un Admin, el comando no cambia nada. Las demás personas tienen dos caminos:
+
+- **Registrarse** con **Crear cuenta** en la pantalla de inicio. Quedan como WebEditor y no pueden entrar hasta que un Admin las aprueba en **Cuenta → Usuarios**. El correo no se comprueba, así que hay que aprobar solo a quien se conoce. Se aceptan 5 registros por hora desde una dirección y 50 solicitudes sin revisar. El registro responde lo mismo si el correo ya tenía cuenta.
+- **Recibir la cuenta de un Admin**, con una contraseña temporal que deben cambiar al entrar.
 
 ### Verificación en dos pasos
 
@@ -43,8 +46,8 @@ Es obligatoria para Admin y WebEditor, y opcional para Viewer. Al entrar por pri
 
 | Rol | Proyectos | Compartir |
 | --- | --- | --- |
-| Admin | Ve y edita todos. | Da consulta a cuentas Viewer y edición a cuentas WebEditor. |
-| WebEditor | Crea proyectos y edita los suyos y los que Admin le asigne. | Da y retira consulta a cuentas Viewer, por correo. |
+| Admin | Ve y edita todos. | Da consulta a cualquier cuenta y edición a cuentas WebEditor. |
+| WebEditor | Crea proyectos y edita los suyos y los que Admin le asigne. Los que otro editor le comparte solo los consulta. | Da y retira consulta a otras cuentas, por correo. |
 | Viewer | Consulta los que le compartan. | No. |
 
 - La regla de permisos está en `apps/api/src/access.ts` y la usan todas las rutas, incluido el GeoJSON. Un proyecto sin acceso responde 404, igual que uno inexistente.

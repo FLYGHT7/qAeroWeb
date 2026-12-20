@@ -65,7 +65,7 @@ test('every project route applies the same permission', async () => {
     ['GET', '/api/projects/propio/access', undefined,             [401, 200, 200, 403, 404]],
     ['GET', '/api/projects/ajeno/access', undefined,              [401, 200, 404, 404, 404]],
     ['POST', '/api/projects/propio/access', { email: 'viewer@visor.test', access: 'view' }, [401, 200, 200, 403, 404]],
-    ['POST', '/api/projects/ajeno/access', { email: 'editor@visor.test', access: 'view' }, [401, 404, 404, 404, 404]],
+    ['POST', '/api/projects/ajeno/access', { email: 'nadie@visor.test', access: 'view' }, [401, 404, 404, 404, 404]],
     ['DELETE', `/api/projects/propio/access/${unknown}`, undefined, [401, 404, 404, 403, 404]],
     ['DELETE', `/api/projects/ajeno/access/${unknown}`, undefined, [401, 404, 404, 404, 404]],
     ['GET', '/api/users', undefined,                              [401, 200, 403, 403, 403]],
@@ -155,7 +155,6 @@ test('only Admin assigns editors, and access must match the role of the account'
   const second = await api.account('web_editor', 'segundo@visor.test')
   const path = '/api/projects/propio/access'
   assert.equal((await editor.send('POST', path, { email: second.email, access: 'edit' })).status, 403)
-  assert.equal((await editor.send('POST', path, { email: second.email, access: 'view' })).status, 404)
   assert.equal((await admin.send('POST', path, { email: viewer.email, access: 'edit' })).status, 404)
   assert.equal((await admin.send('POST', path, { email: viewer.email, access: 'root' })).status, 422)
   assert.equal((await admin.send('POST', path, { email: second.email, access: 'edit' })).status, 200)
@@ -175,6 +174,81 @@ test('a demoted editor can only view, and does not regain editing when promoted 
   assert.equal((await editor.send('GET', '/api/projects/propio')).status, 401)
   await api.signIn(editor.send, editor.email)
   assert.equal((await editor.send('GET', '/api/projects/propio')).body.access, 'view')
+})
+
+test('an editor can share with another editor, who only views that project', async () => {
+  const { admin, editor } = await cast()
+  const guest = await api.account('web_editor', 'invitado@visor.test')
+  const access = '/api/projects/propio/access'
+  assert.equal((await guest.send('GET', '/api/projects/propio')).status, 404)
+  assert.equal((await editor.send('POST', access, { email: guest.email, access: 'view' })).status, 200)
+  const { body: project } = await guest.send('GET', '/api/projects/propio')
+  assert.deepEqual([project.access, project.canDelete], ['view', false])
+  assert.equal((await guest.send('PATCH', '/api/projects/propio', { name: 'Cambio' })).status, 403)
+  assert.equal((await guest.send('DELETE', '/api/projects/propio')).status, 403)
+  assert.equal((await guest.send('POST', access, { email: 'otro@visor.test', access: 'view' })).status, 403)
+  assert.equal((await guest.send('POST', '/api/projects', { name: 'Mío', bounds: [-88, 15, -87, 16] })).body.access, 'edit')
+
+  // Compartir para consulta no retira la edición, ni a uno mismo ni a otro editor.
+  assert.equal((await editor.send('POST', access, { email: editor.email, access: 'view' })).status, 409)
+  await admin.send('POST', access, { email: guest.email, access: 'edit' })
+  assert.equal((await editor.send('POST', access, { email: guest.email, access: 'view' })).status, 409)
+  assert.equal((await guest.send('GET', '/api/projects/propio')).body.access, 'edit')
+})
+
+test('a registered person enters only after an Admin approves', async () => {
+  const admin = await api.account('admin', 'admin@visor.test')
+  const send = api.client()
+  const person = { name: 'Marta', email: 'Marta@visor.test', password: 'una frase larga y propia', role: 'admin', active: true }
+  const reply = await send('POST', '/api/auth/register', person)
+  assert.deepEqual([reply.status, reply.headers.getSetCookie()], [202, []])
+
+  assert.equal((await send('POST', '/api/auth/login', person)).status, 403)
+  assert.equal((await send('POST', '/api/auth/login', { ...person, password: 'otra frase distinta' })).status, 401)
+  const [request] = (await admin.send('GET', '/api/users')).body
+  assert.deepEqual([request.email, request.role, request.active, request.requested], ['marta@visor.test', 'web_editor', false, true])
+  // Mientras espera no se le puede compartir nada.
+  await addProject(pool, 'mapa')
+  assert.equal((await admin.send('POST', '/api/projects/mapa/access', { email: request.email, access: 'view' })).status, 404)
+
+  const approved = await admin.send('PATCH', `/api/users/${request.id}`, { active: true })
+  assert.deepEqual([approved.body.active, approved.body.requested], [true, false])
+  assert.equal((await send('POST', '/api/auth/login', person)).body.user.pending, 'setup')
+  assert.equal((await send('GET', '/api/projects')).status, 403)
+  // Una cuenta aprobada ya no se puede borrar como solicitud.
+  assert.equal((await admin.send('DELETE', `/api/users/${request.id}`)).status, 404)
+})
+
+test('registering does not reveal or change an existing account', async () => {
+  const viewer = await api.account('viewer', 'viewer@visor.test')
+  const reply = await api.client()('POST', '/api/auth/register', { name: 'Otra', email: viewer.email, password: 'una frase larga y propia' })
+  assert.equal(reply.status, 202)
+  assert.equal((await viewer.send('GET', '/api/auth/session')).body.user.name, viewer.email)
+  assert.equal((await api.client()('POST', '/api/auth/login', { email: viewer.email, password })).status, 200)
+  assert.equal((await pool.query('SELECT 1 FROM users')).rowCount, 1)
+})
+
+test('registrations are limited, and only Admin can review them', async () => {
+  const { admin, editor, anonymous } = await cast()
+  const register = (email: string, extra = {}) =>
+    anonymous.send('POST', '/api/auth/register', { name: 'Persona', email, password: 'una frase larga y propia', ...extra })
+  assert.equal((await register('mal')).status, 422)
+  assert.equal((await register('a@visor.test', { password: 'corta' })).status, 422)
+  assert.equal((await register('a@visor.test', { name: ' ' })).status, 422)
+  for (let count = 1; count <= 5; count++) assert.equal((await register(`p${count}@visor.test`)).status, 202)
+  assert.equal((await register('p6@visor.test')).status, 429)
+
+  const [request] = (await admin.send('GET', '/api/users')).body
+  for (const { send } of [editor, anonymous]) {
+    assert.ok([401, 403].includes((await send('PATCH', `/api/users/${request.id}`, { active: true })).status))
+    assert.ok([401, 403].includes((await send('DELETE', `/api/users/${request.id}`)).status))
+  }
+  assert.equal((await admin.send('DELETE', `/api/users/${request.id}`)).status, 204)
+  assert.equal((await admin.send('DELETE', `/api/users/${editor.id}`)).status, 404)
+
+  await pool.query('TRUNCATE login_limits')
+  await pool.query("INSERT INTO users (email, name, password_hash, role, active, requested) SELECT 'lleno' || n, 'x', 'x', 'web_editor', false, true FROM generate_series(1, 50) n")
+  assert.equal((await register('p7@visor.test')).status, 429)
 })
 
 test('expired sessions and deactivated accounts lose access at once', async () => {
@@ -206,7 +280,7 @@ test('Admin creates accounts and resets passwords', async () => {
   const input = { email: 'Nueva@Visor.test', name: 'Nueva', role: 'viewer', password }
   const created = await admin.send('POST', '/api/users', input)
   assert.equal(created.status, 201)
-  assert.deepEqual(Object.keys(created.body).sort(), ['active', 'email', 'id', 'name', 'role', 'twoFactor'])
+  assert.deepEqual(Object.keys(created.body).sort(), ['active', 'email', 'id', 'name', 'requested', 'role', 'twoFactor'])
   assert.equal((await admin.send('POST', '/api/users', input)).status, 409)
   for (const bad of [{ email: 'x' }, { name: '' }, { role: 'root' }, { password: 'corta' }]) {
     assert.equal((await admin.send('POST', '/api/users', { ...input, email: 'b@visor.test', ...bad })).status, 422)

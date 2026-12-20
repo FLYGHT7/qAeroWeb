@@ -13,6 +13,8 @@ export interface SessionUser {
 export interface Account extends Omit<SessionUser, 'pending'> {
   email: string
   active: boolean
+  /** Se registró y espera la aprobación de un Admin. */
+  requested: boolean
   twoFactor: boolean
 }
 

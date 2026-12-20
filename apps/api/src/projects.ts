@@ -143,19 +143,23 @@ export function createProjectsRouter(pool: pg.Pool) {
     if (!email) throw new HttpError(422, 'Escribe un correo válido.')
     if (access !== 'view' && access !== 'edit') throw new HttpError(422, 'Indica un acceso válido.')
     if (access === 'edit' && user.role !== 'admin') throw new HttpError(403, 'Solo Admin puede asignar editores.')
-    const role = access === 'edit' ? 'web_editor' : 'viewer'
+    // Un WebEditor puede consultar proyectos de otros. Editar sigue siendo solo para ese rol.
+    const roles = access === 'edit' ? ['web_editor'] : ['web_editor', 'viewer']
     const member = await inTransaction(pool, async (db) => {
       const { rows: [account] } = await db.query<Omit<ProjectMember, 'access'>>(
-        'SELECT id, name, email FROM users WHERE email = $1 AND role = $2 AND active FOR SHARE', [email, role],
+        'SELECT id, name, email FROM users WHERE email = $1 AND role = ANY($2) AND active FOR SHARE', [email, roles],
       )
       if (!account) {
-        throw new HttpError(404, `No hay una cuenta ${access === 'edit' ? 'WebEditor' : 'Viewer'} activa con ese correo.`)
+        throw new HttpError(404, `No hay una cuenta ${access === 'edit' ? 'WebEditor ' : ''}activa con ese correo.`)
       }
-      await db.query(
+      const { rowCount } = await db.query(
         `INSERT INTO project_access (project_slug, user_id, access) VALUES ($1, $2, $3)
-         ON CONFLICT (project_slug, user_id) DO UPDATE SET access = EXCLUDED.access`,
-        [slug, account.id, access],
+         ON CONFLICT (project_slug, user_id) DO UPDATE SET access = EXCLUDED.access
+         WHERE $4 OR project_access.access = 'view'`,
+        [slug, account.id, access, user.role === 'admin'],
       )
+      // Compartir no le quita la edición a nadie, tampoco a uno mismo.
+      if (!rowCount) throw new HttpError(409, 'Esa cuenta ya puede editar este proyecto.')
       return { ...account, access } satisfies ProjectMember
     })
     res.json(member)

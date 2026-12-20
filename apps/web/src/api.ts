@@ -37,7 +37,7 @@ async function write<T>(method: string, path: string, body?: unknown): Promise<T
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
-  return res.status === 204 ? undefined as T : res.json()
+  return res.status === 204 || res.status === 202 ? undefined as T : res.json()
 }
 
 const projectPath = (slug: string) => `/api/projects/${encodeURIComponent(slug)}`
@@ -45,6 +45,8 @@ const projectPath = (slug: string) => `/api/projects/${encodeURIComponent(slug)}
 export const getSession = (signal: AbortSignal) => read<{ user: SessionUser | null }>('/api/auth/session', signal)
 export const login = (email: string, password: string) =>
   write<{ user: SessionUser }>('POST', '/api/auth/login', { email, password })
+export const register = (account: { name: string; email: string; password: string }) =>
+  write<void>('POST', '/api/auth/register', account)
 export const logout = () => write<void>('POST', '/api/auth/logout')
 export const changePassword = (current: string, password: string) =>
   write<void>('POST', '/api/auth/password', { current, password })
@@ -91,3 +93,4 @@ export const createAccount = (account: { name: string; email: string; role: Role
   write<Account>('POST', '/api/users', account)
 export const updateAccount = (id: string, changes: { role?: Role; active?: boolean; password?: string; resetTwoFactor?: true }) =>
   write<Account>('PATCH', `/api/users/${id}`, changes)
+export const rejectAccount = (id: string) => write<void>('DELETE', `/api/users/${id}`)

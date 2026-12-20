@@ -7,7 +7,7 @@ import { asName, asRecord, asUuid, HttpError, normalizeEmail } from './http.ts'
 import { asNewPassword, passwordHash } from './password.ts'
 import { clearTwoFactor } from './totp.ts'
 
-const columns = 'id, name, email, role, active, totp_secret IS NOT NULL AS "twoFactor"'
+const columns = 'id, name, email, role, active, requested, totp_secret IS NOT NULL AS "twoFactor"'
 
 function asRole(value: unknown): Role {
   if (value === 'admin' || value === 'web_editor' || value === 'viewer') return value
@@ -18,7 +18,7 @@ export function createUsersRouter(pool: pg.Pool) {
   const router = Router()
 
   router.get('/', async (_req, res) => {
-    const { rows } = await pool.query<Account>(`SELECT ${columns} FROM users ORDER BY active DESC, name, email`)
+    const { rows } = await pool.query<Account>(`SELECT ${columns} FROM users ORDER BY requested DESC, active DESC, name, email`)
     res.json(rows)
   })
 
@@ -68,6 +68,7 @@ export function createUsersRouter(pool: pg.Pool) {
       if (resetTwoFactor) await clearTwoFactor(db, id)
       const { rows: [changed] } = await db.query<Account>(
         `UPDATE users SET role = COALESCE($2, role), active = COALESCE($3, active),
+           requested = requested AND $3 IS NOT TRUE,
            password_hash = COALESCE($4, password_hash),
            must_change_password = CASE WHEN $4::text IS NULL THEN must_change_password ELSE $5 END
          WHERE id = $1 RETURNING ${columns}`,
@@ -82,6 +83,13 @@ export function createUsersRouter(pool: pg.Pool) {
       return changed
     })
     res.json(account)
+  })
+
+  // Solo se borran solicitudes. Una cuenta que ya se usó se desactiva.
+  router.delete('/:id', async (req, res) => {
+    const { rowCount } = await pool.query('DELETE FROM users WHERE id = $1 AND requested', [asUuid(req.params.id)])
+    if (!rowCount) throw new HttpError(404, 'Esa solicitud ya no está pendiente.')
+    res.sendStatus(204)
   })
 
   return router

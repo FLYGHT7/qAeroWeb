@@ -1,10 +1,39 @@
 import { useEffect, useState } from 'react'
 import type { Account, Role, SessionUser } from '../../../shared/viewer.ts'
-import { changePassword, createAccount, listAccounts, login, logout, updateAccount } from './api.ts'
+import { changePassword, createAccount, listAccounts, login, logout, register, rejectAccount, updateAccount } from './api.ts'
 import { ActionForm, EmailField, Field, messageOf, NewPasswordField, Panel, roleNames } from './forms.tsx'
 import { CodeForm, TwoFactorForm, TwoFactorSection } from './TwoFactor.tsx'
 
+function Register({ onBack }: { onBack: () => void }) {
+  const [sent, setSent] = useState(false)
+  return (
+    <main className="login">
+      <div className="glass card">
+        <h1>{sent ? 'Solicitud enviada' : 'Crear cuenta'}</h1>
+        {sent ? (
+          <p role="status">Un Admin revisará tu cuenta. Cuando la apruebe, entra con tu correo y tu contraseña. Si ya tenías cuenta, sigue igual que antes.</p>
+        ) : (
+          <>
+            <p>Podrás crear tus propios mapas y ver los que te compartan.</p>
+            <ActionForm label="Crear cuenta" submit="Crear cuenta" action={async (data) => {
+              await register({ name: String(data.get('name')), email: String(data.get('email')), password: String(data.get('password')) })
+              setSent(true)
+            }}>
+              <Field label="Nombre" name="name" maxLength={120} autoComplete="name" autoFocus />
+              <EmailField autoComplete="username" />
+              <NewPasswordField label="Contraseña" />
+            </ActionForm>
+          </>
+        )}
+        <button type="button" onClick={onBack}>Volver a iniciar sesión</button>
+      </div>
+    </main>
+  )
+}
+
 export function Login({ onLogin }: { onLogin: (user: SessionUser) => void }) {
+  const [registering, setRegistering] = useState(false)
+  if (registering) return <Register onBack={() => setRegistering(false)} />
   return (
     <main className="login">
       <div className="glass card">
@@ -16,6 +45,7 @@ export function Login({ onLogin }: { onLogin: (user: SessionUser) => void }) {
           <EmailField autoComplete="username" autoFocus enterKeyHint="next" />
           <Field label="Contraseña" name="password" type="password" autoComplete="current-password" enterKeyHint="go" />
         </ActionForm>
+        <button type="button" onClick={() => setRegistering(true)}>Crear cuenta</button>
       </div>
     </main>
   )
@@ -88,6 +118,46 @@ export function AccountPanel({ user, onClose, onLogout, onOpenUsers }: {
   )
 }
 
+function Requests({ accounts, onApproved, onRejected }: {
+  accounts: Account[]; onApproved: (account: Account) => void; onRejected: (id: string) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true)
+    setError('')
+    try {
+      await action()
+    } catch (reason) {
+      setError(messageOf(reason))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section>
+      <h3>Solicitudes</h3>
+      <p>Nadie ha comprobado estos correos. Aprueba solo a quien conozcas.</p>
+      <ul className="entries">
+        {accounts.map((account) => (
+          <li key={account.id}>
+            <span>{account.name}<small>{account.email}</small></span>
+            <div className="row">
+              <button type="button" className="primary" disabled={busy} aria-label={`Aprobar a ${account.name}`}
+                onClick={() => void run(async () => onApproved(await updateAccount(account.id, { active: true })))}>Aprobar</button>
+              <button type="button" disabled={busy} aria-label={`Rechazar a ${account.name}`}
+                onClick={() => void run(async () => { await rejectAccount(account.id); onRejected(account.id) })}>Rechazar</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {error && <p className="error" role="alert">{error}</p>}
+    </section>
+  )
+}
+
 const RoleField = ({ value }: { value: Role }) => (
   <label className="field">Rol
     <select name="role" defaultValue={value}>
@@ -102,6 +172,9 @@ export function UsersPanel({ user, onClose, onOwnChange }: {
   const [accounts, setAccounts] = useState<Account[] | null>(null)
   const [error, setError] = useState('')
 
+  const requests = accounts?.filter(({ requested }) => requested) ?? []
+  const replace = (saved: Account) => setAccounts((current) => current!.map((entry) => entry.id === saved.id ? saved : entry))
+
   useEffect(() => {
     const abort = new AbortController()
     void listAccounts(abort.signal).then(setAccounts).catch((reason) => {
@@ -114,8 +187,12 @@ export function UsersPanel({ user, onClose, onOwnChange }: {
     <Panel id="users" title="Usuarios" onClose={onClose}>
       {error && <p className="error" role="alert">{error}</p>}
       {!error && !accounts && <p role="status">Cargando cuentas…</p>}
+      {requests.length > 0 && (
+        <Requests accounts={requests} onApproved={replace}
+          onRejected={(id) => setAccounts((current) => current!.filter((entry) => entry.id !== id))} />
+      )}
       <ul className="entries">
-        {accounts?.map((account) => (
+        {accounts?.filter(({ requested }) => !requested).map((account) => (
           <li key={account.id}>
             <details>
               <summary>
@@ -135,7 +212,7 @@ export function UsersPanel({ user, onClose, onOwnChange }: {
                 if (!Object.keys(changes).length) return 'No hay cambios.'
                 const saved = await updateAccount(account.id, changes)
                 form.querySelector<HTMLInputElement>('[name=password]')!.value = ''
-                setAccounts((current) => current!.map((entry) => entry.id === saved.id ? saved : entry))
+                replace(saved)
                 if (account.id === user.id) onOwnChange()
                 return 'Cuenta guardada.'
               }}>

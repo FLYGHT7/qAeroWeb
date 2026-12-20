@@ -67,11 +67,11 @@ function Members({ slug, isAdmin }: { slug: string; isAdmin: boolean }) {
         setMembers((current) => [...(current ?? []).filter(({ id }) => id !== member.id), member])
         return `${member.name} ya tiene acceso.`
       }}>
-        <EmailField label="Correo de la cuenta" autoComplete="off" />
+        <EmailField label="Correo de la cuenta" autoComplete="off" hint={isAdmin ? undefined : 'Podrá ver el proyecto, pero no editarlo.'} />
         {isAdmin && (
           <label className="field">Acceso
             <select name="access" defaultValue="view">
-              <option value="view">Consultar (cuenta Viewer)</option>
+              <option value="view">Consultar</option>
               <option value="edit">Editar (cuenta WebEditor)</option>
             </select>
           </label>

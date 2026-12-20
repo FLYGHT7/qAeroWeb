@@ -5,7 +5,7 @@ import type { CookieOptions, Request, RequestHandler, Response } from 'express'
 import type pg from 'pg'
 import type { Role, SessionUser } from '../../../shared/viewer.ts'
 import { inTransaction } from './db.ts'
-import { asRecord, HttpError, normalizeEmail } from './http.ts'
+import { asName, asRecord, HttpError, normalizeEmail } from './http.ts'
 import { hash, limitAttempts } from './limits.ts'
 import { acceptablePassword, asNewPassword, matchesPassword, passwordHash } from './password.ts'
 import { createVault, spendCode } from './totp.ts'
@@ -23,6 +23,8 @@ export interface AppConfig {
 const sessionHours = 8
 /** Lo que dura la entrada con la contraseña correcta mientras falta el código. */
 const codeMinutes = 10
+/** Solicitudes sin revisar que se aceptan a la vez. Evita que llenen la lista de un Admin. */
+const maximumRequests = 50
 const badCredentials = 'El correo o la contraseña no son correctos.'
 
 /** Con IPv6 una sola conexión dispone de toda una red /64, así que se cuenta la red. */
@@ -126,11 +128,13 @@ export function createAuthentication(pool: pg.Pool, config: AppConfig) {
       { key: hash(`address:${address}`), maximum: 40 }, { key: ownKey, maximum: 8 }, { key: hash(`email:${email}`), maximum: 100 },
     ])
 
-    const { rows: [account] } = await pool.query<{ id: string; password_hash: string }>(
-      'SELECT id, password_hash FROM users WHERE email = $1 AND active', [email],
+    const { rows: [account] } = await pool.query<{ id: string; password_hash: string; requested: boolean }>(
+      'SELECT id, password_hash, requested FROM users WHERE email = $1 AND (active OR requested)', [email],
     )
     // Sin cuenta se calcula igualmente el hash, para no revelar por tiempo si existe.
     if (!await matchesPassword(body.password, account?.password_hash)) throw new HttpError(401, badCredentials)
+    // Solo lo sabe quien conoce la contraseña.
+    if (account.requested) throw new HttpError(403, 'Tu cuenta espera la aprobación de un Admin.')
 
     const { user, token, maxAge } = await inTransaction(pool, async (db) => {
       const { rows: [active] } = await db.query<AccountState>(
@@ -143,6 +147,24 @@ export function createAuthentication(pool: pg.Pool, config: AppConfig) {
     })
     res.cookie(cookieName, token, { ...cookieOptions, maxAge })
     res.json({ user })
+  })
+
+  router.post('/register', async (req, res) => {
+    const body = asRecord(req.body)
+    const email = normalizeEmail(body.email)
+    if (!email) throw new HttpError(422, 'Escribe un correo válido.')
+    const name = asName(body.name)
+    const password = asNewPassword(body.password, { email, name })
+    await limitAttempts(pool, res, [{ key: hash(`register:${addressKey(req.ip)}`), maximum: 5, minutes: 60 }])
+    const { rows: [{ waiting }] } = await pool.query<{ waiting: number }>('SELECT count(*)::int AS waiting FROM users WHERE requested')
+    if (waiting >= maximumRequests) throw new HttpError(429, 'Hay muchas solicitudes sin revisar. Avisa a un Admin.')
+    await pool.query(
+      `INSERT INTO users (email, name, password_hash, role, active, requested) VALUES ($1, $2, $3, 'web_editor', false, true)
+       ON CONFLICT (email) DO NOTHING`,
+      [email, name, await passwordHash(password)],
+    )
+    // La respuesta es la misma si el correo ya tenía cuenta, para no revelar quién usa el visor.
+    res.sendStatus(202)
   })
 
   router.post('/code', async (req, res) => {
