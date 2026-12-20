@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { ViewerProject } from '../../../shared/viewer.ts'
 import { deleteProject } from './api.ts'
 import { messageOf } from './forms.tsx'
+import { t } from './language.ts'
 
 export function DeleteProject({ project, onDeleted }: { project: ViewerProject; onDeleted: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -23,19 +24,20 @@ export function DeleteProject({ project, onDeleted }: { project: ViewerProject; 
 
   return (
     <section>
-      <h3>Eliminar proyecto</h3>
-      <p>Se borra para todas las personas que tienen acceso.</p>
-      <div><button type="button" className="danger" onClick={() => { setError(''); dialog.current?.showModal() }}>Eliminar proyecto…</button></div>
+      <h3>{t('Delete project')}</h3>
+      <p>{t('It is deleted for everyone who has access.')}</p>
+      <div><button type="button" className="danger" onClick={() => { setError(''); dialog.current?.showModal() }}>{t('Delete project…')}</button></div>
       <dialog ref={dialog} className="glass notice-dialog" aria-labelledby="delete-title" aria-describedby="delete-text"
         onCancel={(event) => { if (busy) event.preventDefault() }}>
-        <h2 id="delete-title">¿Eliminar «{project.name}»?</h2>
+        <h2 id="delete-title">{t('Delete “{name}”?', { name: project.name })}</h2>
         <p id="delete-text">
-          Se borrarán {count === 1 ? 'su capa' : `sus ${count} capas`}, los archivos originales y los accesos compartidos. No se puede deshacer.
+          {count === 1 ? t('Its layer, the original files and the shared access will be deleted. This cannot be undone.')
+            : t('Its {count} layers, the original files and the shared access will be deleted. This cannot be undone.', { count })}
         </p>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="row">
-          <button type="button" autoFocus disabled={busy} onClick={() => dialog.current?.close()}>Cancelar</button>
-          <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>{busy ? 'Un momento…' : 'Eliminar'}</button>
+          <button type="button" autoFocus disabled={busy} onClick={() => dialog.current?.close()}>{t('Cancel')}</button>
+          <button type="button" className="danger" disabled={busy} onClick={() => void remove()}>{busy ? t('One moment…') : t('Delete')}</button>
         </div>
       </dialog>
     </section>

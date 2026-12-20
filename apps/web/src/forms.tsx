@@ -1,11 +1,12 @@
 import { useId, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 import type { Role } from '../../../shared/viewer.ts'
+import { t } from './language.ts'
 
 export const roleNames: Record<Role, string> = { admin: 'Admin', web_editor: 'WebEditor', viewer: 'Viewer' }
 
 export const messageOf = (error: unknown) =>
-  error instanceof Error && error.name !== 'TypeError' ? error.message : 'No hay conexión con la API del visor.'
+  error instanceof Error && error.name !== 'TypeError' ? error.message : t('The viewer API cannot be reached.')
 
 export function Field({ label, hint, ...input }: { label: string; hint?: string } & ComponentProps<'input'>) {
   const id = useId()
@@ -19,13 +20,13 @@ export function Field({ label, hint, ...input }: { label: string; hint?: string 
 }
 
 export const EmailField = (props: Partial<ComponentProps<typeof Field>>) => (
-  <Field label="Correo" name="email" type="email" maxLength={254} autoCapitalize="none" spellCheck={false} {...props} />
+  <Field label={t('Email')} name="email" type="email" maxLength={254} autoCapitalize="none" spellCheck={false} {...props} />
 )
 
 export const NewPasswordField = ({ label, required = true }: { label: string; required?: boolean }) => (
   <Field
     label={label} name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128}
-    required={required} hint="Al menos 12 caracteres."
+    required={required} hint={t('At least 12 characters.')}
   />
 )
 
@@ -65,7 +66,7 @@ export function ActionForm({ label, submit, children, action, resetOnSuccess }: 
       }}
     >
       {children}
-      <button type="submit" className="primary" disabled={busy}>{busy ? 'Un momento…' : submit}</button>
+      <button type="submit" className="primary" disabled={busy}>{busy ? t('One moment…') : submit}</button>
       <p className={result?.error ? 'result error' : 'result'} role="status">{result?.text}</p>
     </form>
   )
@@ -76,7 +77,7 @@ export function Panel({ id, title, onClose, children }: {
 }) {
   return (
     <aside className="glass panel" id={id} aria-label={title} tabIndex={-1}>
-      <header><h2>{title}</h2><button type="button" onClick={onClose}>Cerrar</button></header>
+      <header><h2>{title}</h2><button type="button" onClick={onClose}>{t('Close')}</button></header>
       <div className="panel-body">{children}</div>
     </aside>
   )

@@ -6,9 +6,10 @@ import type { Feature, LayerReport } from './map-types.ts'
 import { maximumResults } from './search.ts'
 import type { search } from './search.ts'
 import { isLight } from './symbology.ts'
+import { formatNumber, t } from './language.ts'
 
-const number = new Intl.NumberFormat('es', { maximumFractionDigits: 1 })
-const seconds = (ms: number) => `${number.format(ms / 1000)} s`
+const oneDecimal = (value: number) => formatNumber(value, { maximumFractionDigits: 1 })
+const seconds = (ms: number) => `${oneDecimal(ms / 1000)} s`
 
 function Symbol({ color, icon }: { color: string; icon?: LayerIcon }) {
   if (!icon) return <i className="swatch" style={{ background: color }} aria-hidden="true" />
@@ -32,7 +33,7 @@ function Legend({ style: { color, by, icon }, name, others }: { style: LayerStyl
     <div className="legend">
       {/* Con textos propios, el nombre técnico del atributo sobra. */}
       {by.colors.some(({ label }) => !label) && <small>{by.field}</small>}
-      <ul aria-label={`Leyenda de ${name}`}>
+      <ul aria-label={t('Legend of {name}', { name })}>
         {by.colors.map((entry) => (
           <li key={entry.value}><Symbol color={entry.color} icon={icon} /><span>{entry.label ?? entry.value}</span></li>
         ))}
@@ -55,20 +56,20 @@ export function LayersPanel({ layers, enabled, reports, showMetrics, find, onTog
   const { results, total } = find(deferred)
 
   return (
-    <Panel id="layers" title="Layers" onClose={onClose}>
-      {layers.length === 0 ? <p>Este proyecto aún no tiene capas.</p> : (
+    <Panel id="layers" title={t('Layers')} onClose={onClose}>
+      {layers.length === 0 ? <p>{t('This project has no layers yet.')}</p> : (
         <div className="field">
-          <label htmlFor="layer-search">Buscar en las capas encendidas</label>
+          <label htmlFor="layer-search">{t('Search the visible layers')}</label>
           <input id="layer-search" type="search" value={query} maxLength={100} autoComplete="off" spellCheck={false}
-            placeholder="Nombre, código, departamento…" onChange={(event) => setQuery(event.currentTarget.value)} />
+            placeholder={t('Name, code, region…')} onChange={(event) => setQuery(event.currentTarget.value)} />
         </div>
       )}
       {deferred && (
         <div className="picks">
           <small role="status">
-            {total === 0 ? 'Sin resultados. Puede estar en una capa apagada.'
-              : total > maximumResults ? `Primeros ${maximumResults} de ${total} resultados`
-                : total === 1 ? '1 resultado' : `${total} resultados`}
+            {total === 0 ? t('No results. It may be in a hidden layer.')
+              : total > maximumResults ? t('First {shown} of {total} results', { shown: maximumResults, total })
+                : total === 1 ? t('1 result') : t('{count} results', { count: total })}
           </small>
           {results.map(({ feature, title, where }) => (
             <button key={`${feature.layerId}:${feature.index}`} type="button" onClick={() => onFound(feature)}>
@@ -90,12 +91,12 @@ export function LayersPanel({ layers, enabled, reports, showMetrics, find, onTog
                 <span>{layer.name}</span>
               </label>
               {visible && <Legend style={layer.style} name={layer.name} others={report?.state === 'ready' && report.hasOthers} />}
-              {visible && report?.state === 'loading' && <small role="status">Cargando…</small>}
+              {visible && report?.state === 'loading' && <small role="status">{t('Loading…')}</small>}
               {visible && report?.state === 'error' && (
-                <small className="error" role="alert">{report.message} Desactiva y vuelve a activar la capa para reintentar.</small>
+                <small className="error" role="alert">{report.message} {t('Turn the layer off and on to try again.')}</small>
               )}
               {visible && showMetrics && report?.state === 'ready' && (
-                <small>{number.format(report.bytes / 1000)} kB · Descarga {seconds(report.downloadMs)} · Dibujada en {seconds(report.renderMs)}</small>
+                <small>{oneDecimal(report.bytes / 1000)} kB · {t('Downloaded in {time}', { time: seconds(report.downloadMs) })} · {t('Drawn in {time}', { time: seconds(report.renderMs) })}</small>
               )}
             </li>
           )

@@ -90,7 +90,7 @@ Los proyectos nuevos nacen sin capas. El orden, el nombre y el estilo de las cap
 ## Fase 6 · Publicación y despliegue
 
 - [x] Permitir eliminar proyectos desde la interfaz, con confirmación.
-- [ ] Confirmar el repositorio de destino en FLYGHT7 y subir el código cuando exista una demo útil o una versión terminada. Usar únicamente la cuenta del usuario y su identidad como autor, sin coautoría.
+- [x] Subir el código a `FLYGHT7/qAeroWeb`, el repositorio que creó Antonio. Usar únicamente la cuenta del usuario y su identidad como autor, sin coautoría.
 - [ ] Completar las pruebas de acceso compartido, permisos y rendimiento con el volumen acordado. Documentar el arranque local y cómo crear y compartir un proyecto.
 - [ ] Preparar dominio, servicio y base PostgreSQL del visor en la VPS. Verificar HTTPS, migraciones y el recorrido principal después del despliegue.
 - [ ] Comprobar el respaldo y la restauración de PostgreSQL y la vuelta a la versión anterior de la aplicación.

@@ -6,20 +6,20 @@ import { LayersSection } from './LayersSection.tsx'
 import type { MapHandle } from './map-types.ts'
 import { addMember, createProject, listMembers, removeMember, updateProject } from './api.ts'
 import { ActionForm, EmailField, Field, messageOf, Panel } from './forms.tsx'
+import { formatNumber, t } from './language.ts'
 
 const honduras: Bounds = [-89.45, 12.95, -82.8, 17.3]
-const degrees = new Intl.NumberFormat('es', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
 
 export function NewProjectPanel({ currentView, onClose, onCreated }: {
   currentView: () => Bounds | null; onClose: () => void; onCreated: (project: ViewerProject) => void
 }) {
   return (
-    <Panel id="new-project" title="Nuevo proyecto" onClose={onClose}>
-      <ActionForm label="Nuevo proyecto" submit="Crear proyecto" action={async (data) => {
+    <Panel id="new-project" title={t('New project')} onClose={onClose}>
+      <ActionForm label={t('New project')} submit={t('Create project')} action={async (data) => {
         onCreated(await createProject(String(data.get('name')), currentView() ?? honduras))
       }}>
-        <Field label="Nombre" name="name" maxLength={120} autoComplete="off" autoFocus
-          hint="Se abrirá con la vista actual del mapa. Puedes cambiarla después." />
+        <Field label={t('Name')} name="name" maxLength={120} autoComplete="off" autoFocus
+          hint={t('It will open with the current map view. You can change it later.')} />
       </ActionForm>
     </Panel>
   )
@@ -49,30 +49,30 @@ function Members({ slug, isAdmin }: { slug: string; isAdmin: boolean }) {
 
   return (
     <section>
-      <h3>Acceso</h3>
-      {members?.length === 0 && <p>Todavía no lo has compartido.</p>}
+      <h3>{t('Access')}</h3>
+      {members?.length === 0 && <p>{t('You have not shared it yet.')}</p>}
       <ul className="entries">
         {members?.map((member) => (
           <li key={member.id} className="member">
-            <span>{member.name}<small>{member.email} · {member.access === 'edit' ? 'Edita' : 'Consulta'}</small></span>
+            <span>{member.name}<small>{member.email} · {member.access === 'edit' ? t('Can edit') : t('Can view')}</small></span>
             {(isAdmin || member.access === 'view') && (
-              <button type="button" aria-label={`Retirar acceso a ${member.name}`} onClick={() => void remove(member)}>Retirar</button>
+              <button type="button" aria-label={t('Remove access for {name}', { name: member.name })} onClick={() => void remove(member)}>{t('Remove')}</button>
             )}
           </li>
         ))}
       </ul>
       {error && <p className="error" role="alert">{error}</p>}
-      <ActionForm label="Compartir proyecto" submit="Compartir" resetOnSuccess action={async (data) => {
+      <ActionForm label={t('Share project')} submit={t('Share')} resetOnSuccess action={async (data) => {
         const member = await addMember(slug, String(data.get('email')), (data.get('access') ?? 'view') as Access)
         setMembers((current) => [...(current ?? []).filter(({ id }) => id !== member.id), member])
-        return `${member.name} ya tiene acceso.`
+        return t('{name} now has access.', { name: member.name })
       }}>
-        <EmailField label="Correo de la cuenta" autoComplete="off" hint={isAdmin ? undefined : 'Podrá ver el proyecto, pero no editarlo.'} />
+        <EmailField label={t('Account email')} autoComplete="off" hint={isAdmin ? undefined : t('They will be able to view the project, but not edit it.')} />
         {isAdmin && (
-          <label className="field">Acceso
+          <label className="field">{t('Access')}
             <select name="access" defaultValue="view">
-              <option value="view">Consultar</option>
-              <option value="edit">Editar (cuenta WebEditor)</option>
+              <option value="view">{t('View')}</option>
+              <option value="edit">{t('Edit (WebEditor account)')}</option>
             </select>
           </label>
         )}
@@ -88,34 +88,44 @@ export function ProjectPanel({ project, user, map, onClose, onSaved, onImported,
 }) {
   const [bounds, setBounds] = useState(project.bounds)
   const [viewNote, setViewNote] = useState('')
-  const [west, south, east, north] = bounds.map((value) => degrees.format(value))
+  const [west, south, east, north] = bounds.map((value) => formatNumber(value, { minimumFractionDigits: 3, maximumFractionDigits: 3 }))
 
   return (
-    <Panel id="project" title="Proyecto" onClose={onClose}>
-      <ActionForm label="Configurar proyecto" submit="Guardar proyecto" action={async (data) => {
+    <Panel id="project" title={t('Project')} onClose={onClose}>
+      <ActionForm label={t('Project settings')} submit={t('Save project')} action={async (data) => {
         onSaved(await updateProject(project.slug, {
           name: String(data.get('name')),
           bounds,
           notice: String(data.get('notice')),
+          ...(project.canManage && { public: data.has('public') }),
         }))
         setViewNote('')
-        return 'Proyecto guardado.'
+        return t('Project saved.')
       }}>
-        <Field label="Nombre" name="name" maxLength={120} autoComplete="off" defaultValue={project.name} />
+        <Field label={t('Name')} name="name" maxLength={120} autoComplete="off" defaultValue={project.name} />
         <fieldset>
-          <legend>Encuadre inicial</legend>
-          <p>Longitud {west} a {east}<br />Latitud {south} a {north}</p>
+          <legend>{t('Initial view')}</legend>
+          <p>{t('Longitude {west} to {east}', { west, east })}<br />{t('Latitude {south} to {north}', { south, north })}</p>
           <button type="button" onClick={() => {
             const view = map.current?.readView() ?? null
             if (view) setBounds(view)
-            setViewNote(view ? 'Vista tomada. Guarda el proyecto para aplicarla.' : 'Acerca el mapa para poder tomar la vista.')
-          }}>Usar vista actual</button>
+            setViewNote(view ? t('View captured. Save the project to apply it.') : t('Zoom in to capture the view.'))
+          }}>{t('Use current view')}</button>
           <small role="status">{viewNote}</small>
         </fieldset>
-        <label className="field">Aviso al abrir
+        <label className="field">{t('Notice on opening')}
           <textarea name="notice" rows={4} maxLength={2000} defaultValue={project.notice} />
-          <small>Cada persona lo ve una vez por sesión y puede releerlo en el mapa. Déjalo vacío si no hace falta.</small>
+          <small>{t('Each person sees it once per session and can read it again from the map. Leave it empty if you do not need one.')}</small>
         </label>
+        {project.canManage && (
+          <div>
+            <label className="check">
+              <input type="checkbox" name="public" defaultChecked={project.public} aria-describedby="public-hint" />
+              {t('Public: anyone can view it without an account')}
+            </label>
+            <small id="public-hint">{t('They will see every layer and attribute in this project.')}</small>
+          </div>
+        )}
       </ActionForm>
       <LayersSection project={project} map={map} onSaved={onSaved} onImported={onImported} />
       <Members slug={project.slug} isAdmin={user.role === 'admin'} />

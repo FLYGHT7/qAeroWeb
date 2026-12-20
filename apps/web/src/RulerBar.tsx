@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react'
 import type { Position } from './map-types.ts'
+import { t } from './language.ts'
 
 // La cuenta usa Cesium, que se carga aparte con el mapa.
 const Total = lazy(async () => {
@@ -17,16 +18,16 @@ export function RulerBar({ points, onUndo, onClear, onClose }: {
   }, [onClose])
 
   return (
-    <div className="glass ruler" role="group" aria-label="Regla">
+    <div className="glass ruler" role="group" aria-label={t('Ruler')}>
       <p role="status">
-        {points.length === 0 ? 'Pulsa el mapa para empezar a medir.'
-          : points.length === 1 ? 'Pulsa otro punto para ver la distancia.'
+        {points.length === 0 ? t('Click the map to start measuring.')
+          : points.length === 1 ? t('Click another point to see the distance.')
             : <Suspense fallback="…">Total: <Total points={points} /></Suspense>}
       </p>
       <div className="row">
-        {points.length > 0 && <button type="button" onClick={onUndo}>Deshacer</button>}
-        {points.length > 1 && <button type="button" onClick={onClear}>Borrar</button>}
-        <button type="button" onClick={onClose}>Terminar</button>
+        {points.length > 0 && <button type="button" onClick={onUndo}>{t('Undo')}</button>}
+        {points.length > 1 && <button type="button" onClick={onClear}>{t('Clear')}</button>}
+        <button type="button" onClick={onClose}>{t('Done')}</button>
       </div>
     </div>
   )

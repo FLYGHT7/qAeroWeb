@@ -4,6 +4,7 @@ import { Panel } from './forms.tsx'
 import { maximumPicks } from './map-types.ts'
 import type { Feature } from './map-types.ts'
 import { titleOf } from './symbology.ts'
+import { t } from './language.ts'
 
 /** Elementos bajo el punto pulsado y cuál se muestra. */
 export interface Picked {
@@ -45,23 +46,23 @@ export function FeaturePanel({ picked: { features, index }, layers, onSelect, on
   return (
     <Panel id="feature" title={titleOf(feature.properties) || layerName(feature)} onClose={onClose}>
       {features.length > 1 && (
-        <div className="picks" role="group" aria-label="Elementos en este punto">
-          <small>{features.length < maximumPicks ? `${features.length} elementos en este punto`
-            : `Los primeros ${maximumPicks} elementos en este punto. Acerca el mapa para separarlos.`}</small>
+        <div className="picks" role="group" aria-label={t('Features at this point')}>
+          <small>{features.length < maximumPicks ? t('{count} features at this point', { count: features.length })
+            : t('The first {count} features at this point. Zoom in to separate them.', { count: maximumPicks })}</small>
           <div className="pick-list">
             {features.map((entry, position) => (
               <button key={`${entry.index}:${entry.layerId}`} type="button" aria-pressed={position === index} onClick={() => onSelect(position)}>
-                <span>{titleOf(entry.properties) || `Elemento ${entry.index + 1}`}</span><small>{layerName(entry)}</small>
+                <span>{titleOf(entry.properties) || t('Feature {number}', { number: entry.index + 1 })}</span><small>{layerName(entry)}</small>
               </button>
             ))}
           </div>
         </div>
       )}
-      <p className="hint">Capa: {layerName(feature)}</p>
-      {entries.length === 0 ? <p>Este elemento no tiene atributos.</p> : (
+      <p className="hint">{t('Layer: {name}', { name: layerName(feature) })}</p>
+      {entries.length === 0 ? <p>{t('This feature has no attributes.')}</p> : (
         <dl>
           {entries.map(([name, value]) => (
-            <div key={name}><dt>{name}</dt><dd>{display(name, value) || <span className="hint">Sin dato</span>}</dd></div>
+            <div key={name}><dt>{name}</dt><dd>{display(name, value) || <span className="hint">{t('No data')}</span>}</dd></div>
           ))}
         </dl>
       )}

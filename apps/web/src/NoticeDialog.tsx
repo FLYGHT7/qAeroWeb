@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react'
+import { t } from './language.ts'
 
 const prefix = 'aviso:'
-const keyOf = (userId: string, slug: string) => `${prefix}${userId}:${slug}`
+const keyOf = (userId: string | undefined, slug: string) => `${prefix}${userId ?? ''}:${slug}`
 
 /** Guarda el texto leído: si el aviso cambia, vuelve a mostrarse. */
-export const wasRead = (userId: string, slug: string, notice: string) => sessionStorage.getItem(keyOf(userId, slug)) === notice
-export const markRead = (userId: string, slug: string, notice: string) => sessionStorage.setItem(keyOf(userId, slug), notice)
+export const wasRead = (userId: string | undefined, slug: string, notice: string) => sessionStorage.getItem(keyOf(userId, slug)) === notice
+export const markRead = (userId: string | undefined, slug: string, notice: string) => sessionStorage.setItem(keyOf(userId, slug), notice)
 
 /** Al iniciar sesión, los avisos se muestran otra vez. */
 export function forgetNotices() {
@@ -22,9 +23,9 @@ export function NoticeDialog({ project, notice, onClose }: { project: string; no
 
   return (
     <dialog ref={dialog} className="glass notice-dialog" aria-labelledby="notice-title" onCancel={(event) => { event.preventDefault(); onClose() }}>
-      <h2 id="notice-title">Aviso · {project}</h2>
+      <h2 id="notice-title">{t('Notice')} · {project}</h2>
       <p>{notice}</p>
-      <button type="button" className="primary" autoFocus onClick={onClose}>De acuerdo</button>
+      <button type="button" className="primary" autoFocus onClick={onClose}>{t('Got it')}</button>
     </dialog>
   )
 }

@@ -2,7 +2,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { LayerSummary } from '../../../shared/viewer.ts'
 import { distanceText } from '../src/distance.ts'
+import { setLanguage, t } from '../src/language.ts'
 import { maximumResults, search } from '../src/search.ts'
+import { spanish } from '../src/spanish.ts'
+import { spanish as apiSpanish } from '../../api/src/spanish.ts'
 
 const layer = (id: string): LayerSummary => ({ id, name: id, visible: true, style: { color: '#ffffff', fillOpacity: 1, outline: 'none' } })
 const data: Record<string, object[]> = {
@@ -17,7 +20,7 @@ test('search ignores accents and case and puts names first', () => {
   assert.equal(find('la ce').results[0].title, 'La Ceiba')
   assert.equal(find('goloson').results[0].feature.index, 1)
   assert.deepEqual(find('mhlc').results[0].where, { field: 'OACI', value: 'MHLC' })
-  assert.deepEqual(find('5').results.map(({ title, feature }) => [title, feature.layerId]), [['Elemento 1', 'zonas']])
+  assert.deepEqual(find('5').results.map(({ title, feature }) => [title, feature.layerId]), [['Feature 1', 'zonas']])
   assert.equal(find('   ').total, 0)
 })
 
@@ -28,8 +31,28 @@ test('long result lists are cut but counted', () => {
 })
 
 test('distances use metres, kilometres and nautical miles', () => {
-  assert.equal(distanceText(0), '0 m · 0,00 NM')
-  assert.equal(distanceText(926), '926 m · 0,50 NM')
-  assert.equal(distanceText(3000), '3,00 km · 1,62 NM')
-  assert.equal(distanceText(250_000), '250,0 km · 135,0 NM')
+  assert.equal(distanceText(0), '0 m · 0.00 NM')
+  assert.equal(distanceText(926), '926 m · 0.50 NM')
+  assert.equal(distanceText(3000), '3.00 km · 1.62 NM')
+  assert.equal(distanceText(250_000), '250.0 km · 135.0 NM')
+})
+
+test('the viewer starts in English and can change to Spanish', () => {
+  assert.equal(t('{count} results', { count: 3 }), '3 results')
+  setLanguage('es')
+  try {
+    assert.equal(t('{count} results', { count: 3 }), '3 resultados')
+    assert.equal(distanceText(3000), '3,00 km · 1,62 NM')
+    // Un nombre con llaves se muestra tal cual.
+    assert.equal(t('Edit {name}', { name: '{name} $&' }), 'Editar {name} $&')
+  } finally {
+    setLanguage('en')
+  }
+})
+
+test('every translation keeps the same values', () => {
+  const places = (text: string) => [...text.matchAll(/\{\w+\}/g)].map(String).sort()
+  for (const [english, translated] of Object.entries({ ...spanish, ...apiSpanish })) {
+    assert.deepEqual(places(translated), places(english), english)
+  }
 })

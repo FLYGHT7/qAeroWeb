@@ -3,10 +3,11 @@ import { encode } from 'uqr'
 import type { SessionUser, TwoFactorSetup, TwoFactorStatus } from '../../../shared/viewer.ts'
 import { disableTwoFactor, enableTwoFactor, getTwoFactor, sendCode, startTwoFactor } from './api.ts'
 import { ActionForm, Field, messageOf } from './forms.tsx'
+import { t } from './language.ts'
 
 const CodeField = () => (
-  <Field label="Código de 6 dígitos" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="\s*\d{3}\s?\d{3}\s*"
-    title="Los 6 números que muestra la app" maxLength={9} autoFocus enterKeyHint="go" />
+  <Field label={t('6-digit code')} name="code" inputMode="numeric" autoComplete="one-time-code" pattern="\s*\d{3}\s?\d{3}\s*"
+    title={t('The 6 digits shown in the app')} maxLength={9} autoFocus enterKeyHint="go" />
 )
 
 /** Segundo paso al entrar. */
@@ -14,15 +15,15 @@ export function CodeForm({ onVerified }: { onVerified: (user: SessionUser) => vo
   const [recovery, setRecovery] = useState(false)
   return (
     <>
-      <p>{recovery ? 'Escribe uno de tus códigos de recuperación. Cada uno sirve una sola vez.' : 'Escribe el código que muestra tu app de verificación.'}</p>
-      <ActionForm key={String(recovery)} label="Verificación en dos pasos" submit="Verificar" action={async (data) => {
+      <p>{recovery ? t('Enter one of your recovery codes. Each one works only once.') : t('Enter the code shown in your authenticator app.')}</p>
+      <ActionForm key={String(recovery)} label={t('Two-step verification')} submit={t('Verify')} action={async (data) => {
         onVerified((await sendCode(String(data.get('code')))).user)
       }}>
         {recovery
-          ? <Field label="Código de recuperación" name="code" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={20} autoFocus enterKeyHint="go" />
+          ? <Field label={t('Recovery code')} name="code" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={20} autoFocus enterKeyHint="go" />
           : <CodeField />}
       </ActionForm>
-      <button type="button" onClick={() => setRecovery(!recovery)}>{recovery ? 'Usar la app de verificación' : 'No tengo el teléfono'}</button>
+      <button type="button" onClick={() => setRecovery(!recovery)}>{recovery ? t('Use the authenticator app') : t('I do not have my phone')}</button>
     </>
   )
 }
@@ -34,7 +35,7 @@ function QrCode({ text }: { text: string }) {
     return { size, path: data.flatMap((row, y) => row.flatMap((dark, x) => dark ? `M${x} ${y}h1v1h-1z` : [])).join('') }
   }, [text])
   return (
-    <svg className="qr" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Código QR para la app de verificación" shapeRendering="crispEdges">
+    <svg className="qr" viewBox={`0 0 ${size} ${size}`} role="img" aria-label={t('QR code for the authenticator app')} shapeRendering="crispEdges">
       <rect width={size} height={size} fill="#fff" /><path d={path} fill="#000" />
     </svg>
   )
@@ -43,13 +44,13 @@ function QrCode({ text }: { text: string }) {
 function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
   const [copied, setCopied] = useState('')
   return (
-    <div className="two-factor" role="group" aria-label="Códigos de recuperación">
-      <p role="status"><strong>Verificación activada.</strong> Guarda estos códigos fuera del teléfono. Cada uno permite entrar una vez si lo pierdes, y no se volverán a mostrar.</p>
+    <div className="two-factor" role="group" aria-label={t('Recovery codes')}>
+      <p role="status"><strong>{t('Verification is on.')}</strong> {t('Keep these codes somewhere other than your phone. Each one lets you sign in once if you lose it, and they will not be shown again.')}</p>
       <ul className="codes">{codes.map((code) => <li key={code}><code>{code}</code></li>)}</ul>
       <div className="row">
         <button type="button" onClick={() => void navigator.clipboard.writeText(codes.join('\n')).then(
-          () => setCopied('Copiados.'), () => setCopied('No se pudieron copiar. Selecciónalos a mano.'))}>Copiar</button>
-        <button type="button" className="primary" onClick={onDone}>Ya los guardé</button>
+          () => setCopied(t('Copied.')), () => setCopied(t('They could not be copied. Select them by hand.')))}>{t('Copy')}</button>
+        <button type="button" className="primary" onClick={onDone}>{t('I have saved them')}</button>
       </div>
       <p className="result" role="status">{copied}</p>
     </div>
@@ -72,23 +73,23 @@ export function TwoFactorForm({ password, onDone }: { password?: string; onDone:
 
   if (codes) return <RecoveryCodes codes={codes} onDone={onDone} />
   if (error) {
-    return <><p className="error" role="alert">{error}</p><button type="button" onClick={() => setAttempt(attempt + 1)}>Reintentar</button></>
+    return <><p className="error" role="alert">{error}</p><button type="button" onClick={() => setAttempt(attempt + 1)}>{t('Try again')}</button></>
   }
-  if (!setup) return <p role="status">Preparando…</p>
+  if (!setup) return <p role="status">{t('Getting ready…')}</p>
   return (
     <div className="two-factor">
       <ol>
-        <li>Instala una app de verificación, como Google Authenticator, Microsoft Authenticator o Aegis.</li>
-        <li>Escanea este código con ella.</li>
-        <li>Escribe los 6 dígitos que te muestre.</li>
+        <li>{t('Install an authenticator app, such as Google Authenticator, Microsoft Authenticator or Aegis.')}</li>
+        <li>{t('Scan this code with it.')}</li>
+        <li>{t('Enter the 6 digits it shows.')}</li>
       </ol>
       <QrCode text={setup.uri} />
       <details>
-        <summary>No puedo escanearlo</summary>
-        <p>Si estás en el teléfono, <a href={setup.uri}>ábrelo en la app</a>. O escribe esta clave en ella:</p>
+        <summary>{t('I cannot scan it')}</summary>
+        <p>{t('If you are on your phone:')} <a href={setup.uri}>{t('open it in the app')}</a>. {t('Or type this key into the app:')}</p>
         <code className="secret">{setup.secret.match(/.{4}/g)!.join(' ')}</code>
       </details>
-      <ActionForm label="Activar verificación en dos pasos" submit="Activar" action={async (data) => {
+      <ActionForm label={t('Turn on two-step verification')} submit={t('Turn on')} action={async (data) => {
         setCodes((await enableTwoFactor(String(data.get('code')))).recoveryCodes)
       }}>
         <CodeField />
@@ -113,7 +114,7 @@ export function TwoFactorSection({ user }: { user: SessionUser }) {
   const refresh = () => { setPassword(undefined); setVersion(version + 1) }
   return (
     <section>
-      <h3>Verificación en dos pasos</h3>
+      <h3>{t('Two-step verification')}</h3>
       {error && <p className="error" role="alert">{error}</p>}
       {password !== undefined ? (
         <TwoFactorForm password={password} onDone={refresh} />
@@ -121,10 +122,10 @@ export function TwoFactorSection({ user }: { user: SessionUser }) {
         <>
           <p>
             {status.enabled
-              ? `Activada. Te ${status.recoveryCodes === 1 ? 'queda 1 código' : `quedan ${status.recoveryCodes} códigos`} de recuperación.`
-              : 'Desactivada. Al activarla, para entrar también hará falta un código de tu teléfono.'}
+              ? status.recoveryCodes === 1 ? t('On. You have 1 recovery code left.') : t('On. You have {count} recovery codes left.', { count: status.recoveryCodes })
+              : t('Off. Once it is on, signing in will also need a code from your phone.')}
           </p>
-          <ActionForm key={version} label="Verificación en dos pasos" submit={status.enabled ? 'Cambiar de teléfono o de códigos' : 'Activar'}
+          <ActionForm key={version} label={t('Two-step verification')} submit={status.enabled ? t('Change phone or codes') : t('Turn on')}
             action={async (data, form) => {
               const typed = String(data.get('two-factor-password'))
               if (data.has('disable')) {
@@ -133,8 +134,8 @@ export function TwoFactorSection({ user }: { user: SessionUser }) {
                 refresh()
               } else setPassword(typed)
             }}>
-            <Field label="Tu contraseña" name="two-factor-password" type="password" autoComplete="current-password" />
-            {status.enabled && user.role === 'viewer' && <label className="check"><input type="checkbox" name="disable" />Desactivarla</label>}
+            <Field label={t('Your password')} name="two-factor-password" type="password" autoComplete="current-password" />
+            {status.enabled && user.role === 'viewer' && <label className="check"><input type="checkbox" name="disable" />{t('Turn it off')}</label>}
           </ActionForm>
         </>
       )}

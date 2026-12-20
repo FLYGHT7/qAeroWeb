@@ -3,9 +3,9 @@ import type { LayerField, LayerStyle, LayerSummary, ValueColor } from '../../../
 import { getFields } from './api.ts'
 import { messageOf } from './forms.tsx'
 import { proposeColors } from './symbology.ts'
+import { featureCount, formatNumber, t } from './language.ts'
 
 const byValue = new Intl.Collator('es', { numeric: true })
-const integer = new Intl.NumberFormat('es')
 
 /** `undefined`: un solo color. Sin campo: todavía no se ha elegido. */
 export type ColorChoice = LayerStyle['by']
@@ -46,33 +46,33 @@ export function ColorFields({ slug, layer, choice, onChange }: {
   return (
     <>
       <fieldset>
-        <legend>Color</legend>
+        <legend>{t('Color')}</legend>
         <label className="check">
-          <input type="radio" name={mode} checked={!active} onChange={() => onChange(undefined)} />Un color
+          <input type="radio" name={mode} checked={!active} onChange={() => onChange(undefined)} />{t('One color')}
         </label>
         <label className="check">
           <input type="radio" name={mode} checked={active}
-            onChange={() => onChange(layer.style.by ?? { field: '', colors: [] })} />Según un atributo
+            onChange={() => onChange(layer.style.by ?? { field: '', colors: [] })} />{t('By attribute')}
         </label>
       </fieldset>
       {active && error && <p className="error" role="alert">{error}</p>}
-      {active && !error && !fields && <small role="status">Cargando atributos…</small>}
-      {active && fields?.length === 0 && <p>Esta capa no tiene atributos que sirvan para darle color.</p>}
+      {active && !error && !fields && <small role="status">{t('Loading attributes…')}</small>}
+      {active && fields?.length === 0 && <p>{t('This layer has no attributes that can be used to color it.')}</p>}
       {active && !!fields?.length && (
-        <label className="field">Atributo
+        <label className="field">{t('Attribute')}
           <select required value={choice.field} onChange={(event) => select(event.currentTarget.value)}>
-            <option value="" disabled>Elige uno</option>
+            <option value="" disabled>{t('Choose one')}</option>
             {fields.map(({ name, total }) => (
-              <option key={name} value={name}>{name} ({integer.format(total)} {total === 1 ? 'valor' : 'valores'})</option>
+              <option key={name} value={name}>{name} ({total === 1 ? t('1 value') : t('{count} values', { count: formatNumber(total) })})</option>
             ))}
           </select>
           {field && field.total > field.values.length && (
-            <small>Solo los {field.values.length} valores más frecuentes tienen color propio. Los demás usan el color del resto.</small>
+            <small>{t('Only the {count} most frequent values have their own color. The others use the color for the rest.', { count: field.values.length })}</small>
           )}
         </label>
       )}
       {active && choice.colors.length > 0 && (
-        <ul className="value-colors" aria-label={`Colores según ${choice.field}`}>
+        <ul className="value-colors" aria-label={t('Colors by {field}', { field: choice.field })}>
           {choice.colors.map(({ value, color, label = '' }) => {
             const features = field?.values.find((entry) => entry.value === value)?.features
             return (
@@ -81,8 +81,8 @@ export function ColorFields({ slug, layer, choice, onChange }: {
                   <input type="color" value={color} onChange={(event) => change(value, { color: event.target.value })} />
                   <span>{value}</span>
                 </label>
-                {features !== undefined && <small>{integer.format(features)} {features === 1 ? 'elemento' : 'elementos'}</small>}
-                <input type="text" className="value-label" aria-label={`Texto de la leyenda para ${value}`} placeholder="Texto de la leyenda"
+                {features !== undefined && <small>{featureCount(features)}</small>}
+                <input type="text" className="value-label" aria-label={t('Legend text for {value}', { value })} placeholder={t('Legend text')}
                   maxLength={200} autoComplete="off" value={label} onChange={(event) => change(value, { label: event.target.value })} />
               </li>
             )

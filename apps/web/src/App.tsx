@@ -1,7 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { RefObject } from 'react'
 import type { ImportResult, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
-import { ArrowDownToDot, Building2, CircleUser, FolderPlus, Info, Layers, Minus, Plus, RotateCcw, Ruler, SlidersHorizontal } from 'lucide-react'
+import { ArrowDownToDot, Building2, CircleUser, FolderPlus, Info, Layers, LogIn, Minus, Plus, RotateCcw, Ruler, SlidersHorizontal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { AccountPanel, FinishLogin, Login, UsersPanel } from './AccountPanels.tsx'
 import { ApiError, getProject, getSession, listProjects, watchSession } from './api.ts'
@@ -15,6 +15,8 @@ import { ionToken } from './ion.ts'
 import { RulerBar } from './RulerBar.tsx'
 import { search } from './search.ts'
 import { useMediaQuery } from './use-media-query.ts'
+import { getLanguage, subscribe, t } from './language.ts'
+import { LanguageButton } from './LanguageButton.tsx'
 
 const MapView = lazy(() => import('./MapView.tsx'))
 
@@ -22,7 +24,7 @@ const MapView = lazy(() => import('./MapView.tsx'))
 type PanelName = 'layers' | 'project' | 'new' | 'account' | 'users' | null
 
 function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, onSaved, onDeleted }: {
-  project: ViewerProject; user: SessionUser; panel: PanelName; setPanel: (panel: PanelName) => void
+  project: ViewerProject; user: SessionUser | null; panel: PanelName; setPanel: (panel: PanelName) => void
   map: RefObject<MapHandle | null>; picked: Picked | null; setPicked: (picked: Picked | null) => void
   onSaved: (project: ViewerProject) => void; onDeleted: () => void
 }) {
@@ -35,7 +37,7 @@ function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, on
   const [mapError, setMapError] = useState('')
   const [enabled, setEnabled] = useState(() => new Set(project.layers.filter((layer) => layer.visible).map(({ id }) => id)))
   const [reports, setReports] = useState<Record<string, LayerReport>>({})
-  const [noticeOpen, setNoticeOpen] = useState(() => project.notice !== '' && !wasRead(user.id, project.slug, project.notice))
+  const [noticeOpen, setNoticeOpen] = useState(() => project.notice !== '' && !wasRead(user?.id, project.slug, project.notice))
   const onLayerReport = useCallback((id: string, report: LayerReport) => {
     setReports((current) => ({ ...current, [id]: report }))
   }, [])
@@ -71,13 +73,13 @@ function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, on
 
   const states = project.layers.filter(({ id }) => enabled.has(id)).map(({ id }) => reports[id]?.state)
   const layersNotice = panel === 'layers' ? ''
-    : states.includes('error') ? 'Hay capas que no cargaron. Abre Layers para ver el motivo.'
-      : states.includes('loading') ? 'Cargando capas…' : ''
+    : states.includes('error') ? t('Some layers did not load. Open Layers to see why.')
+      : states.includes('loading') ? t('Loading layers…') : ''
   const notice = mapError || layersNotice || basemapError
 
   return (
     <>
-      <Suspense fallback={<p className="notice status-center" role="status">Cargando mapa…</p>}>
+      <Suspense fallback={<p className="notice status-center" role="status">{t('Loading map…')}</p>}>
         <MapView
           slug={project.slug} initialBounds={initialBounds} layers={project.layers} map={map} enabled={enabled} mode={mode} basemap={basemap}
           buildings={buildings}
@@ -87,58 +89,58 @@ function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, on
         />
       </Suspense>
       <div className="map-controls">
-        <div className="glass control-group" role="group" aria-label="Vista del mapa">
+        <div className="glass control-group" role="group" aria-label={t('Map view')}>
           {(['2D', '3D'] as const).map((value) => (
             <button key={value} type="button" aria-pressed={mode === value}
-              title={value === '3D' ? 'Inclina y gira con el botón derecho, Ctrl + arrastrar o dos dedos' : undefined} onClick={() => setMode(value)}>{value}</button>
+              title={value === '3D' ? t('Tilt and turn with the right button, Ctrl + drag or two fingers') : undefined} onClick={() => setMode(value)}>{value}</button>
           ))}
         </div>
-        <div className="glass control-group" role="group" aria-label="Mapa base">
-          <button type="button" aria-pressed={basemap === 'satellite'} onClick={() => setBasemap('satellite')}>Satélite</button>
-          <button type="button" aria-pressed={basemap === 'streets'} onClick={() => setBasemap('streets')}>Calles</button>
+        <div className="glass control-group" role="group" aria-label={t('Basemap')}>
+          <button type="button" aria-pressed={basemap === 'satellite'} onClick={() => setBasemap('satellite')}>{t('Satellite')}</button>
+          <button type="button" aria-pressed={basemap === 'streets'} onClick={() => setBasemap('streets')}>{t('Streets')}</button>
         </div>
-        <div className="glass control-group" role="group" aria-label="Encuadre">
-          <button type="button" className="icon" aria-label="Acercar" title="Acercar" onClick={() => map.current?.zoom('in')}>
+        <div className="glass control-group" role="group" aria-label={t('Zoom and position')}>
+          <button type="button" className="icon" aria-label={t('Zoom in')} title={t('Zoom in')} onClick={() => map.current?.zoom('in')}>
             <Plus aria-hidden size={16} />
           </button>
-          <button type="button" className="icon" aria-label="Alejar" title="Alejar" onClick={() => map.current?.zoom('out')}>
+          <button type="button" className="icon" aria-label={t('Zoom out')} title={t('Zoom out')} onClick={() => map.current?.zoom('out')}>
             <Minus aria-hidden size={16} />
           </button>
-          <button type="button" className="icon" aria-label="Vista inicial" title="Vista inicial" onClick={() => map.current?.show(project.bounds)}>
+          <button type="button" className="icon" aria-label={t('Initial view')} title={t('Initial view')} onClick={() => map.current?.show(project.bounds)}>
             <RotateCcw aria-hidden size={16} />
           </button>
-          <button type="button" className="icon" aria-label="Medir distancia" title="Medir distancia" aria-pressed={ruler !== null}
+          <button type="button" className="icon" aria-label={t('Measure distance')} title={t('Measure distance')} aria-pressed={ruler !== null}
             onClick={() => { setRuler(ruler ? null : []); closeFeature() }}>
             <Ruler aria-hidden size={16} />
           </button>
           {mode === '3D' && ionToken && (
-            <button type="button" className="icon" aria-label="Edificios 3D" title="Edificios 3D" aria-pressed={buildings}
+            <button type="button" className="icon" aria-label={t('3D buildings')} title={t('3D buildings')} aria-pressed={buildings}
               onClick={() => setBuildings(!buildings)}>
               <Building2 aria-hidden size={16} />
             </button>
           )}
           {mode === '3D' && (
-            <button type="button" className="icon" aria-label="Ver desde arriba" title="Ver desde arriba" onClick={() => map.current?.topView()}>
+            <button type="button" className="icon" aria-label={t('View from above')} title={t('View from above')} onClick={() => map.current?.topView()}>
               <ArrowDownToDot aria-hidden size={16} />
             </button>
           )}
         </div>
         {project.notice && (
           <div className="glass control-group">
-            <button type="button" className="icon" aria-label="Leer el aviso" title="Leer el aviso" onClick={() => setNoticeOpen(true)}>
+            <button type="button" className="icon" aria-label={t('Read the notice')} title={t('Read the notice')} onClick={() => setNoticeOpen(true)}>
               <Info aria-hidden size={16} />
             </button>
           </div>
         )}
       </div>
-      {panel === 'project' && project.access === 'edit' && (
+      {panel === 'project' && user && project.access === 'edit' && (
         <ProjectPanel
           project={project} user={user} map={map} onClose={() => setPanel(null)} onSaved={onSaved} onImported={imported} onDeleted={onDeleted}
         />
       )}
       {panel === 'layers' && (
         <LayersPanel
-          layers={project.layers} enabled={enabled} reports={reports} showMetrics={user.role === 'admin'}
+          layers={project.layers} enabled={enabled} reports={reports} showMetrics={user?.role === 'admin'}
           find={find} onFound={(feature) => { setPicked({ features: [feature], index: 0 }); map.current?.goToFeature(feature) }}
           onToggle={toggle} onClose={() => setPanel(null)}
         />
@@ -151,7 +153,7 @@ function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, on
       )}
       {noticeOpen && project.notice && (
         <NoticeDialog project={project.name} notice={project.notice} onClose={() => {
-          markRead(user.id, project.slug, project.notice)
+          markRead(user?.id, project.slug, project.notice)
           setNoticeOpen(false)
         }} />
       )}
@@ -163,8 +165,9 @@ function ProjectMap({ project, user, panel, setPanel, map, picked, setPicked, on
   )
 }
 
-function Workspace({ user, onLogout, onOwnChange }: {
-  user: SessionUser; onLogout: () => void; onOwnChange: () => void
+/** Sin `user`, muestra los proyectos públicos. */
+function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
+  user: SessionUser | null; onSignIn: () => void; onLogout: () => void; onOwnChange: () => void
 }) {
   const [projects, setProjects] = useState<ProjectSummary[]>([])
   const [slug, setSlug] = useState('')
@@ -177,7 +180,7 @@ function Workspace({ user, onLogout, onOwnChange }: {
   const [catalogLoaded, setCatalogLoaded] = useState(false)
   const [reload, setReload] = useState(0)
   const map = useRef<MapHandle | null>(null)
-  const canCreate = user.role !== 'viewer'
+  const canCreate = user !== null && user.role !== 'viewer'
 
   useEffect(() => {
     const abort = new AbortController()
@@ -189,7 +192,7 @@ function Workspace({ user, onLogout, onOwnChange }: {
       setSlug((current) => entries.find((entry) => entry.slug === current)?.slug ??
         entries.find((entry) => entry.slug === 'santa-rosa')?.slug ?? entries[0]?.slug ?? '')
     }).catch(() => {
-      if (!abort.signal.aborted) setError('No se pudieron cargar los proyectos. Comprueba que la API y PostgreSQL estén activos.')
+      if (!abort.signal.aborted) setError(t('Projects could not be loaded. Try again in a moment.'))
     })
     return () => abort.abort()
   }, [reload])
@@ -204,9 +207,9 @@ function Workspace({ user, onLogout, onOwnChange }: {
       if (!abort.signal.aborted) setProject(entry)
     }).catch((reason) => {
       if (abort.signal.aborted) return
-      setError(reason instanceof ApiError && reason.status === 404
-        ? 'Este proyecto ya no está disponible para tu cuenta.'
-        : 'No se pudo cargar el proyecto. Comprueba que la API y PostgreSQL estén activos.')
+      setError(reason instanceof ApiError && [401, 404].includes(reason.status)
+        ? t('This project is no longer available to you.')
+        : t('The project could not be loaded. Try again in a moment.'))
     })
     return () => abort.abort()
   }, [slug, reload])
@@ -247,26 +250,32 @@ function Workspace({ user, onLogout, onOwnChange }: {
   return (
     <main className={layout}>
       <header className="glass header">
-        <h1>FLYGHT7 · Visor web</h1>
+        <h1>FLYGHT7 · {t('Web viewer')}</h1>
         {projects.length > 0 && (
           <label className="project-select">
-            <span>Proyecto</span>
+            <span>{t('Project')}</span>
             <select value={slug} onChange={(event) => setSlug(event.currentTarget.value)}>
               {projects.map((entry) => <option key={entry.slug} value={entry.slug}>{entry.name}</option>)}
             </select>
           </label>
         )}
         <div className="header-actions">
-          {canCreate && tool('new', 'Nuevo', FolderPlus)}
-          {tool('account', 'Cuenta', CircleUser, open === 'account' || open === 'users')}
-          {shown?.access === 'edit' && tool('project', 'Proyecto', SlidersHorizontal)}
-          {shown && tool('layers', 'Layers', Layers)}
+          {canCreate && tool('new', t('New'), FolderPlus)}
+          {user && tool('account', t('Account'), CircleUser, open === 'account' || open === 'users')}
+          {shown?.access === 'edit' && tool('project', t('Project'), SlidersHorizontal)}
+          {shown && tool('layers', t('Layers'), Layers)}
+          {!user && (
+            <button type="button" className="tool" aria-label={t('Sign in')} title={t('Sign in')} onClick={onSignIn}>
+              <LogIn aria-hidden size={16} /><span>{t('Sign in')}</span>
+            </button>
+          )}
+          <LanguageButton />
         </div>
       </header>
       {error ? (
         <div className="notice status-center" role="alert">
           <p>{error}</p>
-          <button type="button" onClick={() => setReload((current) => current + 1)}>Actualizar</button>
+          <button type="button" onClick={() => setReload((current) => current + 1)}>{t('Refresh')}</button>
         </div>
       ) : shown ? (
         <ProjectMap
@@ -275,17 +284,18 @@ function Workspace({ user, onLogout, onOwnChange }: {
         />
       ) : (
         <p className="notice status-center" role="status">
-          {!catalogLoaded || slug ? 'Cargando proyecto…'
-            : canCreate ? 'Aún no tienes proyectos. Crea el primero con Nuevo.' : 'Aún no han compartido proyectos contigo.'}
+          {!catalogLoaded || slug ? t('Loading project…')
+            : !user ? t('No public maps yet. Sign in to see yours.')
+              : canCreate ? t('You have no projects yet. Create the first one with New.') : t('No projects have been shared with you yet.')}
         </p>
       )}
       {panel === 'new' && canCreate && (
         <NewProjectPanel currentView={() => map.current?.readView() ?? null} onClose={() => setPanel(null)} onCreated={created} />
       )}
-      {panel === 'account' && (
+      {panel === 'account' && user && (
         <AccountPanel user={user} onClose={() => setPanel(null)} onLogout={onLogout} onOpenUsers={() => setPanel('users')} />
       )}
-      {panel === 'users' && user.role === 'admin' && (
+      {panel === 'users' && user?.role === 'admin' && (
         <UsersPanel user={user} onClose={() => setPanel(null)} onOwnChange={onOwnChange} />
       )}
     </main>
@@ -296,9 +306,19 @@ export default function App() {
   const [user, setUser] = useState<SessionUser | null | undefined>(undefined)
   const [failed, setFailed] = useState(false)
   const [check, setCheck] = useState(0)
+  const [signingIn, setSigningIn] = useState(false)
+  // Al cambiar el idioma se vuelve a dibujar todo, sin recargar el mapa.
+  useSyncExternalStore(subscribe, getLanguage)
+  const hasSession = useRef(false)
+  useEffect(() => { hasSession.current = Boolean(user) }, [user])
 
   useEffect(() => {
-    watchSession(() => setUser(null))
+    watchSession(() => {
+      // A quien solo consulta no se le pide una cuenta: esto es para una sesión que venció.
+      if (!hasSession.current) return
+      setUser(null)
+      setSigningIn(true)
+    })
     const abort = new AbortController()
     setFailed(false)
     void getSession(abort.signal).then((session) => {
@@ -314,19 +334,24 @@ export default function App() {
     return (
       <main className="login">
         <div className="notice" role="alert">
-          <p>No hay conexión con la API del visor.</p>
-          <button type="button" onClick={recheck}>Reintentar</button>
+          <p>{t('The viewer API cannot be reached.')}</p>
+          <button type="button" onClick={recheck}>{t('Try again')}</button>
         </div>
       </main>
     )
   }
-  if (user === undefined) return <main className="login"><p className="notice" role="status">Cargando…</p></main>
-  if (!user) return <Login onLogin={(next) => { forgetNotices(); setUser(next) }} />
-  if (user.pending) {
+  if (user === undefined) return <main className="login"><p className="notice" role="status">{t('Loading…')}</p></main>
+  if (!user && signingIn) {
+    return <Login onBack={() => setSigningIn(false)} onLogin={(next) => { forgetNotices(); setSigningIn(false); setUser(next) }} />
+  }
+  if (user?.pending) {
     return (
       <FinishLogin key={user.pending} user={user} step={user.pending} onVerified={setUser} onDone={recheck} onLogout={() => setUser(null)} />
     )
   }
   // La clave descarta todo lo cargado al cambiar de cuenta o de rol.
-  return <Workspace key={`${user.id}:${user.role}`} user={user} onLogout={() => setUser(null)} onOwnChange={recheck} />
+  return (
+    <Workspace key={user ? `${user.id}:${user.role}` : 'public'} user={user}
+      onSignIn={() => setSigningIn(true)} onLogout={() => setUser(null)} onOwnChange={recheck} />
+  )
 }

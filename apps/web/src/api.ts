@@ -2,6 +2,7 @@ import type {
   Access, Account, Bounds, ImportResult, LayerField, LayerSummary, ProjectMember, ProjectSummary, Role, SessionUser,
   TwoFactorSetup, TwoFactorStatus, ViewerProject,
 } from '../../../shared/viewer.ts'
+import { getLanguage, t } from './language.ts'
 
 export class ApiError extends Error {
   readonly status: number
@@ -22,11 +23,13 @@ export function watchSession(listener: () => void) {
 }
 
 async function call(path: string, options: RequestInit = {}): Promise<Response> {
-  const res = await fetch(path, options)
+  const headers = new Headers(options.headers)
+  headers.set('Accept-Language', getLanguage())
+  const res = await fetch(path, { ...options, headers })
   if (res.ok) return res
   if (res.status === 401 && path !== '/api/auth/login') onSessionLost()
   const body: { error?: string; needsEpsg?: boolean } | null = await res.json().catch(() => null)
-  throw new ApiError(res.status, body?.error ?? 'No se pudo consultar la API del visor.', body?.needsEpsg)
+  throw new ApiError(res.status, body?.error ?? t('The viewer API did not respond as expected.'), body?.needsEpsg)
 }
 
 const read = async <T>(path: string, signal?: AbortSignal): Promise<T> => (await call(path, { signal })).json()
@@ -60,7 +63,7 @@ export const disableTwoFactor = (password: string) => write<void>('POST', '/api/
 export const listProjects = (signal: AbortSignal) => read<ProjectSummary[]>('/api/projects', signal)
 export const getProject = (slug: string, signal: AbortSignal) => read<ViewerProject>(projectPath(slug), signal)
 export const createProject = (name: string, bounds: Bounds) => write<ViewerProject>('POST', '/api/projects', { name, bounds })
-export const updateProject = (slug: string, changes: { name: string; bounds: Bounds; notice: string }) =>
+export const updateProject = (slug: string, changes: { name: string; bounds: Bounds; notice: string; public?: boolean }) =>
   write<ViewerProject>('PATCH', projectPath(slug), changes)
 
 export const deleteProject = (slug: string) => write<void>('DELETE', projectPath(slug))

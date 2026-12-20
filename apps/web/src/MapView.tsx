@@ -18,6 +18,7 @@ import { ionToken } from './ion.ts'
 import { simplify } from './simplify.ts'
 import { colorizer, hasOthers } from './symbology.ts'
 import type { Properties } from './symbology.ts'
+import { t } from './language.ts'
 
 Ion.defaultAccessToken = ionToken
 
@@ -274,7 +275,7 @@ function waitForFrame(viewer: CesiumWidget, signal: AbortSignal): Promise<void> 
     })
     const timeout = setTimeout(() => {
       cleanUp()
-      reject(new Error('Cesium no terminó de dibujar la capa.'))
+      reject(new Error(t('Cesium did not finish drawing the layer.')))
     }, 20_000)
     signal.addEventListener('abort', abort, { once: true })
     if (signal.aborted) abort()
@@ -315,7 +316,7 @@ export default function MapView({
       viewer.camera.setView({ destination: Rectangle.fromDegrees(...initialBounds) })
     } catch (error) {
       console.error(error)
-      onMapError('No se pudo iniciar el mapa. Verifica que WebGL esté disponible.')
+      onMapError(t('The map could not start. Check that WebGL is available.'))
       container.remove()
       return
     }
@@ -409,7 +410,7 @@ export default function MapView({
       renderUntilSettled(viewer)
     }, (error) => {
       console.error(error)
-      if (active) onBasemapError('No se pudo cargar el relieve. El mapa 3D se muestra plano.')
+      if (active) onBasemapError(t('Terrain could not be loaded. The 3D map is shown flat.'))
     })
     return () => {
       active = false
@@ -433,7 +434,7 @@ export default function MapView({
       viewer.scene.requestRender()
     }, (error) => {
       console.error(error)
-      if (active) onBasemapError('No se pudieron cargar los edificios 3D.')
+      if (active) onBasemapError(t('3D buildings could not be loaded.'))
     })
     return () => {
       active = false
@@ -455,7 +456,7 @@ export default function MapView({
         credit: 'Sentinel-2 cloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017)',
       })
     const unsubscribe = provider.errorEvent.addEventListener(() => {
-      onBasemapError('Algunas teselas del mapa base no cargaron. Las capas del proyecto siguen disponibles.')
+      onBasemapError(t('Some basemap tiles did not load. The project layers are still available.'))
     })
     const imagery = new ImageryLayer(provider)
     viewer.imageryLayers.add(imagery)
@@ -565,7 +566,7 @@ export default function MapView({
         discard(entry)
         entry.failed = true
         onLayerReport(layer.id, {
-          state: 'error', message: error instanceof Error ? error.message : 'No se pudo cargar la capa.',
+          state: 'error', message: error instanceof Error ? error.message : t('The layer could not be loaded.'),
         })
         scene.requestRender()
       }
@@ -588,5 +589,5 @@ export default function MapView({
     renderUntilSettled(viewer)
   }, [ruler, slug, initialBounds])
 
-  return <div ref={host} className="map-host" aria-label="Mapa del proyecto" />
+  return <div ref={host} className="map-host" aria-label={t('Project map')} />
 }

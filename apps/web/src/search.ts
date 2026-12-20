@@ -2,6 +2,7 @@ import type { LayerSummary } from '../../../shared/viewer.ts'
 import type { Feature } from './map-types.ts'
 import { titleOf, valueText } from './symbology.ts'
 import type { Properties } from './symbology.ts'
+import { t } from './language.ts'
 
 export interface Found {
   feature: Feature
@@ -26,7 +27,7 @@ export function search(
   for (const { id: layerId } of layers) {
     for (const [index, properties] of propertiesOf(layerId).entries()) {
       const name = titleOf(properties)
-      const title = name || `Elemento ${index + 1}`
+      const title = name || t('Feature {number}', { number: index + 1 })
       const feature = { layerId, index, properties }
       const place = simple(name).indexOf(wanted)
       if (place >= 0) {

@@ -16,7 +16,7 @@ interface SeedLayer {
   /** Archivo del que sale la capa, para conservarlo como en una importación. */
   source?: { file: string; crs: string; warnings: Message[]; original: Buffer }
 }
-interface SeedProject { slug: string; name: string; notice?: string; bounds: Bounds; layers: SeedLayer[] }
+interface SeedProject { slug: string; name: string; notice?: string; public?: boolean; bounds: Bounds; layers: SeedLayer[] }
 
 const [flag, directory] = process.argv.slice(2)
 if (flag && flag !== '--pilot') throw new Error('Argumento desconocido. Usa --pilot [directorio de fuentes].')
@@ -48,16 +48,16 @@ async function pilot(): Promise<SeedProject[]> {
     console.log(`${name}: ${converted.features} elementos, ${converted.repaired} reparados, ${converted.skipped} omitidos.`)
   }
   return [
-    { ...honduras, layers },
-    santaRosa(originals.get('areas_airports.geojson')!, originals.get('airports.geojson')!),
+    { ...honduras, public: true, layers },
+    { ...santaRosa(originals.get('areas_airports.geojson')!, originals.get('airports.geojson')!), public: true },
   ]
 }
 
 /** Un proyecto que ya existe se deja intacto: pudo cambiarse desde el visor. */
 async function add(db: pg.PoolClient, project: SeedProject): Promise<boolean> {
   const { rowCount } = await db.query(
-    'INSERT INTO projects (slug, name, bounds, notice) VALUES ($1, $2, $3, $4) ON CONFLICT (slug) DO NOTHING',
-    [project.slug, project.name, project.bounds, project.notice ?? ''],
+    'INSERT INTO projects (slug, name, bounds, notice, public) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (slug) DO NOTHING',
+    [project.slug, project.name, project.bounds, project.notice ?? '', project.public ?? false],
   )
   if (!rowCount) return false
   for (const [position, { source, ...layer }] of project.layers.entries()) {

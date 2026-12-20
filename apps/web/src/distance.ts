@@ -1,5 +1,7 @@
+import { formatNumber } from './language.ts'
+
 const format = (value: number, digits: number) =>
-  new Intl.NumberFormat('es', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value)
+  formatNumber(value, { minimumFractionDigits: digits, maximumFractionDigits: digits })
 
 /** Distancia en metros o kilómetros y en millas náuticas. */
 export function distanceText(meters: number): string {
