@@ -5,6 +5,7 @@ import { createAdmin } from '../src/admin.ts'
 import { addressKey } from '../src/auth.ts'
 import { readConfig, refuseSuperuser } from '../src/config.ts'
 import { migrate } from '../src/migrations.ts'
+import { passwordHash } from '../src/password.ts'
 import { addProject, freshDatabase, grant, origin, password, secretKey, startApi } from './support.ts'
 
 let pool: pg.Pool
@@ -245,27 +246,52 @@ test('an editor can share with another editor, who only views that project', asy
   assert.equal((await guest.send('GET', '/api/projects/shared')).body.access, 'edit')
 })
 
-test('a registered person enters only after an Admin approves', async () => {
+test('registration activates a WebEditor who must set up two-step verification', async () => {
   const admin = await api.account('admin', 'admin@visor.test')
   const send = api.client()
   const person = { name: 'Marta', email: 'Marta@visor.test', password: 'a long phrase of my own', role: 'admin', active: true }
   const reply = await send('POST', '/api/auth/register', person)
   assert.deepEqual([reply.status, reply.headers.getSetCookie()], [202, []])
 
-  assert.equal((await send('POST', '/api/auth/login', person)).status, 403)
   assert.equal((await send('POST', '/api/auth/login', { ...person, password: 'another different phrase' })).status, 401)
-  const [request] = (await admin.send('GET', '/api/users')).body
-  assert.deepEqual([request.email, request.role, request.active, request.requested], ['marta@visor.test', 'web_editor', false, true])
-  // Nothing can be shared with them while they wait.
-  await addProject(pool, 'map')
-  assert.equal((await admin.send('POST', '/api/projects/map/access', { email: request.email, access: 'view' })).status, 404)
-
-  const approved = await admin.send('PATCH', `/api/users/${request.id}`, { active: true })
-  assert.deepEqual([approved.body.active, approved.body.requested], [true, false])
-  assert.equal((await send('POST', '/api/auth/login', person)).body.user.pending, 'setup')
+  const signedIn = await send('POST', '/api/auth/login', person)
+  const { user } = signedIn.body
+  assert.deepEqual([signedIn.status, user.role, user.pending], [200, 'web_editor', 'setup'])
+  const accounts: { id: string; email: string; role: string; active: boolean; requested: boolean }[] =
+    (await admin.send('GET', '/api/users')).body
+  const account = accounts.find(({ id }) => id === user.id)!
+  assert.deepEqual([account.email, account.role, account.active, account.requested], ['marta@visor.test', 'web_editor', true, false])
   assert.equal((await send('GET', '/api/projects')).status, 403)
-  // An approved account can no longer be deleted as a request.
-  assert.equal((await admin.send('DELETE', `/api/users/${request.id}`)).status, 404)
+  assert.equal((await admin.send('DELETE', `/api/users/${account.id}`)).status, 404)
+})
+
+test('the signup migration activates old requests without reactivating disabled accounts', async () => {
+  const saved = await passwordHash(password)
+  await pool.query(
+    `INSERT INTO users (email, name, password_hash, role, active, requested)
+     VALUES ('waiting@visor.test', 'Waiting', $1, 'web_editor', false, true),
+            ('disabled@visor.test', 'Disabled', $1, 'web_editor', false, false)`,
+    [saved],
+  )
+  await pool.query("DELETE FROM schema_migrations WHERE name = '011-open-registration.sql'")
+  await migrate(pool)
+  const { rows } = await pool.query('SELECT email, role, active, requested FROM users ORDER BY email')
+  assert.deepEqual(rows, [
+    { email: 'disabled@visor.test', role: 'web_editor', active: false, requested: false },
+    { email: 'waiting@visor.test', role: 'web_editor', active: true, requested: false },
+  ])
+
+  await pool.query(
+    `INSERT INTO users (email, name, password_hash, role, active, requested)
+     VALUES ('late@visor.test', 'Late signup', $1, 'web_editor', false, true)`,
+    [saved],
+  )
+  const send = api.client()
+  assert.equal((await send('POST', '/api/auth/login', { email: 'late@visor.test', password: 'an incorrect passphrase' })).status, 401)
+  const reply = await send('POST', '/api/auth/login', { email: 'late@visor.test', password })
+  assert.deepEqual([reply.status, reply.body.user.role, reply.body.user.pending], [200, 'web_editor', 'setup'])
+  const { rows: [late] } = await pool.query("SELECT active, requested FROM users WHERE email = 'late@visor.test'")
+  assert.deepEqual(late, { active: true, requested: false })
 })
 
 test('registering does not reveal or change an existing account', async () => {
@@ -277,27 +303,15 @@ test('registering does not reveal or change an existing account', async () => {
   assert.equal((await pool.query('SELECT 1 FROM users')).rowCount, 1)
 })
 
-test('registrations are limited, and only Admin can review them', async () => {
-  const { admin, editor, anonymous } = await cast()
+test('registrations are validated and rate-limited', async () => {
+  const send = api.client()
   const register = (email: string, extra = {}) =>
-    anonymous.send('POST', '/api/auth/register', { name: 'Person', email, password: 'a long phrase of my own', ...extra })
+    send('POST', '/api/auth/register', { name: 'Person', email, password: 'a long phrase of my own', ...extra })
   assert.equal((await register('mal')).status, 422)
   assert.equal((await register('a@visor.test', { password: 'short' })).status, 422)
   assert.equal((await register('a@visor.test', { name: ' ' })).status, 422)
   for (let count = 1; count <= 5; count++) assert.equal((await register(`p${count}@visor.test`)).status, 202)
   assert.equal((await register('p6@visor.test')).status, 429)
-
-  const [request] = (await admin.send('GET', '/api/users')).body
-  for (const { send } of [editor, anonymous]) {
-    assert.ok([401, 403].includes((await send('PATCH', `/api/users/${request.id}`, { active: true })).status))
-    assert.ok([401, 403].includes((await send('DELETE', `/api/users/${request.id}`)).status))
-  }
-  assert.equal((await admin.send('DELETE', `/api/users/${request.id}`)).status, 204)
-  assert.equal((await admin.send('DELETE', `/api/users/${editor.id}`)).status, 404)
-
-  await pool.query('TRUNCATE login_limits')
-  await pool.query("INSERT INTO users (email, name, password_hash, role, active, requested) SELECT 'lleno' || n, 'x', 'x', 'web_editor', false, true FROM generate_series(1, 50) n")
-  assert.equal((await register('p7@visor.test')).status, 429)
 })
 
 test('expired sessions and deactivated accounts lose access at once', async () => {

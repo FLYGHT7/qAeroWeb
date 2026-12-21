@@ -100,4 +100,3 @@ export const updateAccount = (id: string, changes: AccountChanges) =>
   write<Account>('PATCH', `/api/users/${id}`, changes)
 export const resetAccountPassword = (id: string, changes: AccountChanges) =>
   write<TemporaryAccount>('PATCH', `/api/users/${id}`, { ...changes, generatePassword: true })
-export const rejectAccount = (id: string) => write<void>('DELETE', `/api/users/${id}`)

@@ -23,8 +23,6 @@ export interface AppConfig {
 const sessionHours = 8
 /** How long a sign-in with the right password waits for its code. */
 const codeMinutes = 10
-/** Unreviewed requests accepted at a time, so that nobody can flood an Admin's list. */
-const maximumRequests = 50
 const badCredentials = 'The email or password is incorrect.'
 
 /** A single IPv6 connection has a whole /64 network, so the network is what counts. */
@@ -140,10 +138,15 @@ export function createAuthentication(pool: pg.Pool, config: AppConfig) {
     )
     // The hash is computed even without an account, so that timing does not reveal whether it exists.
     if (!await matchesPassword(body.password, account?.password_hash)) throw new HttpError(401, badCredentials)
-    // Only someone who knows the password gets to see this.
-    if (account.requested) throw new HttpError(403, 'Your account is waiting for an Admin to approve it.')
-
     const { user, token, maxAge } = await inTransaction(pool, async (db) => {
+      // A request from the previous release may have finished after the signup migration.
+      if (account.requested) {
+        await db.query(
+          `UPDATE users SET role = 'web_editor', active = true, requested = false
+           WHERE id = $1 AND password_hash = $2 AND requested`,
+          [account.id, account.password_hash],
+        )
+      }
       const { rows: [active] } = await db.query<AccountState & { temporary_password_state: 'unused' | 'used' | null }>(
         `SELECT ${stateColumns}, u.temporary_password_state FROM users u
          WHERE u.id = $1 AND u.active AND u.password_hash = $2 FOR UPDATE`,
@@ -167,10 +170,8 @@ export function createAuthentication(pool: pg.Pool, config: AppConfig) {
     const name = asName(body.name)
     const password = asNewPassword(body.password, { email, name })
     await limitAttempts(pool, res, [{ key: hash(`register:${addressKey(req.ip)}`), maximum: 5, minutes: 60 }])
-    const { rows: [{ waiting }] } = await pool.query<{ waiting: number }>('SELECT count(*)::int AS waiting FROM users WHERE requested')
-    if (waiting >= maximumRequests) throw new HttpError(429, 'There are too many unreviewed requests. Let an Admin know.')
     await pool.query(
-      `INSERT INTO users (email, name, password_hash, role, active, requested) VALUES ($1, $2, $3, 'web_editor', false, true)
+      `INSERT INTO users (email, name, password_hash, role) VALUES ($1, $2, $3, 'web_editor')
        ON CONFLICT (email) DO NOTHING`,
       [email, name, await passwordHash(password)],
     )

@@ -7,19 +7,19 @@ import { t } from './language.ts'
 import { LanguageButton } from './LanguageButton.tsx'
 
 function Register({ onBack }: { onBack: () => void }) {
-  const [sent, setSent] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
   return (
     <main className="login">
       <div className="glass card">
-        <header><h1>{sent ? t('Request sent') : t('Create account')}</h1><LanguageButton /></header>
-        {sent ? (
-          <p role="status">{t('An Admin will review your account. Once it is approved, sign in with your email and password. If you already had an account, nothing has changed.')}</p>
+        <header><h1>{submitted ? t('Continue to sign in') : t('Create account')}</h1><LanguageButton /></header>
+        {submitted ? (
+          <p role="status">{t('Sign in with your email and password. For a new account, set up two-step verification to get started.')}</p>
         ) : (
           <>
             <p>{t('You will be able to create your own maps and view the ones shared with you.')}</p>
             <ActionForm label={t('Create account')} submit={t('Create account')} action={async (data) => {
               await register({ name: String(data.get('name')), email: String(data.get('email')), password: String(data.get('password')) })
-              setSent(true)
+              setSubmitted(true)
             }}>
               <Field label={t('Name')} name="name" maxLength={120} autoComplete="name" autoFocus />
               <EmailField autoComplete="username" />
@@ -27,7 +27,7 @@ function Register({ onBack }: { onBack: () => void }) {
             </ActionForm>
           </>
         )}
-        <button type="button" onClick={onBack}>{t('Back to sign in')}</button>
+        <button type="button" onClick={onBack}>{submitted ? t('Sign in') : t('Back to sign in')}</button>
       </div>
     </main>
   )

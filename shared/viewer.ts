@@ -13,7 +13,7 @@ export interface SessionUser {
 export interface Account extends Omit<SessionUser, 'pending'> {
   email: string
   active: boolean
-  /** Registered and waiting for an Admin's approval. */
+  /** An account awaiting migration from the previous signup flow. */
   requested: boolean
   twoFactor: boolean
   /** An Admin requires two-step verification even when this account is a Viewer. */
