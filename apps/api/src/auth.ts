@@ -72,12 +72,14 @@ export function requireRole(...roles: Role[]): RequestHandler {
 interface AccountState extends Pick<SessionUser, 'id' | 'name' | 'role'> {
   mustChangePassword: boolean
   enrolled: boolean
+  requiresTwoFactor: boolean
 }
-const stateColumns = `u.id, u.name, u.role, u.must_change_password AS "mustChangePassword", u.totp_secret IS NOT NULL AS enrolled`
+const stateColumns = `u.id, u.name, u.role, u.must_change_password AS "mustChangePassword", u.totp_secret IS NOT NULL AS enrolled,
+  (u.two_factor_required OR u.role <> 'viewer') AS "requiresTwoFactor"`
 
 /** What is left before using the viewer. The code goes first: without it, the password alone cannot change anything. */
-function toSessionUser({ id, name, role, mustChangePassword, enrolled }: AccountState, verified: boolean): SessionUser {
-  const pending = enrolled && !verified ? 'code' : mustChangePassword ? 'password' : !enrolled && role !== 'viewer' ? 'setup' : null
+function toSessionUser({ id, name, role, mustChangePassword, enrolled, requiresTwoFactor }: AccountState, verified: boolean): SessionUser {
+  const pending = enrolled && !verified ? 'code' : mustChangePassword ? 'password' : !enrolled && requiresTwoFactor ? 'setup' : null
   return { id, name, role, pending }
 }
 
@@ -142,11 +144,15 @@ export function createAuthentication(pool: pg.Pool, config: AppConfig) {
     if (account.requested) throw new HttpError(403, 'Your account is waiting for an Admin to approve it.')
 
     const { user, token, maxAge } = await inTransaction(pool, async (db) => {
-      const { rows: [active] } = await db.query<AccountState>(
-        `SELECT ${stateColumns} FROM users u WHERE u.id = $1 AND u.active AND u.password_hash = $2 FOR UPDATE`,
+      const { rows: [active] } = await db.query<AccountState & { temporary_password_state: 'unused' | 'used' | null }>(
+        `SELECT ${stateColumns}, u.temporary_password_state FROM users u
+         WHERE u.id = $1 AND u.active AND u.password_hash = $2 FOR UPDATE`,
         [account.id, account.password_hash],
       )
-      if (!active) throw new HttpError(401, badCredentials)
+      if (!active || active.temporary_password_state === 'used') throw new HttpError(401, badCredentials)
+      if (active.temporary_password_state === 'unused') {
+        await db.query("UPDATE users SET temporary_password_state = 'used' WHERE id = $1", [active.id])
+      }
       await db.query('DELETE FROM login_limits WHERE rate_key = $1', [ownKey])
       return openSession(db, req, active, false)
     })
@@ -219,7 +225,8 @@ export function createAuthentication(pool: pg.Pool, config: AppConfig) {
     const next = await passwordHash(password)
     await inTransaction(pool, async (db) => {
       const { rowCount } = await db.query(
-        'UPDATE users SET password_hash = $2, must_change_password = false WHERE id = $1 AND password_hash = $3', [user.id, next, account.password_hash],
+        `UPDATE users SET password_hash = $2, must_change_password = false, temporary_password_state = NULL
+         WHERE id = $1 AND password_hash = $3`, [user.id, next, account.password_hash],
       )
       if (!rowCount) throw new HttpError(409, 'The password changed in the meantime. Sign in again.')
       await db.query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [user.id, res.locals.session])

@@ -1,6 +1,6 @@
 import type {
-  Access, Account, Bounds, ImportResult, LayerField, LayerSummary, ProjectMember, ProjectSummary, Role, SessionUser,
-  TwoFactorSetup, TwoFactorStatus, ViewerProject,
+  Access, Account, AdminOverview, Bounds, ImportResult, LayerField, LayerSummary, ProjectMember, ProjectSummary, Role,
+  SessionUser, TemporaryAccount, TwoFactorSetup, TwoFactorStatus, ViewerProject,
 } from '../../../shared/viewer.ts'
 import { getLanguage, t } from './language.ts'
 
@@ -91,9 +91,13 @@ export const addMember = (slug: string, email: string, access: Access) =>
   write<ProjectMember>('POST', `${projectPath(slug)}/access`, { email, access })
 export const removeMember = (slug: string, id: string) => write<void>('DELETE', `${projectPath(slug)}/access/${id}`)
 
-export const listAccounts = (signal: AbortSignal) => read<Account[]>('/api/users', signal)
-export const createAccount = (account: { name: string; email: string; role: Role; password: string }) =>
-  write<Account>('POST', '/api/users', account)
-export const updateAccount = (id: string, changes: { role?: Role; active?: boolean; password?: string; resetTwoFactor?: true }) =>
+type AccountChanges = { role?: Role; active?: boolean; requireTwoFactor?: boolean; resetTwoFactor?: true }
+
+export const getAdminOverview = (signal: AbortSignal) => read<AdminOverview>('/api/users/overview', signal)
+export const createAccount = (account: { name?: string; email: string; role: Role; requireTwoFactor: boolean }) =>
+  write<TemporaryAccount>('POST', '/api/users', account)
+export const updateAccount = (id: string, changes: AccountChanges) =>
   write<Account>('PATCH', `/api/users/${id}`, changes)
+export const resetAccountPassword = (id: string, changes: AccountChanges) =>
+  write<TemporaryAccount>('PATCH', `/api/users/${id}`, { ...changes, generatePassword: true })
 export const rejectAccount = (id: string) => write<void>('DELETE', `/api/users/${id}`)

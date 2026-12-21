@@ -16,10 +16,25 @@ export interface Account extends Omit<SessionUser, 'pending'> {
   /** Registered and waiting for an Admin's approval. */
   requested: boolean
   twoFactor: boolean
+  /** An Admin requires two-step verification even when this account is a Viewer. */
+  requireTwoFactor: boolean
+}
+
+export interface AdminOverview {
+  accounts: Account[]
+  projects: number
+  publicProjects: number
+  layers: number
+}
+
+export interface TemporaryAccount extends Account {
+  /** Returned only when a new temporary password is issued. */
+  temporaryPassword: string
 }
 
 export interface TwoFactorStatus {
   enabled: boolean
+  required: boolean
   /** Unused recovery codes. */
   recoveryCodes: number
 }

@@ -125,6 +125,7 @@ select option { background: #24242a; }
   overflow: hidden;
 }
 #feature { left: 8px; right: auto; }
+#admin { width: min(620px, calc(100% - 16px)); }
 /* It gets the focus when a feature is clicked, but it is not a control. */
 .panel:focus { outline: none; }
 .panel > header {
@@ -218,6 +219,32 @@ legend { padding: 0 0 6px; font-weight: 600; }
 .entries details[open] { padding-bottom: 14px; }
 .entries details[open] summary { margin-bottom: 10px; }
 
+.admin-stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(122px, 100%), 1fr));
+  gap: 8px;
+}
+.admin-stats > div {
+  grid-template-columns: 1fr;
+  align-content: start;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid #ffffff22;
+  border-radius: 12px;
+  background: #ffffff09;
+}
+.admin-stats dd:not(.hint) { font-size: 1.65rem; font-variant-numeric: tabular-nums; }
+.admin-stats dd.hint { white-space: normal; }
+.admin-section-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.admin-filters { display: grid; grid-template-columns: minmax(0, 2fr) minmax(110px, 1fr); align-items: end; gap: 8px; }
+.admin-users > li { padding-inline: 8px; border: 1px solid #ffffff16; border-radius: 12px; }
+.admin-users summary > span { overflow-wrap: anywhere; }
+.admin-users summary > .admin-badges { display: flex; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.admin-badges small { padding: 2px 6px; border-radius: 6px; background: #ffffff14; }
+.admin-badges .admin-on { color: #c0f2d6; background: #39876736; }
+#admin .admin-password { padding: 12px; border: 1px solid #8fc7ff6b; border-radius: 12px; background: #10365577; }
+.admin-password p { overflow-wrap: anywhere; }
+.admin-password input { font-family: ui-monospace, monospace; }
+.admin-error { display: grid; gap: 8px; justify-items: start; }
 
 .layer-row { display: flex; align-items: flex-start; gap: 4px; }
 .layer-row details { flex: 1; min-width: 0; }
@@ -274,6 +301,7 @@ code { font-family: ui-monospace, monospace; user-select: all; }
 @media (min-width: 1100px) {
   .panel { bottom: 8px; }
   .with-panel { --map-right: 356px; }
+  .with-admin { --map-right: 636px; }
   .with-feature { --map-left: 356px; }
 }
 @media (max-width: 1099px) {
@@ -292,6 +320,7 @@ code { font-family: ui-monospace, monospace; user-select: all; }
   #feature { top: auto; bottom: 40px; width: calc(100% - 16px); max-height: 50%; }
 }
 @media (max-width: 420px) {
+  .admin-shortcut { display: none; }
   .map-controls { gap: 4px; }
   .map-controls button:not(.icon) { padding-inline: 8px; }
 }

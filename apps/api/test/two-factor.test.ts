@@ -63,7 +63,7 @@ test('Admin and WebEditor must set it up before seeing anything', async () => {
     assert.match(setup.uri, /^otpauth:\/\/totp\/FLYGHT7%20Viewer:[a-z_]+%40visor\.test\?secret=[A-Z2-7]{32}&issuer=FLYGHT7%20Viewer$/)
     assert.equal(new Set(codes).size, 10)
     assert.equal((await send('GET', '/api/projects')).status, 200)
-    assert.deepEqual((await send('GET', '/api/auth/two-factor')).body, { enabled: true, recoveryCodes: 10 })
+    assert.deepEqual((await send('GET', '/api/auth/two-factor')).body, { enabled: true, required: true, recoveryCodes: 10 })
     assert.equal((await send('POST', '/api/auth/two-factor/disable', { password })).status, 403)
   }
 })
@@ -187,6 +187,24 @@ test('a Viewer turns it on and off with the password', async () => {
   assert.equal((await send('POST', '/api/auth/two-factor/disable', { password: 'completely wrong one' })).status, 422)
   assert.equal((await send('POST', '/api/auth/two-factor/disable', { password })).status, 204)
   assert.equal((await login(other, email)).body.user.pending, null)
+})
+
+test('an Admin can require verification for a Viewer without changing their role', async () => {
+  const admin = await api.account('admin', 'admin@visor.test')
+  const viewer = await api.account('viewer', 'viewer@visor.test')
+  const path = `/api/users/${viewer.id}`
+  const required = await admin.send('PATCH', path, { requireTwoFactor: true })
+  assert.equal(required.status, 200)
+  assert.equal(required.body.role, 'viewer')
+  assert.equal(required.body.requireTwoFactor, true)
+  assert.equal((await viewer.send('GET', '/api/auth/session')).body.user, null)
+  assert.equal((await login(viewer.send, viewer.email)).body.user.pending, 'setup')
+  assert.equal((await viewer.send('GET', '/api/users/overview')).status, 403)
+  await enroll(viewer.send)
+  assert.deepEqual((await viewer.send('GET', '/api/auth/two-factor')).body, { enabled: true, required: true, recoveryCodes: 10 })
+  assert.equal((await viewer.send('POST', '/api/auth/two-factor/disable', { password })).status, 403)
+  assert.equal((await admin.send('PATCH', path, { requireTwoFactor: false })).status, 200)
+  assert.equal((await viewer.send('POST', '/api/auth/two-factor/disable', { password })).status, 204)
 })
 
 test('a new phone replaces the old one, and its codes', async () => {

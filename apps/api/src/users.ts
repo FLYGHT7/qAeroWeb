@@ -1,41 +1,66 @@
+import { randomBytes } from 'node:crypto'
 import { Router } from 'express'
 import type pg from 'pg'
-import type { Account, Role } from '../../../shared/viewer.ts'
+import type { Account, AdminOverview, Role } from '../../../shared/viewer.ts'
 import { currentUser } from './auth.ts'
 import { inTransaction } from './db.ts'
 import { asName, asRecord, asUuid, HttpError, normalizeEmail } from './http.ts'
 import { asNewPassword, passwordHash } from './password.ts'
 import { clearTwoFactor } from './totp.ts'
 
-const columns = 'id, name, email, role, active, requested, totp_secret IS NOT NULL AS "twoFactor"'
+const columns = `id, name, email, role, active, requested,
+  totp_secret IS NOT NULL AS "twoFactor", two_factor_required AS "requireTwoFactor"`
 
 function asRole(value: unknown): Role {
   if (value === 'admin' || value === 'web_editor' || value === 'viewer') return value
   throw new HttpError(422, 'The role is not valid.')
 }
 
+function twoFactorRequirement(value: unknown): boolean | null {
+  if (value === undefined) return null
+  if (typeof value !== 'boolean') throw new HttpError(422, 'The request is not valid.')
+  return value
+}
+
 export function createUsersRouter(pool: pg.Pool) {
   const router = Router()
 
-  router.get('/', async (_req, res) => {
+  async function accounts() {
     const { rows } = await pool.query<Account>(`SELECT ${columns} FROM users ORDER BY requested DESC, active DESC, name, email`)
-    res.json(rows)
+    return rows
+  }
+
+  router.get('/', async (_req, res) => res.json(await accounts()))
+
+  router.get('/overview', async (_req, res) => {
+    const [users, { rows: [maps] }] = await Promise.all([
+      accounts(),
+      pool.query<Omit<AdminOverview, 'accounts'>>(
+        `SELECT count(*)::int AS projects, (count(*) FILTER (WHERE public))::int AS "publicProjects",
+           (SELECT count(*)::int FROM layers) AS layers
+         FROM projects`,
+      ),
+    ])
+    res.json({ accounts: users, ...maps } satisfies AdminOverview)
   })
 
   router.post('/', async (req, res) => {
     const body = asRecord(req.body)
     const email = normalizeEmail(body.email)
     if (!email) throw new HttpError(422, 'Enter a valid email.')
-    const name = asName(body.name)
+    const name = asName(body.name === undefined ? email.split('@')[0].slice(0, 120) : body.name)
     const role = asRole(body.role)
-    const password = asNewPassword(body.password, { email, name })
+    const requireTwoFactor = twoFactorRequirement(body.requireTwoFactor) ?? false
+    const temporaryPassword = body.password === undefined ? randomBytes(24).toString('base64url') : undefined
+    const password = temporaryPassword ?? asNewPassword(body.password, { email, name })
     const { rows: [account] } = await pool.query<Account>(
-      `INSERT INTO users (email, name, password_hash, role, must_change_password) VALUES ($1, $2, $3, $4, true)
+      `INSERT INTO users (email, name, password_hash, role, must_change_password, temporary_password_state, two_factor_required)
+       VALUES ($1, $2, $3, $4, true, $5, $6)
        ON CONFLICT (email) DO NOTHING RETURNING ${columns}`,
-      [email, name, await passwordHash(password), role],
+      [email, name, await passwordHash(password), role, temporaryPassword ? 'unused' : null, requireTwoFactor],
     )
     if (!account) throw new HttpError(409, 'An account with that email already exists.')
-    res.status(201).json(account)
+    res.status(201).json(temporaryPassword ? { ...account, temporaryPassword } : account)
   })
 
   router.patch('/:id', async (req, res) => {
@@ -43,16 +68,25 @@ export function createUsersRouter(pool: pg.Pool) {
     const body = asRecord(req.body)
     const role = body.role === undefined ? null : asRole(body.role)
     const active = body.active === undefined ? null : body.active
+    const requireTwoFactor = twoFactorRequirement(body.requireTwoFactor)
+    const ownAccount = id === currentUser(res).id
     if (active !== null && typeof active !== 'boolean') throw new HttpError(422, 'Say whether the account is active.')
+    if (body.generatePassword !== undefined && body.generatePassword !== true) throw new HttpError(422, 'The request is not valid.')
+    if (body.generatePassword && (ownAccount || body.password !== undefined)) throw new HttpError(422, 'The request is not valid.')
+    const temporaryPassword = body.generatePassword ? randomBytes(24).toString('base64url') : undefined
     let password: string | null = null
-    if (body.password !== undefined) {
+    if (temporaryPassword) {
+      password = await passwordHash(temporaryPassword)
+    } else if (body.password !== undefined) {
       const { rows: [owner] } = await pool.query<{ email: string; name: string }>('SELECT email, name FROM users WHERE id = $1', [id])
       if (!owner) throw new HttpError(404, 'Account not found.')
       password = await passwordHash(asNewPassword(body.password, owner))
     }
     const resetTwoFactor = body.resetTwoFactor === true
-    if (resetTwoFactor && id === currentUser(res).id) throw new HttpError(409, 'Change your own verification from Account.')
-    if (role === null && active === null && password === null && !resetTwoFactor) throw new HttpError(422, 'Say what you want to change.')
+    if (resetTwoFactor && ownAccount) throw new HttpError(409, 'Change your own verification from Account.')
+    if (role === null && active === null && requireTwoFactor === null && password === null && !resetTwoFactor) {
+      throw new HttpError(422, 'Say what you want to change.')
+    }
 
     const account = await inTransaction(pool, async (db) => {
       // Queues role and status changes, so that two Admins cannot step down at the same time.
@@ -70,19 +104,24 @@ export function createUsersRouter(pool: pg.Pool) {
         `UPDATE users SET role = COALESCE($2, role), active = COALESCE($3, active),
            requested = requested AND $3 IS NOT TRUE,
            password_hash = COALESCE($4, password_hash),
-           must_change_password = CASE WHEN $4::text IS NULL THEN must_change_password ELSE $5 END
+           must_change_password = CASE WHEN $4::text IS NULL THEN must_change_password ELSE $5 END,
+           temporary_password_state = CASE WHEN $4::text IS NULL THEN temporary_password_state ELSE $6 END,
+           two_factor_required = COALESCE($7, two_factor_required)
          WHERE id = $1 RETURNING ${columns}`,
-        [id, role, active, password, id !== currentUser(res).id],
+        [id, role, active, password, !ownAccount, temporaryPassword ? 'unused' : null, requireTwoFactor],
       )
       if (changed.role === 'viewer') {
         await db.query("UPDATE project_access SET access = 'view' WHERE user_id = $1", [id])
       }
       // A promotion requires signing in again: the new role needs more checks than the old one.
-      const promoted = current.role === 'viewer' && changed.role !== 'viewer'
-      if (active === false || password || resetTwoFactor || promoted) await db.query('DELETE FROM sessions WHERE user_id = $1', [id])
+      const promoted = changed.role !== current.role && (changed.role === 'admin' || current.role === 'viewer')
+      const needsEnrollment = !current.requireTwoFactor && changed.requireTwoFactor && !changed.twoFactor
+      if (active === false || password || resetTwoFactor || promoted || needsEnrollment) {
+        await db.query('DELETE FROM sessions WHERE user_id = $1', [id])
+      }
       return changed
     })
-    res.json(account)
+    res.json(temporaryPassword ? { ...account, temporaryPassword } : account)
   })
 
   // Only requests are deleted. An account that has been used is deactivated instead.
