@@ -45,8 +45,9 @@ npm run admin:create
 - **Public projects.** Projects start private. An Admin or the project's creator makes one public in **Project → Public**. Anyone can then see all its layers and attributes. If no project is public, people without an account get an empty map.
 - **Project links.** **Project → Link** copies the address of a project. A link gives no access: without an account it only opens public projects.
 - **One rule.** Permissions live in `apps/api/src/access.ts`, and every route uses them, including the GeoJSON. A project you cannot see answers the same as one that does not exist.
-- **New accounts.** People can register with **Create account**, but cannot sign in until an Admin approves them in **Account → Users**. The email is not verified, so approve only people you know. An Admin can also create accounts with a temporary password.
-- **Two-step verification.** Required for Admin and WebEditor, optional for Viewer. Each account gets ten single-use recovery codes. If someone loses their phone and codes, another Admin resets it in **Account → Users**. For the only Admin, run `npm run admin:reset-two-factor -- email@example.com` on the server.
+- **Admin dashboard.** Open **Admin** in the toolbar or **Account → Admin dashboard**. The dashboard shows account and project counts, lets you search users, and lets you change their roles.
+- **New accounts.** People can register with **Create account** and sign in after an Admin approves their request in the dashboard. Approve only people you know. Admins can also create an account by email and share the generated password. It works for one sign-in, and the user must replace it before continuing.
+- **Two-step verification.** Required for Admin and WebEditor. Admins can require it for a Viewer from the dashboard. Each account gets ten single-use recovery codes. If someone loses their phone and codes, another Admin can reset verification in the dashboard. For the only Admin, run `npm run admin:reset-two-factor -- email@example.com` on the server.
 - **`VIEWER_SECRET_KEY`** encrypts the two-step secrets. Keep it apart from the backups: if it is lost, every account has to set up verification again.
 - **Sessions** last 8 hours. Deactivating an account or resetting its password ends them.
 

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import type { Account, Role, SessionUser } from '../../../shared/viewer.ts'
-import { changePassword, createAccount, listAccounts, login, logout, register, rejectAccount, updateAccount } from './api.ts'
+import { useState } from 'react'
+import type { SessionUser } from '../../../shared/viewer.ts'
+import { changePassword, login, logout, register } from './api.ts'
 import { ActionForm, EmailField, Field, messageOf, NewPasswordField, Panel, roleNames } from './forms.tsx'
 import { CodeForm, TwoFactorForm, TwoFactorSection } from './TwoFactor.tsx'
 import { t } from './language.ts'
@@ -83,7 +83,7 @@ export function FinishLogin({ user, step, onVerified, onDone, onLogout }: {
         )}
         {step === 'setup' && (
           <>
-            <p>{t('Your account can change maps, so it asks for a code from your phone as well as your password.')}</p>
+            <p>{t('Set up an authenticator app to finish signing in.')}</p>
             <TwoFactorForm onDone={onDone} />
           </>
         )}
@@ -94,19 +94,19 @@ export function FinishLogin({ user, step, onVerified, onDone, onLogout }: {
   )
 }
 
-export function AccountPanel({ user, onClose, onLogout, onOpenUsers }: {
-  user: SessionUser; onClose: () => void; onLogout: () => void; onOpenUsers: () => void
+export function AccountPanel({ user, onClose, onLogout, onOpenAdmin }: {
+  user: SessionUser; onClose: () => void; onLogout: () => void; onOpenAdmin: () => void
 }) {
   const [error, setError] = useState('')
   return (
     <Panel id="account" title={t('Account')} onClose={onClose}>
       <p><strong>{user.name}</strong><br />{roleNames[user.role]}</p>
       <div className="row">
-        {user.role === 'admin' && <button type="button" onClick={onOpenUsers}>{t('Users')}</button>}
+        {user.role === 'admin' && <button type="button" onClick={onOpenAdmin}>{t('Admin dashboard')}</button>}
         <button type="button" onClick={() => void logout().then(onLogout, (reason) => setError(messageOf(reason)))}>{t('Sign out')}</button>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
-      <TwoFactorSection user={user} />
+      <TwoFactorSection />
       <section>
         <h3>{t('Change password')}</h3>
         <ActionForm label={t('Change password')} submit={t('Change password')} resetOnSuccess action={async (data) => {
@@ -115,135 +115,6 @@ export function AccountPanel({ user, onClose, onLogout, onOpenUsers }: {
         }}>
           <Field label={t('Current password')} name="current" type="password" autoComplete="current-password" />
           <NewPasswordField label={t('New password')} />
-        </ActionForm>
-      </section>
-    </Panel>
-  )
-}
-
-function Requests({ accounts, onApproved, onRejected }: {
-  accounts: Account[]; onApproved: (account: Account) => void; onRejected: (id: string) => void
-}) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  async function run(action: () => Promise<void>) {
-    setBusy(true)
-    setError('')
-    try {
-      await action()
-    } catch (reason) {
-      setError(messageOf(reason))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <section>
-      <h3>{t('Requests')}</h3>
-      <p>{t('Nobody has verified these emails. Approve only people you know.')}</p>
-      <ul className="entries">
-        {accounts.map((account) => (
-          <li key={account.id}>
-            <span>{account.name}<small>{account.email}</small></span>
-            <div className="row">
-              <button type="button" className="primary" disabled={busy} aria-label={t('Approve {name}', { name: account.name })}
-                onClick={() => void run(async () => onApproved(await updateAccount(account.id, { active: true })))}>{t('Approve')}</button>
-              <button type="button" disabled={busy} aria-label={t('Reject {name}', { name: account.name })}
-                onClick={() => void run(async () => { await rejectAccount(account.id); onRejected(account.id) })}>{t('Reject')}</button>
-            </div>
-          </li>
-        ))}
-      </ul>
-      {error && <p className="error" role="alert">{error}</p>}
-    </section>
-  )
-}
-
-const RoleField = ({ value }: { value: Role }) => (
-  <label className="field">{t('Role')}
-    <select name="role" defaultValue={value}>
-      {Object.entries(roleNames).map(([role, name]) => <option key={role} value={role}>{name}</option>)}
-    </select>
-  </label>
-)
-
-export function UsersPanel({ user, onClose, onOwnChange }: {
-  user: SessionUser; onClose: () => void; onOwnChange: () => void
-}) {
-  const [accounts, setAccounts] = useState<Account[] | null>(null)
-  const [error, setError] = useState('')
-
-  const requests = accounts?.filter(({ requested }) => requested) ?? []
-  const replace = (saved: Account) => setAccounts((current) => current!.map((entry) => entry.id === saved.id ? saved : entry))
-
-  useEffect(() => {
-    const abort = new AbortController()
-    void listAccounts(abort.signal).then(setAccounts).catch((reason) => {
-      if (!abort.signal.aborted) setError(messageOf(reason))
-    })
-    return () => abort.abort()
-  }, [])
-
-  return (
-    <Panel id="users" title={t('Users')} onClose={onClose}>
-      {error && <p className="error" role="alert">{error}</p>}
-      {!error && !accounts && <p role="status">{t('Loading accounts…')}</p>}
-      {requests.length > 0 && (
-        <Requests accounts={requests} onApproved={replace}
-          onRejected={(id) => setAccounts((current) => current!.filter((entry) => entry.id !== id))} />
-      )}
-      <ul className="entries">
-        {accounts?.filter(({ requested }) => !requested).map((account) => (
-          <li key={account.id}>
-            <details>
-              <summary>
-                <span>{account.name}<small>{account.email}</small></span>
-                <small>{account.active ? roleNames[account.role] : t('Deactivated')}</small>
-              </summary>
-              <ActionForm label={t('Edit {name}', { name: account.name })} submit={t('Save account')} action={async (data, form) => {
-                const role = data.get('role') as Role
-                const active = data.has('active')
-                const password = String(data.get('password'))
-                const changes = {
-                  ...(role !== account.role && { role }),
-                  ...(active !== account.active && { active }),
-                  ...(password && { password }),
-                  ...(data.has('reset') && { resetTwoFactor: true as const }),
-                }
-                if (!Object.keys(changes).length) return t('Nothing to change.')
-                const saved = await updateAccount(account.id, changes)
-                form.querySelector<HTMLInputElement>('[name=password]')!.value = ''
-                replace(saved)
-                if (account.id === user.id) onOwnChange()
-                return t('Account saved.')
-              }}>
-                <RoleField value={account.role} />
-                <label className="check"><input type="checkbox" name="active" defaultChecked={account.active} />{t('Active account')}</label>
-                <NewPasswordField label={t('New temporary password (optional)')} required={false} />
-                {account.twoFactor && account.id !== user.id && (
-                  <label className="check"><input type="checkbox" name="reset" />{t('Reset their two-step verification')}</label>
-                )}
-              </ActionForm>
-            </details>
-          </li>
-        ))}
-      </ul>
-      <section>
-        <h3>{t('Create account')}</h3>
-        <ActionForm label={t('Create account')} submit={t('Create account')} resetOnSuccess action={async (data) => {
-          const created = await createAccount({
-            name: String(data.get('name')), email: String(data.get('email')),
-            role: data.get('role') as Role, password: String(data.get('password')),
-          })
-          setAccounts((current) => [...current ?? [], created])
-          return t('Account for {name} created. Give them the temporary password: they will have to change it when they sign in.', { name: created.name })
-        }}>
-          <Field label={t('Name')} name="name" maxLength={120} autoComplete="off" />
-          <EmailField autoComplete="off" />
-          <RoleField value="viewer" />
-          <NewPasswordField label={t('Temporary password')} />
         </ActionForm>
       </section>
     </Panel>

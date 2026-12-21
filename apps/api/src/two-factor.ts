@@ -35,7 +35,7 @@ export function createTwoFactorRouter(pool: pg.Pool, vault: Vault) {
 
   router.get('/', async (_req, res) => {
     const { rows: [status] } = await pool.query<TwoFactorStatus>(
-      `SELECT totp_secret IS NOT NULL AS enabled,
+      `SELECT totp_secret IS NOT NULL AS enabled, (two_factor_required OR role <> 'viewer') AS required,
          (SELECT count(*)::int FROM recovery_codes WHERE user_id = users.id) AS "recoveryCodes"
        FROM users WHERE id = $1`,
       [currentUser(res).id],
@@ -81,7 +81,14 @@ export function createTwoFactorRouter(pool: pg.Pool, vault: Vault) {
     const { id, role } = currentUser(res)
     if (role !== 'viewer') throw new HttpError(403, 'Your role requires two-step verification.')
     await confirmPassword(res, asRecord(req.body).password)
-    await inTransaction(pool, (db) => clearTwoFactor(db, id))
+    await inTransaction(pool, async (db) => {
+      const { rows: [account] } = await db.query<{ required: boolean }>(
+        "SELECT (two_factor_required OR role <> 'viewer') AS required FROM users WHERE id = $1 FOR UPDATE", [id],
+      )
+      if (!account) throw new HttpError(401, 'Sign in to continue.')
+      if (account.required) throw new HttpError(403, 'Your account requires two-step verification.')
+      await clearTwoFactor(db, id)
+    })
     res.sendStatus(204)
   })
 

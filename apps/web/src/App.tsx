@@ -1,9 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { RefObject } from 'react'
 import type { ImportResult, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
-import { ArrowDownToDot, Building2, CircleUser, FolderPlus, Info, Layers, LogIn, Minus, Plus, RotateCcw, Ruler, SlidersHorizontal } from 'lucide-react'
+import { ArrowDownToDot, Building2, CircleUser, FolderPlus, Info, Layers, LogIn, Minus, Plus, RotateCcw, Ruler, Shield, SlidersHorizontal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { AccountPanel, FinishLogin, Login, UsersPanel } from './AccountPanels.tsx'
+import { AccountPanel, FinishLogin, Login } from './AccountPanels.tsx'
+import { AdminPanel } from './AdminPanel.tsx'
 import { ApiError, getProject, getSession, listProjects, watchSession } from './api.ts'
 import { forgetNotices, markRead, NoticeDialog, wasRead } from './NoticeDialog.tsx'
 import { FeaturePanel } from './FeaturePanel.tsx'
@@ -22,7 +23,7 @@ import { LanguageButton } from './LanguageButton.tsx'
 const MapView = lazy(() => import('./MapView.tsx'))
 
 /** Only one panel is open at a time. */
-type PanelName = 'layers' | 'project' | 'new' | 'account' | 'users' | null
+type PanelName = 'layers' | 'project' | 'new' | 'account' | 'admin' | null
 
 /** What the map shows when there is no project to open. */
 const emptyMap: ViewerProject = {
@@ -254,13 +255,15 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
     setPanel(open === name ? null : name)
   }
   const tool = (name: PanelName, label: string, Icon: LucideIcon, expanded = open === name) => (
-    <button type="button" className="tool" aria-expanded={expanded} aria-label={label} title={label} onClick={() => toggle(name)}>
+    <button type="button" className={name === 'admin' ? 'tool admin-shortcut' : 'tool'}
+      aria-expanded={expanded} aria-label={label} title={label} onClick={() => toggle(name)}>
       <Icon aria-hidden size={16} /><span>{label}</span>
     </button>
   )
   const shown = project?.slug === slug && !error ? project : null
   const empty = nothingToOpen && !error
-  const layout = ['viewer', panel && !(empty && panel === 'layers') && 'with-panel', picked && 'with-feature'].filter(Boolean).join(' ')
+  const dock = panel === 'admin' ? 'with-admin' : panel && !(empty && panel === 'layers') && 'with-panel'
+  const layout = ['viewer', dock, picked && 'with-feature'].filter(Boolean).join(' ')
 
   return (
     <main className={layout}>
@@ -277,7 +280,8 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
         )}
         <div className="header-actions">
           {canCreate && tool('new', t('New'), FolderPlus)}
-          {user && tool('account', t('Account'), CircleUser, open === 'account' || open === 'users')}
+          {user && tool('account', t('Account'), CircleUser)}
+          {user?.role === 'admin' && tool('admin', t('Admin'), Shield)}
           {shown?.access === 'edit' && tool('project', t('Project'), SlidersHorizontal)}
           {shown && tool('layers', t('Layers'), Layers)}
           {!user && (
@@ -312,10 +316,10 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
         <NewProjectPanel currentView={() => map.current?.readView() ?? null} onClose={() => setPanel(null)} onCreated={created} />
       )}
       {panel === 'account' && user && (
-        <AccountPanel user={user} onClose={() => setPanel(null)} onLogout={onLogout} onOpenUsers={() => setPanel('users')} />
+        <AccountPanel user={user} onClose={() => setPanel(null)} onLogout={onLogout} onOpenAdmin={() => setPanel('admin')} />
       )}
-      {panel === 'users' && user?.role === 'admin' && (
-        <UsersPanel user={user} onClose={() => setPanel(null)} onOwnChange={onOwnChange} />
+      {panel === 'admin' && user?.role === 'admin' && (
+        <AdminPanel user={user} onClose={() => setPanel(null)} onOwnChange={onOwnChange} />
       )}
     </main>
   )

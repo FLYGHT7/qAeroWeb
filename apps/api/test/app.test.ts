@@ -69,6 +69,7 @@ test('every project route applies the same permission', async () => {
     ['DELETE', `/api/projects/shared/access/${unknown}`, undefined, [401, 404, 404, 403, 404]],
     ['DELETE', `/api/projects/other/access/${unknown}`, undefined, [401, 404, 404, 404, 404]],
     ['GET', '/api/users', undefined,                              [401, 200, 403, 403, 403]],
+    ['GET', '/api/users/overview', undefined,                     [401, 200, 403, 403, 403]],
     ['POST', '/api/users', {},                                    [401, 422, 403, 403, 403]],
     ['PATCH', `/api/users/${unknown}`, { active: false },         [401, 404, 403, 403, 403]],
   ]
@@ -328,7 +329,7 @@ test('Admin creates accounts and resets passwords', async () => {
   const input = { email: 'New@Visor.test', name: 'New person', role: 'viewer', password }
   const created = await admin.send('POST', '/api/users', input)
   assert.equal(created.status, 201)
-  assert.deepEqual(Object.keys(created.body).sort(), ['active', 'email', 'id', 'name', 'requested', 'role', 'twoFactor'])
+  assert.deepEqual(Object.keys(created.body).sort(), ['active', 'email', 'id', 'name', 'requested', 'requireTwoFactor', 'role', 'twoFactor'])
   assert.equal((await admin.send('POST', '/api/users', input)).status, 409)
   for (const bad of [{ email: 'x' }, { name: '' }, { role: 'root' }, { password: 'short' }]) {
     assert.equal((await admin.send('POST', '/api/users', { ...input, email: 'b@visor.test', ...bad })).status, 422)
@@ -339,6 +340,55 @@ test('Admin creates accounts and resets passwords', async () => {
   assert.equal((await send('GET', '/api/auth/session')).body.user, null)
   assert.equal((await send('POST', '/api/auth/login', { email: input.email, password })).status, 401)
   assert.equal((await send('POST', '/api/auth/login', { email: input.email, password: 'other temporary passphrase' })).status, 200)
+})
+
+test('the Admin overview counts maps and never returns temporary passwords', async () => {
+  const { admin } = await cast()
+  await pool.query("UPDATE projects SET public = true WHERE slug = 'shared'")
+  const input = { email: 'invited@visor.test', role: 'viewer', requireTwoFactor: true }
+  const created = await admin.send('POST', '/api/users', input)
+  assert.equal(created.status, 201)
+  assert.equal(created.headers.get('cache-control'), 'no-store')
+  assert.equal(created.body.name, 'invited')
+  assert.match(created.body.temporaryPassword, /^[A-Za-z0-9_-]{32}$/)
+  assert.equal((await admin.send('POST', '/api/users', input)).status, 409)
+
+  const { status, body } = await admin.send('GET', '/api/users/overview')
+  assert.equal(status, 200)
+  assert.equal(body.projects, 2)
+  assert.equal(body.publicProjects, 1)
+  assert.equal(body.layers, 2)
+  assert.equal(body.accounts.length, 5)
+  const account = body.accounts.find(({ id }: { id: string }) => id === created.body.id)
+  const { temporaryPassword, ...publicFields } = created.body
+  assert.deepEqual(account, publicFields)
+  assert.equal(JSON.stringify(body).includes(temporaryPassword), false)
+})
+
+test('generated passwords allow one sign-in and can be reissued', async () => {
+  const { admin } = await cast()
+  const email = 'invited@visor.test'
+  const { body: created } = await admin.send('POST', '/api/users', { email, role: 'viewer' })
+  const first = api.client()
+  const second = api.client()
+  const signIns = await Promise.all([first, second].map((send) =>
+    send('POST', '/api/auth/login', { email, password: created.temporaryPassword })))
+  assert.deepEqual(signIns.map(({ status }) => status).sort(), [200, 401])
+  const winner = signIns[0].status === 200 ? first : second
+  assert.equal((await winner('GET', '/api/auth/session')).body.user.pending, 'password')
+  assert.equal((await winner('GET', '/api/users/overview')).status, 403)
+
+  const reset = await admin.send('PATCH', `/api/users/${created.id}`, { generatePassword: true })
+  assert.equal(reset.status, 200)
+  assert.notEqual(reset.body.temporaryPassword, created.temporaryPassword)
+  assert.equal((await winner('GET', '/api/auth/session')).body.user, null)
+  assert.equal((await first('POST', '/api/auth/login', { email, password: created.temporaryPassword })).status, 401)
+  const current = reset.body.temporaryPassword
+  const next = 'personal test passphrase'
+  assert.equal((await first('POST', '/api/auth/login', { email, password: current })).status, 200)
+  assert.equal((await first('POST', '/api/auth/password', { current, password: next })).status, 204)
+  assert.equal((await second('POST', '/api/auth/login', { email, password: current })).status, 401)
+  assert.equal((await second('POST', '/api/auth/login', { email, password: next })).body.user.pending, null)
 })
 
 test('changing your own password closes your other sessions', async () => {

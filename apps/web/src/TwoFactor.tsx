@@ -99,7 +99,7 @@ export function TwoFactorForm({ password, onDone }: { password?: string; onDone:
 }
 
 /** Section of the Account panel. */
-export function TwoFactorSection({ user }: { user: SessionUser }) {
+export function TwoFactorSection() {
   const [status, setStatus] = useState<TwoFactorStatus | null>(null)
   const [password, setPassword] = useState<string>()
   const [error, setError] = useState('')
@@ -135,7 +135,7 @@ export function TwoFactorSection({ user }: { user: SessionUser }) {
               } else setPassword(typed)
             }}>
             <Field label={t('Your password')} name="two-factor-password" type="password" autoComplete="current-password" />
-            {status.enabled && user.role === 'viewer' && <label className="check"><input type="checkbox" name="disable" />{t('Turn it off')}</label>}
+            {status.enabled && !status.required && <label className="check"><input type="checkbox" name="disable" />{t('Turn it off')}</label>}
           </ActionForm>
         </>
       )}

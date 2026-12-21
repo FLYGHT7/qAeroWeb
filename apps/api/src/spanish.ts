@@ -60,6 +60,7 @@ export const spanish = {
   'Start the setup again.': 'Vuelve a empezar la configuración.',
   'The code is incorrect. Check that your phone sets its time automatically.': 'El código no es correcto. Revisa que la hora del teléfono sea automática.',
   'Your role requires two-step verification.': 'Tu rol exige la verificación en dos pasos.',
+  'Your account requires two-step verification.': 'Tu cuenta exige la verificación en dos pasos.',
   'The role is not valid.': 'El rol no es válido.',
   'An account with that email already exists.': 'Ya existe una cuenta con ese correo.',
   'Say whether the account is active.': 'Indica si la cuenta está activa.',
