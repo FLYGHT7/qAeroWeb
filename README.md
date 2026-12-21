@@ -46,7 +46,7 @@ npm run admin:create
 - **Project links.** **Project → Link** copies the address of a project. A link gives no access: without an account it only opens public projects.
 - **One rule.** Permissions live in `apps/api/src/access.ts`, and every route uses them, including the GeoJSON. A project you cannot see answers the same as one that does not exist.
 - **Admin dashboard.** Open **Admin** in the toolbar or **Account → Admin dashboard**. The dashboard shows account and project counts, lets you search users, and lets you change their roles.
-- **New accounts.** People can register with **Create account** and sign in after an Admin approves their request in the dashboard. Approve only people you know. Admins can also create an account by email and share the generated password. It works for one sign-in, and the user must replace it before continuing.
+- **New accounts.** People who use **Create account** become active WebEditors and set up two-step verification at their first sign-in. Admins can also create an account by email and share the generated password. It works for one sign-in, and the user must replace it before continuing.
 - **Two-step verification.** Required for Admin and WebEditor. Admins can require it for a Viewer from the dashboard. Each account gets ten single-use recovery codes. If someone loses their phone and codes, another Admin can reset verification in the dashboard. For the only Admin, run `npm run admin:reset-two-factor -- email@example.com` on the server.
 - **`VIEWER_SECRET_KEY`** encrypts the two-step secrets. Keep it apart from the backups: if it is lost, every account has to set up verification again.
 - **Sessions** last 8 hours. Deactivating an account or resetting its password ends them.

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { Account, AdminOverview, Role, SessionUser } from '../../../shared/viewer.ts'
-import { createAccount, getAdminOverview, rejectAccount, resetAccountPassword, updateAccount } from './api.ts'
+import { createAccount, getAdminOverview, resetAccountPassword, updateAccount } from './api.ts'
 import { ActionForm, EmailField, Field, messageOf, Panel, roleNames } from './forms.tsx'
 import { formatNumber, t } from './language.ts'
 
@@ -14,7 +14,6 @@ function DashboardStats({ accounts, projects, publicProjects, layers }: AdminOve
   const verified = active.filter(({ twoFactor }) => twoFactor).length
   const stats = [
     { label: t('Active users'), count: active.length, detail: t('{count} with 2FA', { count: formatNumber(verified) }) },
-    { label: t('Pending requests'), count: accounts.filter(({ requested }) => requested).length },
     { label: t('Projects'), count: projects, detail: t('{count} public', { count: formatNumber(publicProjects) }) },
     { label: t('Layers'), count: layers },
   ]
@@ -93,7 +92,7 @@ function AccountRow({ account, own, onSave, onPassword }: {
             <small>{roleNames[account.role]}</small>
             {!account.active && <small>{t('Deactivated')}</small>}
             <small className={account.twoFactor ? 'admin-on' : undefined}>
-              {account.twoFactor ? t('2FA on') : requiresTwoFactor ? t('2FA pending') : t('2FA off')}
+              {account.twoFactor ? t('2FA on') : requiresTwoFactor ? t('2FA setup needed') : t('2FA off')}
             </small>
           </span>
         </summary>
@@ -132,46 +131,6 @@ function AccountRow({ account, own, onSave, onPassword }: {
   )
 }
 
-function Requests({ accounts, onApproved, onRejected }: {
-  accounts: Account[]; onApproved: (account: Account) => void; onRejected: (id: string) => void
-}) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  async function run(action: () => Promise<void>) {
-    setBusy(true)
-    setError('')
-    try {
-      await action()
-    } catch (reason) {
-      setError(messageOf(reason))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <section>
-      <h3>{t('Requests')}</h3>
-      <p>{t('Nobody has verified these emails. Approve only people you know.')}</p>
-      <ul className="entries">
-        {accounts.map((account) => (
-          <li key={account.id}>
-            <span>{account.name}<small>{account.email}</small></span>
-            <div className="row">
-              <button type="button" className="primary" disabled={busy} aria-label={t('Approve {name}', { name: account.name })}
-                onClick={() => void run(async () => onApproved(await updateAccount(account.id, { active: true })))}>{t('Approve')}</button>
-              <button type="button" disabled={busy} aria-label={t('Reject {name}', { name: account.name })}
-                onClick={() => void run(async () => { await rejectAccount(account.id); onRejected(account.id) })}>{t('Reject')}</button>
-            </div>
-          </li>
-        ))}
-      </ul>
-      {error && <p className="error" role="alert">{error}</p>}
-    </section>
-  )
-}
-
 export function AdminPanel({ user, onClose, onOwnChange }: {
   user: SessionUser; onClose: () => void; onOwnChange: () => void
 }) {
@@ -203,9 +162,8 @@ export function AdminPanel({ user, onClose, onOwnChange }: {
     if (account.id === user.id) onOwnChange()
   }
 
-  const requests = overview?.accounts.filter(({ requested }) => requested) ?? []
   const term = search.trim().toLowerCase()
-  const matching = overview?.accounts.filter((account) => !account.requested &&
+  const matching = overview?.accounts.filter((account) =>
     (!filterRole || account.role === filterRole) &&
     (account.name.toLowerCase().includes(term) || account.email.toLowerCase().includes(term))) ?? []
 
@@ -243,10 +201,6 @@ export function AdminPanel({ user, onClose, onOwnChange }: {
                 <RoleFields initialRole="viewer" requireTwoFactor />
               </ActionForm>
             </section>
-          )}
-          {requests.length > 0 && (
-            <Requests accounts={requests} onApproved={save}
-              onRejected={(id) => changeAccounts((accounts) => accounts.filter((entry) => entry.id !== id))} />
           )}
           <section>
             <div className="admin-section-header">
