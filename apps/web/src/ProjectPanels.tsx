@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { RefObject } from 'react'
+import type { Dispatch, RefObject, SetStateAction } from 'react'
 import type { Access, Bounds, ImportResult, ProjectMember, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
 import { DeleteProject } from './DeleteProject.tsx'
 import { IconsSection } from './IconsSection.tsx'
@@ -9,6 +9,10 @@ import { addMember, createProject, listMembers, removeMember, updateProject } fr
 import { ActionForm, EmailField, Field, messageOf, Panel } from './forms.tsx'
 import { formatNumber, t } from './language.ts'
 import { projectLink } from './project-link.ts'
+
+/** The state of the project settings. The button that saves them is in the toolbar. */
+export type SaveState = 'clean' | 'edited' | 'saving' | 'saved'
+export const settingsForm = 'project-settings'
 
 export const honduras: Bounds = [-89.45, 12.95, -82.8, 17.3]
 
@@ -112,8 +116,9 @@ function Members({ slug, isAdmin }: { slug: string; isAdmin: boolean }) {
   )
 }
 
-export function ProjectPanel({ project, user, map, onClose, onSaved, onImported, onDeleted }: {
+export function ProjectPanel({ project, user, map, setSaveState, onClose, onSaved, onImported, onDeleted }: {
   project: ViewerProject; user: SessionUser; map: RefObject<MapHandle | null>
+  setSaveState: Dispatch<SetStateAction<SaveState>>
   onClose: () => void; onSaved: (project: ViewerProject) => void; onImported: (result: ImportResult) => void
   onDeleted: () => void
 }) {
@@ -121,17 +126,28 @@ export function ProjectPanel({ project, user, map, onClose, onSaved, onImported,
   const [viewNote, setViewNote] = useState('')
   const [west, south, east, north] = bounds.map((value) => formatNumber(value, { minimumFractionDigits: 3, maximumFractionDigits: 3 }))
 
+  // Closing the panel discards what was not saved.
+  useEffect(() => () => setSaveState('clean'), [setSaveState])
+
   return (
     <Panel id="project" title={t('Project')} onClose={onClose}>
-      <ActionForm label={t('Project settings')} submit={t('Save project')} action={async (data) => {
-        onSaved(await updateProject(project.slug, {
-          name: String(data.get('name')),
-          bounds,
-          notice: String(data.get('notice')),
-          ...(project.canManage && { public: data.has('public') }),
-        }))
-        setViewNote('')
-        return t('Project saved.')
+      <ActionForm id={settingsForm} label={t('Project settings')} onEdit={() => setSaveState('edited')} action={async (data) => {
+        setSaveState('saving')
+        // What is edited while saving is still to be saved.
+        const finish = (state: SaveState) => setSaveState((current) => current === 'saving' ? state : current)
+        try {
+          onSaved(await updateProject(project.slug, {
+            name: String(data.get('name')),
+            bounds,
+            notice: String(data.get('notice')),
+            ...(project.canManage && { public: data.has('public') }),
+          }))
+          setViewNote('')
+          finish('saved')
+        } catch (error) {
+          finish('edited')
+          throw error
+        }
       }}>
         <Field label={t('Name')} name="name" maxLength={120} autoComplete="off" defaultValue={project.name} />
         <fieldset>
@@ -139,7 +155,10 @@ export function ProjectPanel({ project, user, map, onClose, onSaved, onImported,
           <p>{t('Longitude {west} to {east}', { west, east })}<br />{t('Latitude {south} to {north}', { south, north })}</p>
           <button type="button" onClick={() => {
             const view = map.current?.readView() ?? null
-            if (view) setBounds(view)
+            if (view) {
+              setBounds(view)
+              setSaveState('edited')
+            }
             setViewNote(view ? t('View captured. Save the project to apply it.') : t('Zoom in to capture the view.'))
           }}>{t('Use current view')}</button>
           <small role="status">{viewNote}</small>

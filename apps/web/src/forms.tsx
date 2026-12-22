@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 import type { Role } from '../../../shared/viewer.ts'
 import { t } from './language.ts'
@@ -32,22 +32,32 @@ export const NewPasswordField = ({ label, required = true }: { label: string; re
 
 interface FormProps {
   label: string
-  submit: string
+  /** Without it, the button is outside the form and names it by its `id`. The result is then shown above the fields. */
+  submit?: string
+  id?: string
   children: ReactNode
   /** Returns the message to show when done. */
   action: (data: FormData, form: HTMLFormElement) => Promise<string | void>
   resetOnSuccess?: boolean
+  onEdit?: () => void
 }
 
 /** Form that submits once and announces its result. */
-export function ActionForm({ label, submit, children, action, resetOnSuccess }: FormProps) {
+export function ActionForm({ label, submit, id, children, action, resetOnSuccess, onEdit }: FormProps) {
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<{ error: boolean; text: string } | null>(null)
+  const message = useRef<HTMLParagraphElement>(null)
+  const status = <p ref={message} className={result?.error ? 'result error' : 'result'} role="status">{result?.text}</p>
+
+  // The button may be far from the form, and the form scrolled out of view.
+  useEffect(() => {
+    if (!submit && result?.error) message.current?.scrollIntoView({ block: 'center' })
+  }, [submit, result])
 
   return (
     <form
-      aria-label={label} method="post"
-      onInput={() => setResult(null)}
+      id={id} aria-label={label} method="post"
+      onInput={() => { setResult(null); onEdit?.() }}
       onSubmit={async (event) => {
         event.preventDefault()
         const form = event.currentTarget
@@ -65,9 +75,10 @@ export function ActionForm({ label, submit, children, action, resetOnSuccess }: 
         }
       }}
     >
+      {!submit && status}
       {children}
-      <button type="submit" className="primary" disabled={busy}>{busy ? t('One moment…') : submit}</button>
-      <p className={result?.error ? 'result error' : 'result'} role="status">{result?.text}</p>
+      {submit && <button type="submit" className="primary" disabled={busy}>{busy ? t('One moment…') : submit}</button>}
+      {submit && status}
     </form>
   )
 }
