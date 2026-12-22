@@ -85,9 +85,12 @@ select option { background: #24242a; }
 .layer-list small { display: block; padding-top: 4px; }
 .swatch { width: 10px; height: 10px; border-radius: 100%; flex: none; }
 .symbol { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 100%; flex: none; }
+.symbol.uploaded { width: 22px; height: 22px; padding: 1px; border-radius: 5px; background: #f2f2f4; }
+.symbol.uploaded img { display: block; max-width: 100%; max-height: 100%; }
 .legend { padding-left: 21px; }
 .legend ul { display: grid; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; font-size: .86rem; }
 .legend li { display: flex; align-items: baseline; gap: 8px; overflow-wrap: anywhere; }
+.legend li:has(.uploaded) { align-items: center; }
 
 .notice { border-radius: 15px; padding: 12px; z-index: 2; }
 .status-center { position: absolute; top: 48%; left: 50%; transform: translate(-50%, -50%); width: max-content; max-width: calc(100% - 24px); }
@@ -253,6 +256,11 @@ legend { padding: 0 0 6px; font-weight: 600; }
 .layer-row > button[aria-disabled="true"] { opacity: .4; cursor: default; }
 .layer-editor { display: grid; gap: 14px; justify-items: start; }
 .layer-editor form { width: 100%; }
+.icon-choice { display: flex; align-items: center; gap: 10px; }
+.icon-choice .symbol { width: 28px; height: 28px; }
+.icon-outline { display: grid; gap: 8px; justify-items: start; }
+.icon-list { max-height: 264px; overflow-y: auto; }
+.icon-list > li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .import-result { display: grid; gap: 6px; }
 .field input[type="file"] { padding: 6px; border-style: dashed; }
 .field input[type="file"]::file-selector-button {

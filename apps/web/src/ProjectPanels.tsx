@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import type { Access, Bounds, ImportResult, ProjectMember, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
 import { DeleteProject } from './DeleteProject.tsx'
+import { IconsSection } from './IconsSection.tsx'
 import { LayersSection } from './LayersSection.tsx'
 import type { MapHandle } from './map-types.ts'
 import { addMember, createProject, listMembers, removeMember, updateProject } from './api.ts'
@@ -158,6 +159,7 @@ export function ProjectPanel({ project, user, map, onClose, onSaved, onImported,
         )}
       </ActionForm>
       <LayersSection project={project} map={map} onSaved={onSaved} onImported={onImported} />
+      <IconsSection project={project} onSaved={onSaved} />
       <ProjectLink project={project} />
       <Members slug={project.slug} isAdmin={user.role === 'admin'} />
       {project.canManage && <DeleteProject project={project} onDeleted={onDeleted} />}

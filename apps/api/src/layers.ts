@@ -1,7 +1,7 @@
 import { raw, Router } from 'express'
 import type { RequestHandler } from 'express'
 import type pg from 'pg'
-import { layerIcons, outlines } from '../../../shared/viewer.ts'
+import { customIconId, isCustomIcon, layerIcons, outlines } from '../../../shared/viewer.ts'
 import type { ImportResult, LayerField, LayerStyle, ValueColor } from '../../../shared/viewer.ts'
 import { requireAccess } from './access.ts'
 import { currentUser } from './auth.ts'
@@ -68,35 +68,40 @@ function asValueColors(value: unknown): LayerStyle['by'] {
 }
 
 function asStyle(value: unknown): LayerStyle {
-  const { color: input, fillOpacity, outline: border, icon: symbol, by } = asRecord(value)
+  const { color: input, fillOpacity, outline: border, icon: symbol, iconOutline, by } = asRecord(value)
   const color = asColor(input)
   if (typeof fillOpacity !== 'number' || !(fillOpacity >= 0 && fillOpacity <= 1)) {
     throw new HttpError(422, 'Opacity must be between 0 and 1.')
   }
   const outline = outlines.find((entry) => entry === border)
   if (!outline) throw new HttpError(422, 'The outline is not valid.')
-  const icon = layerIcons.find((entry) => entry === symbol)
+  const icon = isCustomIcon(symbol) ? symbol : layerIcons.find((entry) => entry === symbol)
   if (symbol !== undefined && !icon) throw new HttpError(422, 'The icon is not valid.')
-  return { color, fillOpacity, outline, ...(icon && { icon }), ...(by !== undefined && { by: asValueColors(by) }) }
+  return {
+    color, fillOpacity, outline, ...(icon && { icon }),
+    ...(isCustomIcon(icon) && iconOutline !== undefined && { iconOutline: asColor(iconOutline) }),
+    ...(by !== undefined && { by: asValueColors(by) }),
+  }
 }
 
 /** Stops two simultaneous changes from leaving repeated positions or ids. */
-async function lockProject(db: pg.PoolClient, slug: string) {
+export async function lockProject(db: pg.PoolClient, slug: string) {
   const { rowCount } = await db.query('SELECT 1 FROM projects WHERE slug = $1 FOR UPDATE', [slug])
   if (!rowCount) throw new HttpError(404, 'Project not found.')
+}
+
+/** Leaves the project in `res.locals.slug`. It goes before the body, to check access before receiving a file. */
+export const requireEdit = (pool: pg.Pool): RequestHandler => async (req, res, next) => {
+  res.locals.slug = await requireAccess(pool, currentUser(res), req.params.slug, 'edit')
+  next()
 }
 
 /** Imports and layer changes. Everything needs edit access. */
 export function createLayersRouter(pool: pg.Pool) {
   const router = Router()
+  const editing = requireEdit(pool)
 
-  // Access is checked before receiving the file.
-  const requireEdit: RequestHandler = async (req, res, next) => {
-    res.locals.slug = await requireAccess(pool, currentUser(res), req.params.slug, 'edit')
-    next()
-  }
-
-  router.post('/:slug/imports', requireEdit, raw({ type: () => true, limit: '25mb' }), async (req, res) => {
+  router.post('/:slug/imports', editing, raw({ type: () => true, limit: '25mb' }), async (req, res) => {
     const user = currentUser(res)
     const language = languageOf(req)
     const slug: string = res.locals.slug
@@ -147,7 +152,7 @@ export function createLayersRouter(pool: pg.Pool) {
     res.status(201).json(result)
   })
 
-  router.put('/:slug/layers/order', requireEdit, async (req, res) => {
+  router.put('/:slug/layers/order', editing, async (req, res) => {
     const slug: string = res.locals.slug
     const { ids } = asRecord(req.body)
     if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) throw new HttpError(422, 'The order is not valid.')
@@ -169,7 +174,7 @@ export function createLayersRouter(pool: pg.Pool) {
     res.json(project)
   })
 
-  router.get('/:slug/layers/:id/fields', requireEdit, async (req, res) => {
+  router.get('/:slug/layers/:id/fields', editing, async (req, res) => {
     const slug: string = res.locals.slug
     const id = layerId(req.params.id)
     const { rowCount } = await pool.query('SELECT 1 FROM layers WHERE project_slug = $1 AND id = $2', [slug, id])
@@ -199,7 +204,7 @@ export function createLayersRouter(pool: pg.Pool) {
     res.json(rows)
   })
 
-  router.patch('/:slug/layers/:id', requireEdit, async (req, res) => {
+  router.patch('/:slug/layers/:id', editing, async (req, res) => {
     const slug: string = res.locals.slug
     const body = asRecord(req.body)
     const name = body.name === undefined ? null : asName(body.name)
@@ -207,16 +212,26 @@ export function createLayersRouter(pool: pg.Pool) {
     const visible = body.visible === undefined ? null : body.visible
     if (visible !== null && typeof visible !== 'boolean') throw new HttpError(422, 'The visibility is not valid.')
     if (name === null && style === null && visible === null) throw new HttpError(422, 'Say what you want to change.')
-    const { rowCount } = await pool.query(
-      `UPDATE layers SET name = COALESCE($3, name), style = COALESCE($4, style), visible = COALESCE($5, visible)
-       WHERE project_slug = $1 AND id = $2`,
-      [slug, layerId(req.params.id), name, style, visible],
-    )
-    if (!rowCount) throw new HttpError(404, 'This layer no longer exists in the project.')
-    res.json(await readProject(pool, currentUser(res), slug))
+    const icon = customIconId(style?.icon)
+    const project = await inTransaction(pool, async (db) => {
+      if (icon) {
+        // Stops the icon from being deleted while the layer chooses it.
+        await lockProject(db, slug)
+        const { rowCount } = await db.query('SELECT 1 FROM icons WHERE project_slug = $1 AND id = $2', [slug, icon])
+        if (!rowCount) throw new HttpError(422, 'This icon no longer exists in the project.')
+      }
+      const { rowCount } = await db.query(
+        `UPDATE layers SET name = COALESCE($3, name), style = COALESCE($4, style), visible = COALESCE($5, visible)
+         WHERE project_slug = $1 AND id = $2`,
+        [slug, layerId(req.params.id), name, style, visible],
+      )
+      if (!rowCount) throw new HttpError(404, 'This layer no longer exists in the project.')
+      return readProject(db, currentUser(res), slug)
+    })
+    res.json(project)
   })
 
-  router.delete('/:slug/layers/:id', requireEdit, async (req, res) => {
+  router.delete('/:slug/layers/:id', editing, async (req, res) => {
     const slug: string = res.locals.slug
     const project = await inTransaction(pool, async (db) => {
       await lockProject(db, slug)

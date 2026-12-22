@@ -11,7 +11,8 @@ import type { Cesium3DTileset, Entity, MaterialProperty, PolygonHierarchy, Scree
 import type { Bounds, LayerStyle, LayerSummary } from '../../../shared/viewer.ts'
 import { getLayer } from './api.ts'
 import { maximumPicks } from './map-types.ts'
-import { drawMarker, loadGlyphs, markerSize } from './markers.ts'
+import { loadMarkers, markerSize } from './markers.ts'
+import type { Markers } from './markers.ts'
 import type { Basemap, Feature, LayerReport, MapHandle, MapMode, Position } from './map-types.ts'
 import { drawRuler } from './ruler.ts'
 import { ionToken } from './ion.ts'
@@ -130,7 +131,7 @@ const featureIndex = (entity: Entity) => Number.parseInt(entity.id, 10)
 /** Paints each feature in its color and places it on the ground. */
 function styleSource(
   source: GeoJsonDataSource, style: LayerStyle, properties: readonly Properties[],
-  glyphs: Awaited<ReturnType<typeof loadGlyphs>> | undefined,
+  markers: Markers | undefined,
 ) {
   const colorOf = colorizer(style)
   const pins = new PinBuilder()
@@ -142,7 +143,7 @@ function styleSource(
       entry = {
         fill: new ColorMaterialProperty(color.withAlpha(style.fillOpacity)),
         line: style.outline === 'dashed' ? new PolylineDashMaterialProperty({ color, dashLength: 12 }) : new ColorMaterialProperty(color),
-        marker: constant(glyphs ? drawMarker(glyphs, css) : pins.fromColor(color, 28)),
+        marker: constant(markers ? markers.draw(css) : pins.fromColor(color, 28)),
       }
       styles.set(css, entry)
     }
@@ -157,8 +158,8 @@ function styleSource(
     const { fill, line, marker } = styleOf(colorOf(properties[featureIndex(entity)]))
     if (entity.billboard) {
       entity.billboard.image = marker
-      if (glyphs) {
-        entity.billboard.width = entity.billboard.height = constant(markerSize)
+      if (markers) {
+        entity.billboard.width = entity.billboard.height = constant(markers.size)
         entity.billboard.verticalOrigin = constant(VerticalOrigin.CENTER)
       }
       entity.billboard.heightReference = constant(HeightReference.CLAMP_TO_GROUND)
@@ -220,7 +221,7 @@ function highlight(target: CustomDataSource, source: GeoJsonDataSource | undefin
       entities.add({
         position: entity.position,
         point: {
-          pixelSize: markerSize, color: Color.TRANSPARENT, outlineColor: Color.WHITE, outlineWidth: 6,
+          pixelSize: entity.billboard.width?.getValue(now) ?? markerSize, color: Color.TRANSPARENT, outlineColor: Color.WHITE, outlineWidth: 6,
           heightReference: HeightReference.CLAMP_TO_GROUND,
         },
       })
@@ -540,9 +541,9 @@ export default function MapView({
           type: 'FeatureCollection',
           features: data.features.map(({ geometry }, index) => ({ type: 'Feature', id: `${index}`, geometry, properties: {} })),
         }, { clampToGround: true, strokeWidth: 1.5 })
-        const glyphs = layer.style.icon && await loadGlyphs(layer.style.icon)
+        const markers = await loadMarkers(slug, layer.style)
         if (stale()) return
-        styleSource(source, layer.style, properties, glyphs)
+        styleSource(source, layer.style, properties, markers)
         entry.properties = properties
         entry.source = source
         source.show = current.current.enabled.has(layer.id)

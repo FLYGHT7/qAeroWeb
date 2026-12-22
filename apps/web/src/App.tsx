@@ -27,7 +27,7 @@ type PanelName = 'layers' | 'project' | 'new' | 'account' | 'admin' | null
 
 /** What the map shows when there is no project to open. */
 const emptyMap: ViewerProject = {
-  slug: '', name: '', access: 'view', canManage: false, public: false, bounds: honduras, notice: '', layers: [],
+  slug: '', name: '', access: 'view', canManage: false, public: false, bounds: honduras, notice: '', layers: [], icons: [],
 }
 
 function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, setPicked, onSaved, onDeleted }: {
@@ -147,7 +147,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
       )}
       {panel === 'layers' && (
         <LayersPanel
-          layers={project.layers} enabled={enabled} reports={reports} showMetrics={user?.role === 'admin'}
+          slug={project.slug} layers={project.layers} enabled={enabled} reports={reports} showMetrics={user?.role === 'admin'}
           find={find} onFound={(feature) => { setPicked({ features: [feature], index: 0 }); map.current?.goToFeature(feature) }}
           onToggle={toggle} onClose={() => setPanel(null)}
         />

@@ -63,6 +63,13 @@ test('every project route applies the same permission', async () => {
     ['DELETE', '/api/projects/other/layers/area', undefined,      [401, 200, 404, 404, 404]],
     ['POST', '/api/projects/shared/imports?name=a.txt', undefined, [401, 422, 422, 403, 404]],
     ['POST', '/api/projects/other/imports?name=a.txt', undefined, [401, 422, 404, 404, 404]],
+    ['GET', '/api/projects/shared/icons', undefined,              [401, 200, 200, 403, 404]],
+    ['GET', '/api/projects/other/icons', undefined,               [401, 200, 404, 404, 404]],
+    ['GET', `/api/projects/shared/icons/${unknown}`, undefined,   [401, 404, 404, 404, 404]],
+    ['POST', '/api/projects/shared/icons', { icons: [] },         [401, 422, 422, 403, 404]],
+    ['POST', '/api/projects/other/icons', { icons: [] },          [401, 422, 404, 404, 404]],
+    ['DELETE', `/api/projects/shared/icons/${unknown}`, undefined, [401, 404, 404, 403, 404]],
+    ['DELETE', `/api/projects/other/icons/${unknown}`, undefined, [401, 404, 404, 404, 404]],
     ['GET', '/api/projects/shared/access', undefined,             [401, 200, 200, 403, 404]],
     ['GET', '/api/projects/other/access', undefined,              [401, 200, 404, 404, 404]],
     ['POST', '/api/projects/shared/access', { email: 'viewer@visor.test', access: 'view' }, [401, 200, 200, 403, 404]],
@@ -146,7 +153,7 @@ test('the catalog lists only accessible projects and says which can be edited', 
 test('an editor creates, configures and shares a project', async () => {
   const { editor, outsider } = await cast()
   const created = await editor.send('POST', '/api/projects', { name: ' Aviación Ñandú ', bounds: [-88, 15, -87, 16] })
-  assert.deepEqual(created.body, { slug: 'aviacion-nandu', name: 'Aviación Ñandú', access: 'edit', canManage: true, public: false, bounds: [-88, 15, -87, 16], notice: '', layers: [] })
+  assert.deepEqual(created.body, { slug: 'aviacion-nandu', name: 'Aviación Ñandú', access: 'edit', canManage: true, public: false, bounds: [-88, 15, -87, 16], notice: '', layers: [], icons: [] })
   assert.equal((await editor.send('POST', '/api/projects', { name: 'Aviación Ñandú', bounds: [-88, 15, -87, 16] })).body.slug, 'aviacion-nandu-2')
   assert.equal((await editor.send('POST', '/api/projects', { name: '東京', bounds: [139, 35, 140, 36] })).body.slug, 'proyecto')
 

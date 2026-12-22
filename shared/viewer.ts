@@ -58,6 +58,20 @@ export type Outline = typeof outlines[number]
 export const layerIcons = ['plane', 'helicopter', 'tower', 'water', 'plant', 'wind', 'energy'] as const
 export type LayerIcon = typeof layerIcons[number]
 
+/** An SVG uploaded to the project, by its id. */
+export type CustomIcon = `svg:${string}`
+export const customIconId = (icon: LayerIcon | CustomIcon | undefined) => icon?.startsWith('svg:') ? icon.slice(4) : undefined
+export const isCustomIcon = (icon: unknown): icon is CustomIcon =>
+  typeof icon === 'string' && /^svg:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(icon)
+
+export const maximumIconBytes = 128 * 1024
+export const maximumIcons = 100
+
+export interface ProjectIcon {
+  id: string
+  name: string
+}
+
 export interface ValueColor {
   /** The value as text: the number 5 and the text "5" are the same. */
   value: string
@@ -72,8 +86,10 @@ export interface LayerStyle {
   fillOpacity: number
   /** Polygon border. Lines are always drawn: solid or dashed. */
   outline: Outline
-  /** Symbol inside the markers. */
-  icon?: LayerIcon
+  /** Symbol inside the markers, or an uploaded SVG that is drawn whole. */
+  icon?: LayerIcon | CustomIcon
+  /** Color for `param(outline)` in an uploaded SVG. Without it, each part keeps its own. */
+  iconOutline?: string
   by?: { field: string; colors: ValueColor[] }
 }
 
@@ -107,6 +123,8 @@ export interface ViewerProject extends ProjectSummary {
   /** Shown when the project opens. Empty if there is none. */
   notice: string
   layers: LayerSummary[]
+  /** The uploaded icons, by name. */
+  icons: ProjectIcon[]
 }
 
 export interface ImportedLayer {
