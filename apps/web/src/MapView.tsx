@@ -1,10 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import {
   CameraEventType, Cartesian2, Cartesian3, Cartographic, CesiumWidget, Color, ColorMaterialProperty, ConstantProperty, Credit, CustomDataSource,
   EllipsoidTerrainProvider, GeoJsonDataSource, HeightReference, ImageryLayer, Ion, JulianDate, KeyboardEventModifier, Math as CesiumMath,
   OpenStreetMapImageryProvider, PinBuilder, PolylineDashMaterialProperty, Rectangle, SceneMode, ScreenSpaceEventType,
-  UrlTemplateImageryProvider, VerticalOrigin,
+  HeadingPitchRange, Matrix4, Transforms, UrlTemplateImageryProvider, VerticalOrigin,
   createOsmBuildingsAsync, createWorldTerrainAsync,
 } from 'cesium'
 import type { Cesium3DTileset, Entity, MaterialProperty, PolygonHierarchy, ScreenSpaceEventHandler } from 'cesium'
@@ -67,8 +67,10 @@ function goTo(viewer: CesiumWidget, [west, south, east, north]: Bounds) {
 /** Ground point at the center of the 3D view. If only sky is visible there, the one under the camera. */
 function lookPoint(viewer: CesiumWidget) {
   const { camera, canvas, globe } = viewer.scene
-  const ray = camera.getPickRay(new Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2))
-  const ground = ray && globe.pick(ray, viewer.scene)
+  const middle = new Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2)
+  const ray = camera.getPickRay(middle)
+  // The globe sometimes finds no ground although it is in view. The ellipsoid gives almost the same place.
+  const ground = (ray && globe.pick(ray, viewer.scene)) ?? camera.pickEllipsoid(middle)
   if (!ground) return { position: camera.positionCartographic, distance: camera.positionCartographic.height }
   return { position: Cartographic.fromCartesian(ground), distance: Cartesian3.distance(camera.positionWC, ground) }
 }
@@ -79,10 +81,115 @@ function above(viewer: CesiumWidget) {
   return Cartesian3.fromRadians(position.longitude, position.latitude, distance)
 }
 
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+
 function topView(viewer: CesiumWidget) {
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-  viewer.camera.flyTo({ destination: above(viewer), duration: still ? 0 : 0.6 })
+  viewer.camera.flyTo({ destination: above(viewer), duration: reducedMotion() ? 0 : 0.6 })
   viewer.scene.requestRender()
+}
+
+const straightenMs = 600
+const fadeMs = 350
+/** The longest the previous frame stays while the new map loads. */
+const coverMs = 3000
+
+/** Whether the camera already looks straight down with north up, as in 2D. */
+function looksDown({ camera }: CesiumWidget) {
+  return Math.abs(camera.pitch + CesiumMath.PI_OVER_TWO) < 0.01 && Math.abs(CesiumMath.negativePiToPi(camera.heading)) < 0.01
+}
+
+/**
+ * Turns the camera until it looks straight down with north up. Returns how to stop it.
+ * It turns around the ground at the center: a flight would lose sight of that place halfway.
+ */
+function straighten(viewer: CesiumWidget, done: () => void) {
+  const { scene, camera } = viewer
+  const gestures = scene.screenSpaceCameraController
+  const { position, distance } = lookPoint(viewer)
+  const center = Cartographic.toCartesian(position)
+  const eye = camera.positionWC.clone()
+  // With only sky at the center, the camera turns where it is.
+  const inPlace = Cartesian3.distance(center, eye) < 1
+  let { heading, pitch } = camera
+  if (!inPlace) {
+    // The Earth is curved: the angles are measured at the center, not under the camera.
+    const { x, y, z } = Matrix4.multiplyByPoint(
+      Matrix4.inverseTransformation(Transforms.eastNorthUpToFixedFrame(center), new Matrix4()), eye, new Cartesian3(),
+    )
+    pitch = -Math.atan2(z, Math.hypot(x, y))
+    if (Math.hypot(x, y) > distance * 0.001) heading = Math.atan2(-x, -y)
+  }
+  heading = CesiumMath.negativePiToPi(heading)
+  // Exactly downwards, the camera would have no heading.
+  const down = -CesiumMath.PI_OVER_TWO + 0.0001
+  const start = performance.now()
+  function stop() {
+    unsubscribe()
+    gestures.enableInputs = true
+  }
+  gestures.enableInputs = false
+  const unsubscribe = scene.preUpdate.addEventListener(() => {
+    const time = Math.min((performance.now() - start) / straightenMs, 1)
+    const eased = time * time * (3 - 2 * time)
+    const turned = { heading: heading * (1 - eased), pitch: Math.max(CesiumMath.lerp(pitch, down, eased), down) }
+    if (inPlace) camera.setView({ destination: eye, orientation: { ...turned, roll: 0 } })
+    else {
+      camera.lookAt(center, new HeadingPitchRange(turned.heading, turned.pitch, distance))
+      camera.lookAtTransform(Matrix4.IDENTITY)
+    }
+    scene.requestRender()
+    if (time < 1) return
+    stop()
+    done()
+  })
+  scene.requestRender()
+  return stop
+}
+
+/** Runs `then` right after the next frame is drawn, while the canvas can still be copied. Returns how to cancel it. */
+function afterNextFrame(viewer: CesiumWidget, then: () => void) {
+  const stop = viewer.scene.postRender.addEventListener(() => {
+    stop()
+    queueMicrotask(() => { if (!viewer.isDestroyed()) then() })
+  })
+  viewer.scene.requestRender()
+  return stop
+}
+
+/**
+ * Covers the map with the frame that was just drawn, and fades it out once the new map has loaded.
+ * Returns how to fade it out without waiting.
+ */
+function coverWithLastFrame(viewer: CesiumWidget) {
+  const { scene } = viewer
+  const { canvas } = scene
+  const cover = document.createElement('canvas')
+  cover.className = 'map-fade'
+  cover.width = canvas.width
+  cover.height = canvas.height
+  cover.getContext('2d')?.drawImage(canvas, 0, 0)
+  canvas.after(cover)
+
+  const start = performance.now()
+  let frames = 0
+  const unsubscribe = scene.postRender.addEventListener(() => {
+    // The first frames after changing are drawn before the tiles are requested.
+    if ((++frames > 2 && scene.globe.tilesLoaded) || performance.now() - start > coverMs) uncover()
+    else scene.requestRender()
+  })
+  let covered = true
+  function uncover() {
+    if (!covered) return
+    covered = false
+    unsubscribe()
+    canvas.removeEventListener('pointerdown', uncover)
+    canvas.removeEventListener('wheel', uncover)
+    cover.animate({ opacity: [1, 0] }, { duration: fadeMs, easing: 'ease-in-out', fill: 'forwards' }).onfinish = () => cover.remove()
+  }
+  // Moving the map must be seen right away.
+  canvas.addEventListener('pointerdown', uncover)
+  canvas.addEventListener('wheel', uncover, { passive: true })
+  return uncover
 }
 
 function zoom(viewer: CesiumWidget, direction: 'in' | 'out') {
@@ -295,6 +402,10 @@ export default function MapView({
   const rulerMarks = useRef<CustomDataSource | null>(null)
   const pick = useRef(onPick)
   const addPoint = useRef<((point: Position) => void) | null>(null)
+  /** Ends at once the change between 2D and 3D in progress. */
+  const finishChange = useRef<(() => void) | null>(null)
+  /** The one the scene is in. It changes after `mode`, once the camera has straightened. */
+  const [sceneMode, setSceneMode] = useState<MapMode>('2D')
   useEffect(() => {
     pick.current = onPick
     addPoint.current = ruler && onRulerPoint
@@ -359,17 +470,27 @@ export default function MapView({
     }, ScreenSpaceEventType.LEFT_CLICK)
     const handle: MapHandle = {
       readView: () => readView(viewer),
-      goTo: (bounds) => goTo(viewer, bounds),
+      // If the map is still changing between 2D and 3D, it finishes first, so that the order is not undone.
+      goTo: (bounds) => {
+        finishChange.current?.()
+        goTo(viewer, bounds)
+      },
       show: (bounds) => {
+        finishChange.current?.()
         viewer.camera.setView({ destination: Rectangle.fromDegrees(...bounds) })
         viewer.scene.requestRender()
       },
-      zoom: (direction) => zoom(viewer, direction),
+      zoom: (direction) => {
+        finishChange.current?.()
+        zoom(viewer, direction)
+      },
       topView: () => topView(viewer),
       propertiesOf: (layerId) => entries.get(layerId)?.source ? entries.get(layerId)?.properties ?? [] : [],
       goToFeature: ({ layerId, index }) => {
         const bounds = boundsOf(entries.get(layerId)?.source, index)
-        if (bounds) goTo(viewer, bounds)
+        if (!bounds) return
+        finishChange.current?.()
+        goTo(viewer, bounds)
       },
     }
     map.current = handle
@@ -392,17 +513,51 @@ export default function MapView({
     const target = mode === '2D' ? SceneMode.SCENE2D : SceneMode.SCENE3D
     if (viewer.scene.mode === target) return
 
-    const bounds = Rectangle.fromDegrees(...(readView(viewer) ?? initialBounds))
-    if (target === SceneMode.SCENE2D) viewer.scene.morphTo2D(0)
-    else viewer.scene.morphTo3D(0)
-    viewer.camera.setView({ destination: bounds })
-    viewer.scene.requestRender()
+    // Cesium's own animation goes through a view of the whole planet, so it is not used.
+    let changed = false
+    let view: Bounds | null = null
+    function change() {
+      if (!viewer) return
+      changed = true
+      const bounds = Rectangle.fromDegrees(...(view ?? readView(viewer) ?? initialBounds))
+      if (target === SceneMode.SCENE2D) viewer.scene.morphTo2D(0)
+      else viewer.scene.morphTo3D(0)
+      viewer.camera.setView({ destination: bounds })
+      viewer.scene.requestRender()
+      setSceneMode(mode)
+    }
+    if (reducedMotion()) {
+      change()
+      return
+    }
+
+    /** Stops the step in progress. */
+    let stop: () => void
+    const fade = () => {
+      stop = afterNextFrame(viewer, () => {
+        stop = coverWithLastFrame(viewer)
+        change()
+      })
+    }
+    if (target === SceneMode.SCENE2D && !looksDown(viewer)) {
+      view = readView(viewer)
+      stop = straighten(viewer, fade)
+    } else fade()
+    finishChange.current = () => {
+      stop()
+      if (!changed) change()
+    }
+    return () => {
+      finishChange.current = null
+      stop()
+    }
   }, [mode, slug, initialBounds])
 
   // Terrain only shows in 3D. It is removed in 2D so that it is not downloaded.
+  // It follows the scene, not the button: otherwise the ground would drop while the camera straightens.
   useEffect(() => {
     const viewer = activeViewer.current
-    if (!viewer || !ionToken || mode !== '3D') return
+    if (!viewer || !ionToken || sceneMode !== '3D') return
     let active = true
     createWorldTerrainAsync().then((terrain) => {
       if (!active || viewer.isDestroyed()) return
@@ -418,11 +573,11 @@ export default function MapView({
       viewer.terrainProvider = new EllipsoidTerrainProvider()
       viewer.scene.requestRender()
     }
-  }, [mode, slug, initialBounds, onBasemapError])
+  }, [sceneMode, slug, initialBounds, onBasemapError])
 
   useEffect(() => {
     const viewer = activeViewer.current
-    if (!viewer || !ionToken || mode !== '3D' || !buildings) return
+    if (!viewer || !ionToken || sceneMode !== '3D' || !buildings) return
     let active = true
     let tileset: Cesium3DTileset | undefined
     createOsmBuildingsAsync().then((next) => {
@@ -442,7 +597,7 @@ export default function MapView({
       if (tileset) viewer.scene.primitives.remove(tileset)
       viewer.scene.requestRender()
     }
-  }, [buildings, mode, slug, initialBounds, onBasemapError])
+  }, [buildings, sceneMode, slug, initialBounds, onBasemapError])
 
   useEffect(() => {
     const viewer = activeViewer.current
