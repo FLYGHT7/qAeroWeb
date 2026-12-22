@@ -38,7 +38,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   // Saving another view must not move the open map.
   const [initialBounds] = useState(project.bounds)
   const [mode, setMode] = useState<MapMode>('2D')
-  const [basemap, setBasemap] = useState<Basemap>('satellite')
+  const [basemap, setBasemap] = useState<Basemap>('streets')
   const [buildings, setBuildings] = useState(false)
   const [basemapError, setBasemapError] = useState('')
   const [mapError, setMapError] = useState('')
@@ -103,8 +103,8 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
           ))}
         </div>
         <div className="glass control-group" role="group" aria-label={t('Basemap')}>
-          <button type="button" aria-pressed={basemap === 'satellite'} onClick={() => setBasemap('satellite')}>{t('Satellite')}</button>
           <button type="button" aria-pressed={basemap === 'streets'} onClick={() => setBasemap('streets')}>{t('Streets')}</button>
+          <button type="button" aria-pressed={basemap === 'satellite'} onClick={() => setBasemap('satellite')}>{t('Satellite')}</button>
         </div>
         <div className="glass control-group" role="group" aria-label={t('Zoom and position')}>
           <button type="button" className="icon" aria-label={t('Zoom in')} title={t('Zoom in')} onClick={() => map.current?.zoom('in')}>

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 import {
-  CameraEventType, Cartesian2, Cartesian3, Cartographic, CesiumWidget, Color, ColorMaterialProperty, ConstantProperty, CustomDataSource,
+  CameraEventType, Cartesian2, Cartesian3, Cartographic, CesiumWidget, Color, ColorMaterialProperty, ConstantProperty, Credit, CustomDataSource,
   EllipsoidTerrainProvider, GeoJsonDataSource, HeightReference, ImageryLayer, Ion, JulianDate, KeyboardEventModifier, Math as CesiumMath,
   OpenStreetMapImageryProvider, PinBuilder, PolylineDashMaterialProperty, Rectangle, SceneMode, ScreenSpaceEventType,
   UrlTemplateImageryProvider, VerticalOrigin,
@@ -449,7 +449,11 @@ export default function MapView({
     if (!viewer) return
     onBasemapError('')
     const provider = basemap === 'streets'
-      ? new OpenStreetMapImageryProvider({ url: 'https://tile.openstreetmap.org/' })
+      ? new OpenStreetMapImageryProvider({
+        url: 'https://tile.openstreetmap.org/',
+        // OpenStreetMap requires its credit to be visible on the map.
+        credit: new Credit('<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>', true),
+      })
       : new UrlTemplateImageryProvider({
         url: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg',
         maximumLevel: 15,

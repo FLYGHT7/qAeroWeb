@@ -35,7 +35,7 @@ Differences:
 - The markers use Lucide icons. The credit to UNAH is in the text of the notice, without logos.
 - Lines are 2 px wide and opaque. In the original, zone lines are 1 px wide and all of them are slightly transparent.
 - The 2D map uses another projection, so shapes look 3.5% wider for their height than in the original.
-- The basemap is Satellite or Streets. The original opens with a dark CARTO one that on December 19, 2026 showed "API KEY REQUIRED" across the whole map.
+- The basemap is Streets, with Satellite as the other option. The original opens with a dark CARTO one that on December 19, 2026 showed "API KEY REQUIRED" across the whole map.
 - It does not include the user's location or the temporary loading of local files.
 
 ## Demo script
