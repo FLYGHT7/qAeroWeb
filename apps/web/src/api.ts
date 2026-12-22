@@ -1,5 +1,5 @@
 import type {
-  Access, Account, AdminOverview, Bounds, ImportResult, LayerField, LayerSummary, ProjectMember, ProjectSummary, Role,
+  Access, Account, AdminOverview, Bounds, ImportResult, LayerField, LayerSummary, ProjectIcon, ProjectMember, ProjectSummary, Role,
   SessionUser, TemporaryAccount, TwoFactorSetup, TwoFactorStatus, ViewerProject,
 } from '../../../shared/viewer.ts'
 import { getLanguage, t } from './language.ts'
@@ -82,6 +82,19 @@ export async function importFile(slug: string, file: File, epsg: string): Promis
   const query = new URLSearchParams({ name: file.name, ...(epsg && { epsg }) })
   const res = await call(`${projectPath(slug)}/imports?${query}`, {
     method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file,
+  })
+  return res.json()
+}
+
+const iconsPath = (slug: string) => `${projectPath(slug)}/icons`
+
+export const getIcon = (slug: string, id: string) => read<{ svg: string }>(`${iconsPath(slug)}/${id}`)
+export const listIcons = (slug: string, signal: AbortSignal) => read<(ProjectIcon & { svg: string })[]>(iconsPath(slug), signal)
+export const deleteIcon = (slug: string, id: string) => write<ViewerProject>('DELETE', `${iconsPath(slug)}/${id}`)
+export async function uploadIcons(slug: string, icons: readonly { name: string; svg: string }[]): Promise<ViewerProject> {
+  // As bytes: together they exceed the limit for JSON.
+  const res = await call(iconsPath(slug), {
+    method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: JSON.stringify({ icons }),
   })
   return res.json()
 }

@@ -1,33 +1,26 @@
 import { useDeferredValue, useState } from 'react'
-import type { LayerIcon, LayerStyle, LayerSummary } from '../../../shared/viewer.ts'
+import type { LayerStyle, LayerSummary } from '../../../shared/viewer.ts'
 import { Panel } from './forms.tsx'
-import { iconChoices } from './icons.tsx'
+import { LayerSymbol } from './LayerSymbol.tsx'
 import type { Feature, LayerReport } from './map-types.ts'
 import { maximumResults } from './search.ts'
 import type { search } from './search.ts'
-import { isLight } from './symbology.ts'
 import { formatNumber, t } from './language.ts'
 
 const oneDecimal = (value: number) => formatNumber(value, { maximumFractionDigits: 1 })
 const seconds = (ms: number) => `${oneDecimal(ms / 1000)} s`
 
-function Symbol({ color, icon }: { color: string; icon?: LayerIcon }) {
-  if (!icon) return <i className="swatch" style={{ background: color }} aria-hidden="true" />
-  const { Icon } = iconChoices[icon]
-  return (
-    <i className="symbol" style={{ background: color, color: isLight(color) ? '#17171b' : '#fff' }} aria-hidden="true"><Icon size={12} /></i>
-  )
-}
-
 /** The layer color or, if it depends on an attribute, a sample of the first ones. */
-export function Swatch({ style: { color, by, icon } }: { style: LayerStyle }) {
-  if (icon) return <Symbol color={by?.colors[0].color ?? color} icon={icon} />
+export function Swatch({ slug, style }: { slug: string; style: LayerStyle }) {
+  const { color, by, icon } = style
+  if (icon) return <LayerSymbol slug={slug} color={by?.colors[0].color ?? color} style={style} />
   const colors = by?.colors.slice(0, 3).map((entry) => entry.color) ?? [color]
   const stops = colors.map((entry, index) => `${entry} ${index / colors.length * 100}% ${(index + 1) / colors.length * 100}%`)
   return <i className="swatch" style={{ background: `linear-gradient(90deg, ${stops.join(', ')})` }} aria-hidden="true" />
 }
 
-function Legend({ style: { color, by, icon }, name, others }: { style: LayerStyle; name: string; others: boolean }) {
+function Legend({ slug, style, name, others }: { slug: string; style: LayerStyle; name: string; others: boolean }) {
+  const { color, by } = style
   if (!by) return null
   return (
     <div className="legend">
@@ -35,16 +28,16 @@ function Legend({ style: { color, by, icon }, name, others }: { style: LayerStyl
       {by.colors.some(({ label }) => !label) && <small>{by.field}</small>}
       <ul aria-label={t('Legend of {name}', { name })}>
         {by.colors.map((entry) => (
-          <li key={entry.value}><Symbol color={entry.color} icon={icon} /><span>{entry.label ?? entry.value}</span></li>
+          <li key={entry.value}><LayerSymbol slug={slug} color={entry.color} style={style} /><span>{entry.label ?? entry.value}</span></li>
         ))}
-        {others && <li><Symbol color={color} icon={icon} /><span>Otros valores</span></li>}
+        {others && <li><LayerSymbol slug={slug} color={color} style={style} /><span>Otros valores</span></li>}
       </ul>
     </div>
   )
 }
 
-export function LayersPanel({ layers, enabled, reports, showMetrics, find, onToggle, onFound, onClose }: {
-  layers: readonly LayerSummary[]; enabled: ReadonlySet<string>; reports: Readonly<Record<string, LayerReport>>
+export function LayersPanel({ slug, layers, enabled, reports, showMetrics, find, onToggle, onFound, onClose }: {
+  slug: string; layers: readonly LayerSummary[]; enabled: ReadonlySet<string>; reports: Readonly<Record<string, LayerReport>>
   /** Load sizes and times, for measuring the viewer. */
   showMetrics: boolean
   find: (query: string) => ReturnType<typeof search>
@@ -87,10 +80,10 @@ export function LayersPanel({ layers, enabled, reports, showMetrics, find, onTog
             <li key={layer.id}>
               <label>
                 <input type="checkbox" checked={visible} onChange={(event) => onToggle(layer.id, event.currentTarget.checked)} />
-                <Swatch style={layer.style} />
+                <Swatch slug={slug} style={layer.style} />
                 <span>{layer.name}</span>
               </label>
-              {visible && <Legend style={layer.style} name={layer.name} others={report?.state === 'ready' && report.hasOthers} />}
+              {visible && <Legend slug={slug} style={layer.style} name={layer.name} others={report?.state === 'ready' && report.hasOthers} />}
               {visible && report?.state === 'loading' && <small role="status">{t('Loading…')}</small>}
               {visible && report?.state === 'error' && (
                 <small className="error" role="alert">{report.message} {t('Turn the layer off and on to try again.')}</small>

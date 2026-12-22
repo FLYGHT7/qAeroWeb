@@ -4,6 +4,7 @@ import type pg from 'pg'
 import { createAuthentication, currentUser, optionalUser, protectWrites, requireRole } from './auth.ts'
 import type { AppConfig } from './auth.ts'
 import { HttpError, sendError } from './http.ts'
+import { createIconsRouter } from './icons.ts'
 import { createLayersRouter } from './layers.ts'
 import { createProjectsRouter } from './projects.ts'
 import { createTwoFactorRouter } from './two-factor.ts'
@@ -62,7 +63,7 @@ export function createApp(pool: pg.Pool, config: AppConfig) {
     if (pending) throw new HttpError(403, pendingMessages[pending])
     next()
   })
-  app.use('/api/projects', createProjectsRouter(pool), createLayersRouter(pool))
+  app.use('/api/projects', createProjectsRouter(pool), createLayersRouter(pool), createIconsRouter(pool))
   app.use('/api/users', requireRole('admin'), createUsersRouter(pool))
   app.use('/api', () => {
     throw new HttpError(404, 'Route not found.')

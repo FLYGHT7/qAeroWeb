@@ -75,6 +75,18 @@ Admin and WebEditor import files in **Project → Layers**. A file is saved comp
 
 `apps/api/src/convert.py` does the conversion in a separate process, without the server's credentials.
 
+## SVG icons
+
+Whoever can edit a project uploads its icons in **Project → Icons** and picks one for each layer in **Marker icon**. Each project has its own icons, and whoever sees the project sees them.
+
+- **QGIS parameters.** `param(fill)` takes the color of the layer, or the one of each attribute value. `param(outline)` keeps the color written in the icon until **Icon outline** is chosen. Other parameters use the value written in the icon.
+- **Icons without parameters** keep their own colors.
+- **Not accepted:** scripts, entities, and links to other files. Embedded PNG, JPEG, GIF and WebP images are accepted.
+- **Limits:** 128 KB per icon and 100 icons per project.
+- **An icon in use** cannot be deleted until its layers have another one.
+
+The viewer always draws them as images, so the browser runs nothing inside them.
+
 ## Tests
 
 The tests need PostgreSQL running. They use their own database, `web_viewer_map_test`, and empty it.

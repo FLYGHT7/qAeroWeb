@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import type pg from 'pg'
-import type { Access, Bounds, LayerSummary, ProjectMember, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
+import type { Access, Bounds, LayerSummary, ProjectIcon, ProjectMember, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
 import { accessColumn, requireAccess } from './access.ts'
 import { currentUser, optionalUser, requireRole } from './auth.ts'
 import { inTransaction } from './db.ts'
@@ -38,7 +38,7 @@ const managerColumn = `($2 = 'admin' OR ($2 = 'web_editor' AND p.created_by = $1
 ))) IS TRUE`
 
 export async function readProject(db: Database, user: SessionUser | null, slug: string): Promise<ViewerProject> {
-  const { rows: [project] } = await db.query<Omit<ViewerProject, 'layers'>>(
+  const { rows: [project] } = await db.query<Omit<ViewerProject, 'layers' | 'icons'>>(
     `SELECT p.slug, p.name, ${accessColumn} AS access, ${managerColumn} AS "canManage", p.public, p.bounds, p.notice FROM projects p WHERE p.slug = $3`,
     [user?.id, user?.role, slug],
   )
@@ -46,7 +46,8 @@ export async function readProject(db: Database, user: SessionUser | null, slug: 
   const { rows: layers } = await db.query<LayerSummary>(
     'SELECT id, name, visible, style FROM layers WHERE project_slug = $1 ORDER BY position, id', [slug],
   )
-  return { ...project, layers }
+  const { rows: icons } = await db.query<ProjectIcon>('SELECT id, name FROM icons WHERE project_slug = $1 ORDER BY name, id', [slug])
+  return { ...project, layers, icons }
 }
 
 export function createProjectsRouter(pool: pg.Pool) {
@@ -113,7 +114,7 @@ export function createProjectsRouter(pool: pg.Pool) {
   router.delete('/:slug', async (req, res) => {
     const user = currentUser(res)
     const slug = await requireAccess(pool, user, req.params.slug, 'edit')
-    // The layers, original files and access are deleted with it.
+    // The layers, icons, original files and access are deleted with it.
     const { rowCount } = await pool.query(`DELETE FROM projects p WHERE p.slug = $3 AND ${managerColumn}`, [user.id, user.role, slug])
     if (!rowCount) throw new HttpError(403, 'Only an Admin or the project creator can delete it.')
     res.sendStatus(204)
