@@ -1,7 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { RefObject } from 'react'
+import type { Dispatch, RefObject, SetStateAction } from 'react'
+import { flushSync } from 'react-dom'
 import type { ImportResult, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
-import { ArrowDownToDot, Building2, CircleUser, FolderPlus, Info, Layers, LogIn, Minus, Plus, RotateCcw, Ruler, Shield, SlidersHorizontal } from 'lucide-react'
+import { ArrowDownToDot, Building2, Check, CircleUser, FolderPlus, Info, Layers, LogIn, Minus, Plus, RotateCcw, Ruler, Save, Shield, SlidersHorizontal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { AccountPanel, FinishLogin, Login } from './AccountPanels.tsx'
 import { AdminPanel } from './AdminPanel.tsx'
@@ -11,7 +12,8 @@ import { FeaturePanel } from './FeaturePanel.tsx'
 import type { Picked } from './FeaturePanel.tsx'
 import { LayersPanel } from './LayersPanel.tsx'
 import type { Basemap, Feature, LayerReport, MapHandle, MapMode, Position } from './map-types.ts'
-import { honduras, NewProjectPanel, ProjectPanel } from './ProjectPanels.tsx'
+import { honduras, NewProjectPanel, ProjectPanel, settingsForm } from './ProjectPanels.tsx'
+import type { SaveState } from './ProjectPanels.tsx'
 import { linkedProject, rememberProject } from './project-link.ts'
 import { ionToken } from './ion.ts'
 import { RulerBar } from './RulerBar.tsx'
@@ -30,9 +32,10 @@ const emptyMap: ViewerProject = {
   slug: '', name: '', access: 'view', canManage: false, public: false, bounds: honduras, notice: '', layers: [],
 }
 
-function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, setPicked, onSaved, onDeleted }: {
+function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, setPicked, setSaveState, onSaved, onDeleted }: {
   project: ViewerProject; hint?: string; user: SessionUser | null; panel: PanelName; setPanel: (panel: PanelName) => void
   map: RefObject<MapHandle | null>; picked: Picked | null; setPicked: (picked: Picked | null) => void
+  setSaveState: Dispatch<SetStateAction<SaveState>>
   onSaved: (project: ViewerProject) => void; onDeleted: () => void
 }) {
   // Saving another view must not move the open map.
@@ -142,7 +145,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
       </div>
       {panel === 'project' && user && project.access === 'edit' && (
         <ProjectPanel
-          project={project} user={user} map={map} onClose={() => setPanel(null)} onSaved={onSaved} onImported={imported} onDeleted={onDeleted}
+          project={project} user={user} map={map} setSaveState={setSaveState} onClose={() => setPanel(null)} onSaved={onSaved} onImported={imported} onDeleted={onDeleted}
         />
       )}
       {panel === 'layers' && (
@@ -183,6 +186,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
   // On narrow screens the panel covers the map: it only opens on request.
   const [panel, setPanel] = useState<PanelName>(() => narrow ? null : 'layers')
   const [picked, setPicked] = useState<Picked | null>(null)
+  const [saveState, setSaveState] = useState<SaveState>('clean')
   const [error, setError] = useState('')
   const [catalogLoaded, setCatalogLoaded] = useState(false)
   const [reload, setReload] = useState(0)
@@ -260,6 +264,8 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
       <Icon aria-hidden size={16} /><span>{label}</span>
     </button>
   )
+  const saveLabel = saveState === 'saving' ? t('One moment…') : saveState === 'saved' ? t('Saved') : t('Save')
+  const SaveIcon = saveState === 'saved' ? Check : Save
   const shown = project?.slug === slug && !error ? project : null
   const empty = nothingToOpen && !error
   const dock = panel === 'admin' ? 'with-admin' : panel && !(empty && panel === 'layers') && 'with-panel'
@@ -280,6 +286,14 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
         )}
         <div className="header-actions">
           {canCreate && tool('new', t('New'), FolderPlus)}
+          {shown?.access === 'edit' && (
+            // On narrow screens the feature hides the panel, and with it what the form has to say.
+            <button type="submit" form={settingsForm} className={saveState === 'edited' ? 'tool save edited' : 'tool save'}
+              aria-label={saveLabel} title={t('Save project')} disabled={saveState !== 'edited'}
+              onClick={() => { if (covered) flushSync(() => setPicked(null)) }}>
+              <SaveIcon aria-hidden size={16} /><span>{saveLabel}</span>
+            </button>
+          )}
           {user && tool('account', t('Account'), CircleUser)}
           {user?.role === 'admin' && tool('admin', t('Admin'), Shield)}
           {shown?.access === 'edit' && tool('project', t('Project'), SlidersHorizontal)}
@@ -291,6 +305,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
           )}
           <LanguageButton />
         </div>
+        <p className="announcement" role="status">{saveState === 'saved' ? t('Project saved.') : ''}</p>
       </header>
       {error ? (
         <div className="notice status-center" role="alert">
@@ -300,12 +315,12 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
       ) : shown ? (
         <ProjectMap
           key={shown.slug} project={shown} user={user} panel={panel} setPanel={setPanel} map={map}
-          picked={picked} setPicked={setPicked} onSaved={saved} onDeleted={deleted}
+          picked={picked} setPicked={setPicked} setSaveState={setSaveState} onSaved={saved} onDeleted={deleted}
         />
       ) : empty ? (
         <ProjectMap
           key="" project={emptyMap} user={user} panel={null} setPanel={setPanel} map={map}
-          picked={picked} setPicked={setPicked} onSaved={saved} onDeleted={deleted}
+          picked={picked} setPicked={setPicked} setSaveState={setSaveState} onSaved={saved} onDeleted={deleted}
           hint={!user ? t('No public maps yet. Sign in to see yours.')
             : canCreate ? t('You have no projects yet. Create the first one with New.') : t('No projects have been shared with you yet.')}
         />

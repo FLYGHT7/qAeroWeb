@@ -88,6 +88,8 @@ export const spanish = {
   'Project saved.': 'Proyecto guardado.',
   'Use current view': 'Usar vista actual',
   'Save project': 'Guardar proyecto',
+  'Save': 'Guardar',
+  'Saved': 'Guardado',
   'Initial view': 'Vista inicial',
   'New project': 'Nuevo proyecto',
   'Create project': 'Crear proyecto',

@@ -74,6 +74,10 @@ select option { background: #24242a; }
 .control-group button:hover:not([aria-pressed="true"]) { background: #ffffff22; }
 .icon, .tool { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .icon { width: 34px; padding: 0; }
+.save:disabled { opacity: .5; cursor: default; }
+.save.edited { background: #0071e3; border-color: #439af5; color: #fff; }
+.save.edited:hover { background-color: #1a82ee; }
+.announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .language { flex: none; min-width: 36px; padding: 0 8px; }
 
 .layer-list { display: grid; gap: 2px; margin: 0 -8px; padding: 0; list-style: none; }
