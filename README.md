@@ -65,10 +65,10 @@ Admin and WebEditor import files in **Project → Layers**. A file is saved comp
 | --- | --- | --- |
 | GeoJSON (`.geojson`, `.json`) | Geometries and attributes. Accepts a CRS declared with an EPSG code or CRS84. | Styles. |
 | Zipped Shapefile | Geometries and attributes. Needs `.shp`, `.shx` and `.dbf`. Each Shapefile becomes a layer. | `.sld` and `.lyr` symbology, and M values. |
-| KML and KMZ | Geometries, name, description and `ExtendedData`. Each folder with features becomes a layer, with one color. | Icons, per-feature styles, images and links to other files. |
+| KML and KMZ | Geometries, `gx:Track` paths, name, description and `ExtendedData`. Each folder with features becomes a layer, with one color. | Icons, per-feature styles, images and links to other files. |
 
 - **Coordinates** are converted to WGS 84 with seven decimals. If the file does not declare its system, or the coordinates do not fit, the viewer asks for the EPSG code instead of guessing.
-- **Heights** are kept as they come, but the map draws the layers on the ground. Their vertical reference is neither checked nor converted.
+- **Heights** are kept as they come, but the map draws the layers on the ground, where a vertical line cannot be seen. Their vertical reference is neither checked nor converted.
 - **Invalid geometries** are repaired. The ones that cannot be repaired are skipped, and the result says how many.
 - **Limits:** 25 MB per file, 100 MB unpacked, 50 layers and 60 seconds.
 - **Groups.** A file with several layers keeps them in a group with the name of the file. The group moves as one, and goes away with its last layer.
