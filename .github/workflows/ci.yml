@@ -76,8 +76,6 @@ jobs:
       - run: npm ci
       - name: Build the web bundle
         run: npm run build
-        env:
-          VITE_CESIUM_ION_TOKEN: ${{ secrets.VITE_CESIUM_ION_TOKEN }}
       - name: Pack the release
         run: bash deploy/pack.sh "$RUNNER_TEMP/release.tgz"
       - name: Ship the release to the VPS

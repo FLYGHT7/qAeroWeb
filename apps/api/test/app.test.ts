@@ -570,8 +570,9 @@ test('responses carry security headers', async () => {
 test('the published viewer refuses an unsafe configuration', async () => {
   const VIEWER_SECRET_KEY = secretKey.toString('base64')
   assert.deepEqual(readConfig({ VIEWER_SECRET_KEY, VIEWER_ORIGIN: 'https://visor.example.com/' }), {
-    origins: ['https://visor.example.com'], secureCookies: true, behindProxy: true, secretKey,
+    origins: ['https://visor.example.com'], secureCookies: true, behindProxy: true, secretKey, cesiumToken: '',
   })
+  assert.equal(readConfig({ VIEWER_SECRET_KEY, VIEWER_CESIUM_TOKEN: ' a.b.c\n' }).cesiumToken, 'a.b.c')
   assert.equal(readConfig({ VIEWER_SECRET_KEY }).secureCookies, false)
   assert.equal(readConfig({ VIEWER_SECRET_KEY, VIEWER_ORIGIN: 'http://127.0.0.1:4175' }).behindProxy, false)
   assert.throws(() => readConfig({ VIEWER_SECRET_KEY, VIEWER_ORIGIN: 'http://visor.example.com' }), /https/)
@@ -600,4 +601,15 @@ test('only Admin or the editor who created a project can delete it', async () =>
   assert.equal(await remove(editor, own.slug), 204)
   assert.equal(await remove(admin, 'shared'), 204)
   assert.deepEqual((await admin.send('GET', '/api/projects')).body.map(({ slug }: { slug: string }) => slug), ['other'])
+})
+
+test('the Cesium token reaches people without an account, and may be missing', async () => {
+  assert.deepEqual((await api.client()('GET', '/api/config')).body, { cesiumToken: '' })
+  const other = await startApi(pool, { cesiumToken: 'a.b.c' })
+  try {
+    const { status, headers, body } = await other.client()('GET', '/api/config')
+    assert.deepEqual([status, headers.get('cache-control'), body], [200, 'no-store', { cesiumToken: 'a.b.c' }])
+  } finally {
+    await other.close()
+  }
 })

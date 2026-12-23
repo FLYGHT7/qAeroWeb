@@ -35,7 +35,7 @@ export interface Reply { status: number; headers: Headers; body: any }
 export type Client = (method: string, path: string, body?: unknown, headers?: Record<string, string>) => Promise<Reply>
 
 export async function startApi(pool: pg.Pool, config: Partial<AppConfig> = {}) {
-  const server = createApp(pool, { origins: [origin], secureCookies: false, behindProxy: false, secretKey, ...config }).listen(0, '127.0.0.1')
+  const server = createApp(pool, { origins: [origin], secureCookies: false, behindProxy: false, secretKey, cesiumToken: '', ...config }).listen(0, '127.0.0.1')
   await new Promise((resolve) => server.once('listening', resolve))
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 

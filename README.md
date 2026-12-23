@@ -31,7 +31,7 @@ npm run admin:create
 
 `npm run db:seed:pilot` adds the two pilot projects, **Honduras Drone Map** and **Santa Rosa**, both public. It downloads their sources and never changes a project that already exists.
 
-`VITE_CESIUM_ION_TOKEN` is optional and adds terrain and 3D buildings. Browsers receive it, so limit it to the site's address and the `assets:read` scope.
+`VIEWER_CESIUM_TOKEN` is optional and adds terrain and 3D buildings. The API gives it to every browser that opens the viewer, so limit it to the viewer's address and the `assets:read` scope. The published site has its own: see [`deploy/README.md`](deploy/README.md).
 
 ## Who can see and change a project
 
@@ -97,7 +97,7 @@ npm run typecheck
 npm run build
 ```
 
-`npm run build` fails if the result contains someone else's token, a private value from `.env` or source maps.
+`npm run build` fails if the result contains a token, a private value from `.env` or source maps.
 
 ## Deployment
 

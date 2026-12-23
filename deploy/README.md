@@ -8,7 +8,7 @@ Ubuntu 24.04 shared with other FLYGHT7 projects. Nginx with HTTPS in front, the 
 | Publishing account | `visor-deploy`; can only restart `visor.service` |
 | Releases | `/srv/visor/releases/<commit>`; `current` and `previous` point to the active and the previous one |
 | Backups | `/srv/visor/backups`, one before each migration; the last 10 are kept |
-| API settings | `/etc/visor/visor.env`, readable only by root. Contains `VIEWER_SECRET_KEY` |
+| API settings | `/etc/visor/visor.env`, readable only by root. Contains `VIEWER_SECRET_KEY` and the Cesium token |
 | Migration settings | `/etc/visor/deploy.env` |
 | PostgreSQL roles | `visor` owns the tables and migrates. `visor_app`, the API's role, only reads and writes data |
 
@@ -36,8 +36,11 @@ Ubuntu 24.04 shared with other FLYGHT7 projects. Nginx with HTTPS in front, the 
 bash deploy/publish.sh                                                        # publishes the current commit
 ssh -t vps 'sudo -u visor-deploy /usr/local/libexec/visor-receive rollback'   # goes back to the previous release
 ssh -t vps 'sudo journalctl -u visor -n 100 --no-pager'                       # logs
+ssh -t vps 'sudo visor-admin cesium-token'                                     # terrain and 3D buildings
 ssh -t vps 'sudo visor-admin reset-two-factor email@example.com'              # Admin without phone or codes
 ```
+
+The Cesium token is kept only on the VPS, not in GitHub or in the build. The API gives it to every browser that opens the site, so in [Cesium ion](https://ion.cesium.com/tokens) limit it to `https://flyght7maps.duckdns.org`, the `assets:read` scope, Cesium World Terrain and Cesium OSM Buildings. Changing it does not need a new release.
 
 Publishing checks that the new release responds; if it does not, it goes back to the previous one by itself. Migrations are not reverted: that is what the backup is for.
 
@@ -51,7 +54,7 @@ GitHub Actions tests every change in `main` and publishes it if everything passe
 bash deploy/connect-github.sh
 ```
 
-It creates a key that can only run the release receiver on the VPS, and stores that key and the Cesium token in GitHub. Actions has no `sudo`: if something in `deploy/` changes (nginx, service or receiver), run that command again. To pause publishing, set the variable `VISOR_DEPLOY_ENABLED` to `false`.
+It creates a key that can only run the release receiver on the VPS, and stores that key in GitHub. Actions has no `sudo`: if something in `deploy/` changes (nginx, service or receiver), run that command again. To pause publishing, set the variable `VISOR_DEPLOY_ENABLED` to `false`.
 
 ## Pending
 

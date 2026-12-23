@@ -52,6 +52,11 @@ export function createApp(pool: pg.Pool, config: AppConfig) {
     }
   })
 
+  // Public maps use it too, so it needs no session.
+  app.get('/api/config', (_req, res) => {
+    res.json({ cesiumToken: config.cesiumToken })
+  })
+
   const auth = createAuthentication(pool, config)
   app.use('/api', protectWrites(config.origins), express.json({ limit: '32kb' }), auth.loadSession)
   app.use('/api/auth', auth.router)

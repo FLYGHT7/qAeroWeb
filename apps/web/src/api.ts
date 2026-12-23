@@ -45,6 +45,7 @@ async function write<T>(method: string, path: string, body?: unknown): Promise<T
 
 const projectPath = (slug: string) => `/api/projects/${encodeURIComponent(slug)}`
 
+export const getConfig = () => read<{ cesiumToken: string }>('/api/config')
 export const getSession = (signal: AbortSignal) => read<{ user: SessionUser | null }>('/api/auth/session', signal)
 export const login = (email: string, password: string) =>
   write<{ user: SessionUser }>('POST', '/api/auth/login', { email, password })

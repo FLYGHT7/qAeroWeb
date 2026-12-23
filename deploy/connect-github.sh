@@ -7,8 +7,6 @@ cd "$(dirname "$(readlink -f "$0")")/.."
 repo=FLYGHT7/qAeroWeb name=flyght7maps.duckdns.org ip=77.216.129.45 host="${1:-vps}"
 key="$HOME/.ssh/visor-actions"
 
-token=$(node --env-file=.env -p 'process.env.VITE_CESIUM_ION_TOKEN?.trim() ?? ""')
-[[ -n "$token" ]] || { echo "VITE_CESIUM_ION_TOKEN is missing from .env" >&2; exit 1; }
 # The VPS host key is the one you already accepted on this computer, not one from the network.
 known=$(ssh-keygen -F "$ip" | grep -v '^#')
 [[ -n "$known" ]] || { echo "This computer does not know the VPS. Connect once with: ssh $host" >&2; exit 1; }
@@ -25,7 +23,6 @@ ssh -i "$key" -o IdentitiesOnly=yes -o BatchMode=yes "visor-deploy@$ip" status
 echo "== 3/3 GitHub: secrets and first release"
 gh secret set VISOR_VPS_SSH_KEY -R "$repo" < "$key"
 gh secret set VISOR_VPS_KNOWN_HOSTS -R "$repo" <<< "$known"
-gh secret set VITE_CESIUM_ION_TOKEN -R "$repo" <<< "$token"
 gh variable set VISOR_VPS_HOST -R "$repo" --body "$ip"
 gh variable set VISOR_SITE_URL -R "$repo" --body "https://$name"
 gh variable set VISOR_DEPLOY_ENABLED -R "$repo" --body true

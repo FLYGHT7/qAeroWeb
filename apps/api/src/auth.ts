@@ -18,6 +18,8 @@ export interface AppConfig {
   behindProxy: boolean
   /** Encrypts the two-step verification secrets. 32 bytes. */
   secretKey: Buffer
+  /** For terrain and 3D buildings. Every browser gets it. Empty if there is none. */
+  cesiumToken: string
 }
 
 const sessionHours = 8
