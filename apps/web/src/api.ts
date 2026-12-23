@@ -74,7 +74,7 @@ const layerPath = (slug: string, id: string) => `${projectPath(slug)}/layers/${e
 export const getLayer = (slug: string, id: string, signal: AbortSignal) => call(`${layerPath(slug, id)}/geojson`, { signal })
 export const getFields = (slug: string, id: string, signal: AbortSignal) =>
   read<LayerField[]>(`${layerPath(slug, id)}/fields`, signal)
-export const updateLayer = (slug: string, id: string, changes: Partial<Omit<LayerSummary, 'id'>>) =>
+export const updateLayer = (slug: string, id: string, changes: Partial<Omit<LayerSummary, 'id' | 'group'>>) =>
   write<ViewerProject>('PATCH', layerPath(slug, id), changes)
 export const deleteLayer = (slug: string, id: string) => write<ViewerProject>('DELETE', layerPath(slug, id))
 export const orderLayers = (slug: string, ids: string[]) =>
