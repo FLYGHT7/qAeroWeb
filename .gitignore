@@ -3,3 +3,5 @@ dist/
 .env
 *.tsbuildinfo
 .impeccable/
+CLAUDE.md
+graphify-out/
