@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import type pg from 'pg'
+import { migrate } from '../src/migrations.ts'
 import { spanish } from '../src/spanish.ts'
 import { addProject, freshDatabase, grant, startApi } from './support.ts'
 import type { Client } from './support.ts'
@@ -212,7 +213,7 @@ test('layers can be renamed, styled, hidden, reordered and deleted', async () =>
 
   const style = { color: '#FF8800', fillOpacity: 0.5, outline: 'dashed', icon: 'plane' }
   const changed = await send('PATCH', `${path}/demo`, { name: 'Pistas', style, visible: false })
-  assert.deepEqual(changed.body.layers[2], { id: 'demo', name: 'Pistas', visible: false, style: { ...style, color: '#ff8800' } })
+  assert.deepEqual(changed.body.layers[2], { id: 'demo', name: 'Pistas', visible: false, group: null, style: { ...style, color: '#ff8800' } })
   for (const bad of [{}, { name: '' }, { visible: 1 }, { style: { ...style, color: 'red' } }, { style: { ...style, fillOpacity: 2 } }, { style: { color: '#ffffff' } }, { style: { ...style, outline: 'dotted' } }, { style: { ...style, icon: 'toString' } }]) {
     assert.equal((await send('PATCH', `${path}/demo`, bad)).status, 422, JSON.stringify(bad))
   }
@@ -323,4 +324,67 @@ test('deleting a project removes its layers, originals and access', async () => 
   const { rows: [left] } = await pool.query(
     'SELECT (SELECT count(*) FROM layers)::int + (SELECT count(*) FROM imports)::int + (SELECT count(*) FROM project_access)::int AS total')
   assert.equal(left.total, 0)
+})
+
+/** A KML with one folder, and one point, for each name. */
+const folders = (...names: string[]) => `<kml><Document>${names.map((name) =>
+  `<Folder><name>${name}</name><Placemark><Point><coordinates>1,1</coordinates></Point></Placemark></Folder>`).join('')}</Document></kml>`
+/** The layers in order, each with the name of its group. */
+const grouped = (project: any) => project.layers.map(({ id, group }: any) =>
+  [id, group && project.groups.find((entry: any) => entry.id === group).name])
+
+test('a file with several layers groups them under its name', async () => {
+  const kml = await upload('VOR Coverage - 12000 ft AMSL.kml', folders('Strong', 'Weak'))
+  assert.equal(kml.status, 201, JSON.stringify(kml.body))
+  const vor = 'VOR Coverage - 12000 ft AMSL'
+  assert.deepEqual(grouped(kml.body.project), [['strong', vor], ['weak', vor], ['area', null]])
+
+  const shapefiles = await upload('two.v2.zip', zip(`for name, data in files.items():
+  out.writestr(name, data)
+  out.writestr(name.replace('demo', 'other'), data)`))
+  assert.equal(shapefiles.status, 201, JSON.stringify(shapefiles.body))
+  assert.deepEqual(grouped(shapefiles.body.project).slice(0, 3), [['demo', 'two.v2'], ['other', 'two.v2'], ['strong', vor]])
+
+  // One layer needs no group, even if the file had an empty folder too.
+  const single = await upload('single.kml', folders('Only').replace('</Document>', '<Folder><name>Empty</name><Placemark/></Folder></Document>'))
+  assert.deepEqual(grouped(single.body.project)[0], ['only', null])
+  assert.equal(single.body.project.groups.length, 2)
+
+  // The same file again is another group.
+  const twin = await upload('VOR Coverage - 12000 ft AMSL.kml', folders('Strong', 'Weak'))
+  assert.equal(new Set(twin.body.project.layers.map(({ group }: any) => group)).size, 4)
+})
+
+test('a group stays together and goes away with its last layer', async () => {
+  await upload('pair.kml', folders('A', 'B'))
+  const path = '/api/projects/map/layers'
+  const order = (...ids: string[]) => send('PUT', `${path}/order`, { ids })
+  assert.equal((await order('a', 'area', 'b')).status, 409)
+  assert.deepEqual(grouped((await order('area', 'b', 'a')).body), [['area', null], ['b', 'pair'], ['a', 'pair']])
+
+  assert.deepEqual(grouped((await send('DELETE', `${path}/b`)).body), [['area', null], ['a', 'pair']])
+  const { body } = await send('DELETE', `${path}/a`)
+  assert.deepEqual([body.layers.length, body.groups], [1, []])
+  assert.equal((await pool.query('SELECT 1 FROM layer_groups')).rowCount, 0)
+
+  await upload('pair.kml', folders('A', 'B'))
+  await pool.query("DELETE FROM projects WHERE slug = 'map'")
+  assert.equal((await pool.query('SELECT 1 FROM layer_groups')).rowCount, 0)
+})
+
+test('layers imported before the groups are grouped if they are still together', async () => {
+  await addProject(pool, 'another')
+  await upload('together.kml', folders('A', 'B', 'C'))
+  await upload('apart.kml', folders('D', 'E'))
+  await upload('single.kml', folders('F'))
+  // As the previous version left them: with gaps between positions and layers moved anywhere.
+  await pool.query('ALTER TABLE layers DROP COLUMN group_id; DROP TABLE layer_groups')
+  await pool.query("DELETE FROM schema_migrations WHERE name LIKE '013%'")
+  for (const [position, id] of ['d', 'f', 'e', 'c', 'a', 'b', 'area'].entries()) {
+    await pool.query("UPDATE layers SET position = $1 WHERE project_slug = 'map' AND id = $2", [position * 3, id])
+  }
+  await migrate(pool)
+  assert.deepEqual(grouped((await send('GET', '/api/projects/map')).body), [
+    ['d', null], ['f', null], ['e', null], ['c', 'together'], ['a', 'together'], ['b', 'together'], ['area', null],
+  ])
 })

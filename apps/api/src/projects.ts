@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import type pg from 'pg'
-import type { Access, Bounds, LayerSummary, ProjectIcon, ProjectMember, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
+import type { Access, Bounds, LayerGroup, LayerSummary, ProjectIcon, ProjectMember, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
 import { accessColumn, requireAccess } from './access.ts'
 import { currentUser, optionalUser, requireRole } from './auth.ts'
 import { inTransaction } from './db.ts'
@@ -38,16 +38,17 @@ const managerColumn = `($2 = 'admin' OR ($2 = 'web_editor' AND p.created_by = $1
 ))) IS TRUE`
 
 export async function readProject(db: Database, user: SessionUser | null, slug: string): Promise<ViewerProject> {
-  const { rows: [project] } = await db.query<Omit<ViewerProject, 'layers' | 'icons'>>(
+  const { rows: [project] } = await db.query<Omit<ViewerProject, 'layers' | 'groups' | 'icons'>>(
     `SELECT p.slug, p.name, ${accessColumn} AS access, ${managerColumn} AS "canManage", p.public, p.bounds, p.notice FROM projects p WHERE p.slug = $3`,
     [user?.id, user?.role, slug],
   )
   if (!project?.access) throw new HttpError(404, 'Project not found.')
   const { rows: layers } = await db.query<LayerSummary>(
-    'SELECT id, name, visible, style FROM layers WHERE project_slug = $1 ORDER BY position, id', [slug],
+    'SELECT id, name, visible, style, group_id AS "group" FROM layers WHERE project_slug = $1 ORDER BY position, id', [slug],
   )
+  const { rows: groups } = await db.query<LayerGroup>('SELECT id, name FROM layer_groups WHERE project_slug = $1 ORDER BY name, id', [slug])
   const { rows: icons } = await db.query<ProjectIcon>('SELECT id, name FROM icons WHERE project_slug = $1 ORDER BY name, id', [slug])
-  return { ...project, layers, icons }
+  return { ...project, layers, groups, icons }
 }
 
 export function createProjectsRouter(pool: pg.Pool) {

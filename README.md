@@ -71,6 +71,7 @@ Admin and WebEditor import files in **Project → Layers**. A file is saved comp
 - **Heights** are kept as they come, but the map draws the layers on the ground. Their vertical reference is neither checked nor converted.
 - **Invalid geometries** are repaired. The ones that cannot be repaired are skipped, and the result says how many.
 - **Limits:** 25 MB per file, 100 MB unpacked, 50 layers and 60 seconds.
+- **Groups.** A file with several layers keeps them in a group with the name of the file. The group moves as one, and goes away with its last layer.
 - **The original file** is kept until the last of its layers is deleted.
 
 `apps/api/src/convert.py` does the conversion in a separate process, without the server's credentials.
