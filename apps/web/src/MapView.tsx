@@ -15,13 +15,14 @@ import { loadMarkers, markerSize } from './markers.ts'
 import type { Markers } from './markers.ts'
 import type { Basemap, Feature, LayerReport, MapHandle, MapMode, Position } from './map-types.ts'
 import { drawRuler } from './ruler.ts'
-import { ionToken } from './ion.ts'
+import { useIonToken } from './ion.ts'
 import { simplify } from './simplify.ts'
 import { colorizer, hasOthers } from './symbology.ts'
 import type { Properties } from './symbology.ts'
 import { t } from './language.ts'
 
-Ion.defaultAccessToken = ionToken
+// Cesium comes with a demo token from its own account, which is never used.
+Ion.defaultAccessToken = ''
 
 interface Props {
   /** Changing the project or its view restarts the map. Changing the layers does not. */
@@ -394,6 +395,7 @@ function waitForFrame(viewer: CesiumWidget, signal: AbortSignal): Promise<void> 
 export default function MapView({
   slug, initialBounds, layers, map, enabled, mode, basemap, buildings, selected, ruler, onRulerPoint, onPick, onLayerReport, onBasemapError, onMapError,
 }: Props) {
+  const ionToken = useIonToken()
   const host = useRef<HTMLDivElement>(null)
   const activeViewer = useRef<CesiumWidget | null>(null)
   const loaded = useRef(new Map<string, LoadedLayer>())
@@ -560,6 +562,7 @@ export default function MapView({
     const viewer = activeViewer.current
     if (!viewer || !ionToken || sceneMode !== '3D') return
     let active = true
+    Ion.defaultAccessToken = ionToken
     createWorldTerrainAsync().then((terrain) => {
       if (!active || viewer.isDestroyed()) return
       viewer.terrainProvider = terrain
@@ -574,13 +577,14 @@ export default function MapView({
       viewer.terrainProvider = new EllipsoidTerrainProvider()
       viewer.scene.requestRender()
     }
-  }, [sceneMode, slug, initialBounds, onBasemapError])
+  }, [ionToken, sceneMode, slug, initialBounds, onBasemapError])
 
   useEffect(() => {
     const viewer = activeViewer.current
     if (!viewer || !ionToken || sceneMode !== '3D' || !buildings) return
     let active = true
     let tileset: Cesium3DTileset | undefined
+    Ion.defaultAccessToken = ionToken
     createOsmBuildingsAsync().then((next) => {
       if (!active || viewer.isDestroyed()) {
         next.destroy()
@@ -598,7 +602,7 @@ export default function MapView({
       if (tileset) viewer.scene.primitives.remove(tileset)
       viewer.scene.requestRender()
     }
-  }, [buildings, sceneMode, slug, initialBounds, onBasemapError])
+  }, [ionToken, buildings, sceneMode, slug, initialBounds, onBasemapError])
 
   useEffect(() => {
     const viewer = activeViewer.current

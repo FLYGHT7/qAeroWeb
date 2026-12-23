@@ -15,7 +15,7 @@ import type { Basemap, Feature, LayerReport, MapHandle, MapMode, Position } from
 import { honduras, NewProjectPanel, ProjectPanel, settingsForm } from './ProjectPanels.tsx'
 import type { SaveState } from './ProjectPanels.tsx'
 import { linkedProject, rememberProject } from './project-link.ts'
-import { ionToken } from './ion.ts'
+import { useIonToken } from './ion.ts'
 import { RulerBar } from './RulerBar.tsx'
 import { search } from './search.ts'
 import { useMediaQuery } from './use-media-query.ts'
@@ -42,6 +42,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   const [initialBounds] = useState(project.bounds)
   const [mode, setMode] = useState<MapMode>('2D')
   const [basemap, setBasemap] = useState<Basemap>('streets')
+  const ionToken = useIonToken()
   const [buildings, setBuildings] = useState(false)
   const [basemapError, setBasemapError] = useState('')
   const [mapError, setMapError] = useState('')
