@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { colorizer, hasOthers, isLight, proposeColors, titleOf } from '../src/symbology.ts'
+import { colorizer, drawingOf, hasOthers, isLight, proposeColors, titleOf } from '../src/symbology.ts'
 
 test('a layer without an attribute has one color', () => {
   assert.equal(colorizer({ color: '#111111', fillOpacity: 1, outline: 'none' as const })({ zona: 'P' }), '#111111')
@@ -12,6 +12,14 @@ test('each value gets its color and the rest use the color of the layer', () => 
   assert.equal(color({}), '#000000')
   const inherited = colorizer({ color: '#000000', fillOpacity: 1, outline: 'none' as const, by: { field: 'toString', colors: [{ value: 'x', color: '#ffffff' }] } })
   assert.equal(inherited({}), '#000000')
+})
+
+test('changing only the opacity does not draw the layer again', () => {
+  const style = { color: '#000000', fillOpacity: 0.2, outline: 'none' as const }
+  assert.equal(drawingOf({ ...style, fillOpacity: 0.8 }), drawingOf(style))
+  assert.notEqual(drawingOf({ ...style, color: '#ffffff' }), drawingOf(style))
+  assert.notEqual(drawingOf({ ...style, outline: 'dashed' }), drawingOf(style))
+  assert.notEqual(drawingOf({ ...style, by: { field: 'radio', colors: [{ value: '5', color: '#ff00e2' }] } }), drawingOf(style))
 })
 
 test('the legend mentions other values only when there are some', () => {

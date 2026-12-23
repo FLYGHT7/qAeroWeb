@@ -46,6 +46,7 @@ export interface LayerEditing {
   map: RefObject<MapHandle | null>
   onSaved: (project: ViewerProject) => void
   onImported: (result: ImportResult) => void
+  onOpacity: (layerId: string, opacity?: number) => void
 }
 
 function LayerRow({ name, title, edit, children }: {
@@ -151,7 +152,7 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
       } edit={editing && {
         arrows: arrows(t('Move {name} up', { name }), t('Move {name} down', { name }), place),
         editor: (
-          <LayerEditor slug={slug} icons={icons} layer={layer} onSaved={(next) => {
+          <LayerEditor slug={slug} icons={icons} layer={layer} onOpacity={editing.onOpacity} onSaved={(next) => {
             setOrder({ busy: false, error: false, text: '' })
             editing.onSaved(next)
           }} />

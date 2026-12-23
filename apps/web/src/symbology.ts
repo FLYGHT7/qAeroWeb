@@ -19,6 +19,9 @@ export function colorizer({ color, by }: LayerStyle): (properties: Properties) =
   return (properties) => colors.get(valueText(Object.hasOwn(properties, by.field) ? properties[by.field] : undefined)) ?? color
 }
 
+/** Changes when the layer has to be drawn again. The opacity changes on what is already drawn. */
+export const drawingOf = (style: LayerStyle): string => JSON.stringify({ ...style, fillOpacity: undefined })
+
 /** Whether a dark symbol reads better than a white one on this color. */
 export function isLight(color: string): boolean {
   const [red, green, blue] = [1, 3, 5].map((start) => {

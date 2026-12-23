@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import {
-  CameraEventType, Cartesian2, Cartesian3, Cartographic, CesiumWidget, Color, ColorMaterialProperty, ConstantProperty, Credit, CustomDataSource,
+  CallbackProperty, CameraEventType, Cartesian2, Cartesian3, Cartographic, CesiumWidget, Color, ColorMaterialProperty, ConstantProperty, Credit, CustomDataSource,
   EllipsoidTerrainProvider, GeoJsonDataSource, HeightReference, ImageryLayer, Ion, JulianDate, KeyboardEventModifier, Math as CesiumMath,
   OpenStreetMapImageryProvider, PinBuilder, PolylineDashMaterialProperty, Rectangle, SceneMode, ScreenSpaceEventType,
   HeadingPitchRange, Matrix4, Transforms, UrlTemplateImageryProvider, VerticalOrigin,
@@ -17,7 +17,7 @@ import type { Basemap, Feature, LayerReport, MapHandle, MapMode, Position } from
 import { drawRuler } from './ruler.ts'
 import { useIonToken } from './ion.ts'
 import { simplify } from './simplify.ts'
-import { colorizer, hasOthers } from './symbology.ts'
+import { colorizer, drawingOf, hasOthers } from './symbology.ts'
 import type { Properties } from './symbology.ts'
 import { t } from './language.ts'
 
@@ -30,6 +30,8 @@ interface Props {
   initialBounds: Bounds
   /** The first one is drawn on top. */
   layers: readonly LayerSummary[]
+  /** Opacities being tried out, by layer. The others use the one in their style. */
+  opacities: Readonly<Record<string, number>>
   map: RefObject<MapHandle | null>
   enabled: ReadonlySet<string>
   mode: MapMode
@@ -47,8 +49,13 @@ interface Props {
   onMapError: (error: string) => void
 }
 
+/** `trying`: more changes will follow, and none is saved yet. */
+type SetOpacity = (opacity: number, trying: boolean) => void
+
 interface LoadedLayer {
+  /** What it was drawn with: see `drawingOf`. */
   style: string
+  setOpacity?: SetOpacity
   source?: GeoJsonDataSource
   /** Drawing with the previous style. Removed when the new one is ready. */
   previous?: GeoJsonDataSource
@@ -290,6 +297,25 @@ function styleSource(
   }
 }
 
+/** Prepares how to change the opacity of the areas of a layer, once they have their colors. */
+function opacitySetter(source: GeoJsonDataSource, initial: number): SetOpacity {
+  const fills = new Set(source.entities.values.flatMap(({ polygon }) => polygon?.material instanceof ColorMaterialProperty ? [polygon.material] : []))
+  const colors = [...fills].map((fill) => ({ fill, color: fill.color?.getValue(now) as Color }))
+  let shown = initial
+  let live = false
+  return (opacity, trying) => {
+    const same = opacity === shown
+    shown = opacity
+    if (live ? trying : same && !trying) return
+    live = trying
+    // Cesium builds the areas again when a constant color changes. While trying opacities out it is not constant:
+    // the change is immediate, but every frame reads the color of each area.
+    for (const { fill, color } of colors) {
+      fill.color = live ? new CallbackProperty((_time, result) => color.withAlpha(shown, result), false) : constant(color.withAlpha(shown))
+    }
+  }
+}
+
 /** Ground position under a point on the screen. */
 function groundAt(viewer: CesiumWidget, position: Cartesian2): Position | null {
   const { camera, globe, mode } = viewer.scene
@@ -393,13 +419,14 @@ function waitForFrame(viewer: CesiumWidget, signal: AbortSignal): Promise<void> 
 }
 
 export default function MapView({
-  slug, initialBounds, layers, map, enabled, mode, basemap, buildings, selected, ruler, onRulerPoint, onPick, onLayerReport, onBasemapError, onMapError,
+  slug, initialBounds, layers, opacities, map, enabled, mode, basemap, buildings, selected, ruler, onRulerPoint, onPick, onLayerReport, onBasemapError, onMapError,
 }: Props) {
   const ionToken = useIonToken()
   const host = useRef<HTMLDivElement>(null)
   const activeViewer = useRef<CesiumWidget | null>(null)
   const loaded = useRef(new Map<string, LoadedLayer>())
   const current = useRef({ layers, enabled })
+  const trying = useRef(opacities)
   const pending = useRef<AbortController | null>(null)
   const selection = useRef<CustomDataSource | null>(null)
   const rulerMarks = useRef<CustomDataSource | null>(null)
@@ -667,7 +694,7 @@ export default function MapView({
 
     for (const layer of layers) {
       const visible = enabled.has(layer.id)
-      const style = JSON.stringify(layer.style)
+      const style = drawingOf(layer.style)
       let existing = entries.get(layer.id)
       if (existing && !visible && (existing.failed || existing.style !== style)) {
         entries.delete(layer.id)
@@ -710,6 +737,8 @@ export default function MapView({
         entry.properties = properties
         entry.source = source
         source.show = current.current.enabled.has(layer.id)
+        entry.setOpacity = opacitySetter(source, layer.style.fillOpacity)
+        showOpacity(layer.id)
         await dataSources.add(source)
         if (stale()) {
           if (!signal.aborted && entry.source) dataSources.remove(entry.source, true)
@@ -736,6 +765,21 @@ export default function MapView({
       }
     }
   }, [slug, initialBounds, layers, enabled, onLayerReport])
+
+  /** The opacity being tried out or, without one, the saved one: it may have changed since the layer started loading. */
+  function showOpacity(id: string) {
+    const saved = current.current.layers.find((layer) => layer.id === id)?.style.fillOpacity
+    const tried = trying.current[id]
+    if (saved !== undefined) loaded.current.get(id)?.setOpacity?.(tried ?? saved, tried !== undefined)
+  }
+
+  useEffect(() => {
+    const viewer = activeViewer.current
+    if (!viewer) return
+    trying.current = opacities
+    for (const { id } of layers) showOpacity(id)
+    renderUntilSettled(viewer)
+  }, [layers, opacities])
 
   useEffect(() => {
     const viewer = activeViewer.current
