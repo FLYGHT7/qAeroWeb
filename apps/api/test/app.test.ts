@@ -147,13 +147,13 @@ test('the catalog lists only accessible projects and says which can be edited', 
   assert.deepEqual(await list(outsider), [])
   const detail = (await viewer.send('GET', '/api/projects/shared')).body
   assert.equal(detail.access, 'view')
-  assert.deepEqual(detail.layers, [{ id: 'area', name: 'Área', visible: true, style: { color: '#00a2ff', fillOpacity: 0.2, outline: 'none' } }])
+  assert.deepEqual(detail.layers, [{ id: 'area', name: 'Área', visible: true, group: null, style: { color: '#00a2ff', fillOpacity: 0.2, outline: 'none' } }])
 })
 
 test('an editor creates, configures and shares a project', async () => {
   const { editor, outsider } = await cast()
   const created = await editor.send('POST', '/api/projects', { name: ' Aviación Ñandú ', bounds: [-88, 15, -87, 16] })
-  assert.deepEqual(created.body, { slug: 'aviacion-nandu', name: 'Aviación Ñandú', access: 'edit', canManage: true, public: false, bounds: [-88, 15, -87, 16], notice: '', layers: [], icons: [] })
+  assert.deepEqual(created.body, { slug: 'aviacion-nandu', name: 'Aviación Ñandú', access: 'edit', canManage: true, public: false, bounds: [-88, 15, -87, 16], notice: '', layers: [], groups: [], icons: [] })
   assert.equal((await editor.send('POST', '/api/projects', { name: 'Aviación Ñandú', bounds: [-88, 15, -87, 16] })).body.slug, 'aviacion-nandu-2')
   assert.equal((await editor.send('POST', '/api/projects', { name: '東京', bounds: [139, 35, 140, 36] })).body.slug, 'proyecto')
 
