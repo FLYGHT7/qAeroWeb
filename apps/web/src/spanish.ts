@@ -153,7 +153,6 @@ export const spanish = {
   '{name}: it is not a valid SVG.': '{name}: no es un SVG válido.',
   'Delete icon {name}': 'Eliminar el icono {name}',
   'Solid': 'Continuo',
-  'File': 'Archivo',
   'This layer has no attributes that can be used to color it.': 'Esta capa no tiene atributos que sirvan para darle color.',
   'Loading attributes…': 'Cargando atributos…',
   'Legend text': 'Texto de la leyenda',

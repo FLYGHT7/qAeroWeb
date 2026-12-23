@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { customIconId, layerIcons } from '../../../shared/viewer.ts'
 import type { ImportedLayer, ImportResult, LayerStyle, LayerSummary, Outline, ProjectIcon, ViewerProject } from '../../../shared/viewer.ts'
 import { ApiError, deleteLayer, importFile, orderLayers, updateLayer } from './api.ts'
@@ -27,13 +28,15 @@ function ImportForm({ project, map, onImported }: {
 }) {
   const [needsEpsg, setNeedsEpsg] = useState(false)
   const [result, setResult] = useState<ImportResult | null>(null)
+  const [busy, setBusy] = useState(false)
 
   return (
     <>
-      <ActionForm label={t('Import file')} submit={t('Import file')} resetOnSuccess action={async (data) => {
+      <ActionForm label={t('Import file')} submit={needsEpsg ? t('Import file') : t('Try again')} automatic={!needsEpsg} resetOnSuccess action={async (data) => {
         setResult(null)
         const file = data.get('file') as File
         if (file.size > maximumBytes) throw new ApiError(413, t('The file is larger than 25 MB. Simplify or split the layer.'))
+        setBusy(true)
         try {
           const next = await importFile(project.slug, file, String(data.get('epsg') ?? '').trim())
           setNeedsEpsg(false)
@@ -43,11 +46,18 @@ function ImportForm({ project, map, onImported }: {
         } catch (error) {
           if (error instanceof ApiError && error.needsEpsg) setNeedsEpsg(true)
           throw error
+        } finally {
+          setBusy(false)
         }
       }}>
-        <Field label={t('File')} name="file" type="file" accept=".kml,.kmz,.zip,.geojson,.json"
+        <Field label={t('Import file')} name="file" type="file" accept=".kml,.kmz,.zip,.geojson,.json" disabled={busy}
           hint={t('KML, KMZ, GeoJSON or zipped Shapefile, up to 25 MB.')}
-          onChange={() => { setNeedsEpsg(false); setResult(null) }} />
+          onChange={(event) => {
+            const { form } = event.currentTarget
+            // The code of the previous file must be gone before sending this one.
+            flushSync(() => { setNeedsEpsg(false); setResult(null) })
+            form?.requestSubmit()
+          }} />
         {needsEpsg && (
           <Field label={t('EPSG code of the file')} name="epsg" inputMode="numeric" pattern="\s*\d{4,6}\s*" autoComplete="off" autoFocus
             hint={t('Only the number. For example, 32616 for UTM zone 16N.')} />
