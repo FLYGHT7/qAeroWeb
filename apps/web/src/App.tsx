@@ -29,7 +29,7 @@ type PanelName = 'layers' | 'project' | 'new' | 'account' | 'admin' | null
 
 /** What the map shows when there is no project to open. */
 const emptyMap: ViewerProject = {
-  slug: '', name: '', access: 'view', canManage: false, public: false, bounds: honduras, notice: '', layers: [], icons: [],
+  slug: '', name: '', access: 'view', canManage: false, public: false, bounds: honduras, notice: '', layers: [], groups: [], icons: [],
 }
 
 function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, setPicked, setSaveState, onSaved, onDeleted }: {
@@ -47,6 +47,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   const [basemapError, setBasemapError] = useState('')
   const [mapError, setMapError] = useState('')
   const [enabled, setEnabled] = useState(() => new Set(project.layers.filter((layer) => layer.visible).map(({ id }) => id)))
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
   const [reports, setReports] = useState<Record<string, LayerReport>>({})
   const [noticeOpen, setNoticeOpen] = useState(() => project.notice !== '' && !wasRead(user?.id, project.slug, project.notice))
   const onLayerReport = useCallback((id: string, report: LayerReport) => {
@@ -68,11 +69,13 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   const find = (query: string) =>
     search(query, project.layers.filter(({ id }) => enabled.has(id)), (id) => map.current?.propertiesOf(id) ?? [])
 
-  function toggle(id: string, checked: boolean) {
+  function toggle(ids: readonly string[], checked: boolean) {
     setEnabled((current) => {
       const next = new Set(current)
-      if (checked) next.add(id)
-      else next.delete(id)
+      for (const id of ids) {
+        if (checked) next.add(id)
+        else next.delete(id)
+      }
       return next
     })
   }
@@ -146,14 +149,15 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
       </div>
       {panel === 'project' && user && project.access === 'edit' && (
         <ProjectPanel
-          project={project} user={user} map={map} setSaveState={setSaveState} onClose={() => setPanel(null)} onSaved={onSaved} onImported={imported} onDeleted={onDeleted}
+          project={project} user={user} map={map} setSaveState={setSaveState} onClose={() => setPanel(null)} onSaved={onSaved} onDeleted={onDeleted}
         />
       )}
       {panel === 'layers' && (
         <LayersPanel
-          slug={project.slug} layers={project.layers} enabled={enabled} reports={reports} showMetrics={user?.role === 'admin'}
+          project={project} editing={user && project.access === 'edit' ? { map, onSaved, onImported: imported } : undefined}
+          enabled={enabled} reports={reports} showMetrics={user?.role === 'admin'}
           find={find} onFound={(feature) => { setPicked({ features: [feature], index: 0 }); map.current?.goToFeature(feature) }}
-          onToggle={toggle} onClose={() => setPanel(null)}
+          folded={folded} onFold={setFolded} onToggle={toggle} onClose={() => setPanel(null)}
         />
       )}
       {picked && (
@@ -242,7 +246,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
   function created(next: ViewerProject) {
     setProjects((current) => [...current, next])
     setSlug(next.slug)
-    setPanel('project')
+    setPanel('layers')
   }
 
   function deleted() {

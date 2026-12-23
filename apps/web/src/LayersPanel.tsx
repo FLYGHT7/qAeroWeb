@@ -1,8 +1,13 @@
-import { useDeferredValue, useState } from 'react'
-import type { LayerStyle, LayerSummary } from '../../../shared/viewer.ts'
-import { Panel } from './forms.tsx'
+import { useDeferredValue, useId, useState } from 'react'
+import type { ReactNode, RefObject } from 'react'
+import { ChevronDown } from 'lucide-react'
+import type { ImportResult, LayerGroup, LayerStyle, LayerSummary, ViewerProject } from '../../../shared/viewer.ts'
+import { orderLayers } from './api.ts'
+import { messageOf, Panel } from './forms.tsx'
+import { blocksOf, moved } from './layer-groups.ts'
+import { ImportForm, LayerEditor } from './LayerForms.tsx'
 import { LayerSymbol } from './LayerSymbol.tsx'
-import type { Feature, LayerReport } from './map-types.ts'
+import type { Feature, LayerReport, MapHandle } from './map-types.ts'
 import { maximumResults } from './search.ts'
 import type { search } from './search.ts'
 import { formatNumber, t } from './language.ts'
@@ -11,7 +16,7 @@ const oneDecimal = (value: number) => formatNumber(value, { maximumFractionDigit
 const seconds = (ms: number) => `${oneDecimal(ms / 1000)} s`
 
 /** The layer color or, if it depends on an attribute, a sample of the first ones. */
-export function Swatch({ slug, style }: { slug: string; style: LayerStyle }) {
+function Swatch({ slug, style }: { slug: string; style: LayerStyle }) {
   const { color, by, icon } = style
   if (icon) return <LayerSymbol slug={slug} color={by?.colors[0].color ?? color} style={style} />
   const colors = by?.colors.slice(0, 3).map((entry) => entry.color) ?? [color]
@@ -36,20 +41,168 @@ function Legend({ slug, style, name, others }: { slug: string; style: LayerStyle
   )
 }
 
-export function LayersPanel({ slug, layers, enabled, reports, showMetrics, find, onToggle, onFound, onClose }: {
-  slug: string; layers: readonly LayerSummary[]; enabled: ReadonlySet<string>; reports: Readonly<Record<string, LayerReport>>
+/** What managing the layers needs. Only for whoever can edit the project. */
+export interface LayerEditing {
+  map: RefObject<MapHandle | null>
+  onSaved: (project: ViewerProject) => void
+  onImported: (result: ImportResult) => void
+}
+
+function LayerRow({ name, title, edit, children }: {
+  name: string; title: ReactNode; edit?: { arrows: ReactNode; editor: ReactNode }; children: ReactNode
+}) {
+  // The editor is created the first time it opens, and closing it keeps what was not saved.
+  const [open, setOpen] = useState<boolean>()
+  const id = useId()
+  return (
+    <li>
+      <div className="layer-title">
+        {title}
+        {edit && (
+          <button type="button" className="edit-layer" aria-expanded={open === true} aria-controls={open === undefined ? undefined : id}
+            aria-label={t('Edit {name}', { name })} title={t('Edit {name}', { name })} onClick={() => setOpen(!open)}>
+            <ChevronDown aria-hidden size={16} />
+          </button>
+        )}
+        {edit?.arrows}
+      </div>
+      {children}
+      {edit && open !== undefined && <div id={id} hidden={!open}>{edit.editor}</div>}
+    </li>
+  )
+}
+
+/** A group of layers that folds. `title` goes beside the button. */
+function FoldingGroup({ name, folded, onFold, title, children }: {
+  name: string; folded: boolean; onFold: (folded: boolean) => void; title: ReactNode; children: ReactNode
+}) {
+  const id = useId()
+  return (
+    <li className="layer-group">
+      <div className="group-title">
+        <button type="button" className="fold" aria-expanded={!folded} aria-controls={id} aria-label={t('Layers of {name}', { name })}
+          onClick={() => onFold(!folded)}><ChevronDown aria-hidden size={16} /></button>
+        {title}
+      </div>
+      <ul id={id} className="layer-list" hidden={folded}>{children}</ul>
+    </li>
+  )
+}
+
+/** The set with the group folded or not. */
+function withFold(current: ReadonlySet<string>, id: string, folded: boolean): ReadonlySet<string> {
+  const next = new Set(current)
+  if (folded) next.add(id)
+  else next.delete(id)
+  return next
+}
+
+/** The place of an entry among the `total` ones it can change places with: those of its group or, without one, the whole list. */
+interface Place { index: number; total: number; move: (step: -1 | 1) => void }
+
+export function LayersPanel({ project, editing, enabled, reports, showMetrics, find, folded, onFold, onToggle, onFound, onClose }: {
+  project: ViewerProject; editing?: LayerEditing; enabled: ReadonlySet<string>; reports: Readonly<Record<string, LayerReport>>
   /** Load sizes and times, for measuring the viewer. */
   showMetrics: boolean
   find: (query: string) => ReturnType<typeof search>
   onFound: (feature: Feature) => void
-  onToggle: (id: string, checked: boolean) => void; onClose: () => void
+  /** The ids of the folded groups. */
+  folded: ReadonlySet<string>; onFold: (folded: ReadonlySet<string>) => void
+  onToggle: (ids: readonly string[], checked: boolean) => void; onClose: () => void
 }) {
+  const { slug, layers, icons } = project
+  const blocks = blocksOf(layers, project.groups)
   const [query, setQuery] = useState('')
   const deferred = useDeferredValue(query.trim())
   const { results, total } = find(deferred)
+  const [order, setOrder] = useState<{ busy: boolean; error: boolean; text: string }>({ busy: false, error: false, text: '' })
+
+  /** `next` is the new order, with `name` in the place `position` of `total`. */
+  async function reorder(next: readonly LayerSummary[], name: string, position: number, total: number) {
+    if (!editing || order.busy) return
+    setOrder({ busy: true, error: false, text: '' })
+    try {
+      editing.onSaved(await orderLayers(slug, next.map(({ id }) => id)))
+      setOrder({ busy: false, error: false, text: t('{name}: position {position} of {total}.', { name, position, total }) })
+    } catch (error) {
+      setOrder({ busy: false, error: true, text: messageOf(error) })
+    }
+  }
+
+  /** aria-disabled keeps the keyboard focus on reaching either end. */
+  const arrows = (up: string, down: string, { index, total, move }: Place) => (
+    <>
+      <button type="button" aria-label={up} aria-disabled={index === 0} onClick={() => index > 0 && move(-1)}>↑</button>
+      <button type="button" aria-label={down} aria-disabled={index === total - 1} onClick={() => index < total - 1 && move(1)}>↓</button>
+    </>
+  )
+
+  function row(layer: LayerSummary, place: Place) {
+    const { name } = layer
+    const report = reports[layer.id]
+    const visible = enabled.has(layer.id)
+    return (
+      <LayerRow key={layer.id} name={name} title={
+        <label>
+          <input type="checkbox" checked={visible} onChange={(event) => onToggle([layer.id], event.currentTarget.checked)} />
+          <Swatch slug={slug} style={layer.style} />
+          <span>{name}</span>
+        </label>
+      } edit={editing && {
+        arrows: arrows(t('Move {name} up', { name }), t('Move {name} down', { name }), place),
+        editor: (
+          <LayerEditor slug={slug} icons={icons} layer={layer} onSaved={(next) => {
+            setOrder({ busy: false, error: false, text: '' })
+            editing.onSaved(next)
+          }} />
+        ),
+      }}>
+        {visible && <Legend slug={slug} style={layer.style} name={name} others={report?.state === 'ready' && report.hasOthers} />}
+        {visible && report?.state === 'loading' && <small role="status">{t('Loading…')}</small>}
+        {visible && report?.state === 'error' && (
+          <small className="error" role="alert">{report.message} {t('Turn the layer off and on to try again.')}</small>
+        )}
+        {visible && showMetrics && report?.state === 'ready' && (
+          <small>{oneDecimal(report.bytes / 1000)} kB · {t('Downloaded in {time}', { time: seconds(report.downloadMs) })} · {t('Drawn in {time}', { time: seconds(report.renderMs) })}</small>
+        )}
+      </LayerRow>
+    )
+  }
+
+  function groupRow(group: LayerGroup, members: readonly LayerSummary[], place: Place) {
+    const { id, name } = group
+    const ids = members.map((layer) => layer.id)
+    const shown = ids.filter((layer) => enabled.has(layer))
+    const states = shown.map((layer) => reports[layer]?.state)
+    return (
+      <FoldingGroup key={id} name={name} folded={folded.has(id)} onFold={(next) => onFold(withFold(folded, id, next))} title={
+        <>
+          <div>
+            <label>
+              <input type="checkbox" aria-label={t('Group {name}', { name })} checked={shown.length === ids.length}
+                ref={(input) => { if (input) input.indeterminate = shown.length > 0 && shown.length < ids.length }}
+                onChange={(event) => onToggle(ids, event.currentTarget.checked)} />
+              <span>{name}</span>
+            </label>
+            {/* Folded, its layers cannot say it themselves. */}
+            {folded.has(id) && (states.includes('error') ? <small className="error" role="alert">{t('Some layers did not load. Unfold the group to see why.')}</small>
+              : states.includes('loading') && <small role="status">{t('Loading…')}</small>)}
+          </div>
+          {editing && arrows(t('Move group {name} up', { name }), t('Move group {name} down', { name }), place)}
+        </>
+      }>
+        {members.map((layer, index) => row(layer, {
+          index, total: members.length,
+          move: (step) => void reorder(
+            blocks.flatMap((block) => block.group === group ? moved(members, index, step) : block.layers), layer.name, index + step + 1, members.length),
+        }))}
+      </FoldingGroup>
+    )
+  }
 
   return (
     <Panel id="layers" title={t('Layers')} onClose={onClose}>
+      {editing && <ImportForm project={project} map={editing.map} onImported={editing.onImported} />}
       {layers.length === 0 ? <p>{t('This project has no layers yet.')}</p> : (
         <div className="field">
           <label htmlFor="layer-search">{t('Search the visible layers')}</label>
@@ -72,29 +225,18 @@ export function LayersPanel({ slug, layers, enabled, reports, showMetrics, find,
           ))}
         </div>
       )}
+      {editing && layers.length > 1 && !deferred && <small>{t('The first layer in the list is drawn on top of the others.')}</small>}
       <ul className="layer-list" hidden={deferred !== ''}>
-        {layers.map((layer) => {
-          const report = reports[layer.id]
-          const visible = enabled.has(layer.id)
-          return (
-            <li key={layer.id}>
-              <label>
-                <input type="checkbox" checked={visible} onChange={(event) => onToggle(layer.id, event.currentTarget.checked)} />
-                <Swatch slug={slug} style={layer.style} />
-                <span>{layer.name}</span>
-              </label>
-              {visible && <Legend slug={slug} style={layer.style} name={layer.name} others={report?.state === 'ready' && report.hasOthers} />}
-              {visible && report?.state === 'loading' && <small role="status">{t('Loading…')}</small>}
-              {visible && report?.state === 'error' && (
-                <small className="error" role="alert">{report.message} {t('Turn the layer off and on to try again.')}</small>
-              )}
-              {visible && showMetrics && report?.state === 'ready' && (
-                <small>{oneDecimal(report.bytes / 1000)} kB · {t('Downloaded in {time}', { time: seconds(report.downloadMs) })} · {t('Drawn in {time}', { time: seconds(report.renderMs) })}</small>
-              )}
-            </li>
-          )
+        {blocks.map(({ group, layers: members }, index) => {
+          const place: Place = {
+            index, total: blocks.length,
+            move: (step) => void reorder(
+              moved(blocks, index, step).flatMap((block) => block.layers), group?.name ?? members[0].name, index + step + 1, blocks.length),
+          }
+          return group ? groupRow(group, members, place) : row(members[0], place)
         })}
       </ul>
+      {editing && <p className={order.error ? 'result error' : 'result'} role="status">{order.text}</p>}
     </Panel>
   )
 }

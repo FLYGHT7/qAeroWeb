@@ -125,6 +125,13 @@ export function createLayersRouter(pool: pg.Pool) {
       const existing = used.size
       // New layers go on top, in the order of the file.
       await db.query('UPDATE layers SET position = position + $2 WHERE project_slug = $1', [slug, converted.layers.length])
+      let groupId: string | null = null
+      if (converted.layers.length > 1) {
+        const { rows: [group] } = await db.query<{ id: string }>(
+          'INSERT INTO layer_groups (project_slug, name) VALUES ($1, $2) RETURNING id', [slug, name],
+        )
+        groupId = group.id
+      }
       const layers = []
       for (const [position, { geojson, color, ...layer }] of converted.layers.entries()) {
         const base = slugFor(layer.name, 'layer')
@@ -135,9 +142,9 @@ export function createLayersRouter(pool: pg.Pool) {
           color: color ?? palette[(existing + position) % palette.length], fillOpacity: 0.24, outline: 'none',
         }
         await db.query(
-          `INSERT INTO layers (project_slug, id, name, position, visible, style, geojson, import_id)
-           VALUES ($1, $2, $3, $4, true, $5, $6, $7)`,
-          [slug, id, layer.name, position, style, geojson, importId],
+          `INSERT INTO layers (project_slug, id, name, position, visible, style, geojson, import_id, group_id)
+           VALUES ($1, $2, $3, $4, true, $5, $6, $7, $8)`,
+          [slug, id, layer.name, position, style, geojson, importId, groupId],
         )
         layers.push({ id, name: layer.name, features: layer.features, repaired: layer.repaired, skipped: layer.skipped, bounds: layer.bounds })
       }
@@ -158,9 +165,15 @@ export function createLayersRouter(pool: pg.Pool) {
     if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) throw new HttpError(422, 'The order is not valid.')
     const project = await inTransaction(pool, async (db) => {
       await lockProject(db, slug)
-      const { rows } = await db.query<{ id: string }>('SELECT id FROM layers WHERE project_slug = $1', [slug])
+      const { rows } = await db.query<{ id: string; group: string | null }>(
+        'SELECT id, group_id AS "group" FROM layers WHERE project_slug = $1', [slug],
+      )
       const wanted = new Set(ids)
-      if (wanted.size !== ids.length || rows.length !== ids.length || !rows.every(({ id }) => wanted.has(id))) {
+      const groups = new Map(rows.map(({ id, group }) => [id, group]))
+      // A page opened before the import does not know about the group, and could split it.
+      const splits = ids.some((id, index) => groups.get(id) && groups.get(id) !== groups.get(ids[index - 1])
+        && ids.slice(0, index).some((other) => groups.get(other) === groups.get(id)))
+      if (wanted.size !== ids.length || rows.length !== ids.length || !rows.every(({ id }) => wanted.has(id)) || splits) {
         throw new HttpError(409, 'The layers changed in the meantime. Reload the project.')
       }
       await db.query(
@@ -235,13 +248,16 @@ export function createLayersRouter(pool: pg.Pool) {
     const slug: string = res.locals.slug
     const project = await inTransaction(pool, async (db) => {
       await lockProject(db, slug)
-      const { rows: [layer] } = await db.query<{ import_id: string | null }>(
-        'DELETE FROM layers WHERE project_slug = $1 AND id = $2 RETURNING import_id', [slug, layerId(req.params.id)],
+      const { rows: [layer] } = await db.query<{ import_id: string | null; group_id: string | null }>(
+        'DELETE FROM layers WHERE project_slug = $1 AND id = $2 RETURNING import_id, group_id', [slug, layerId(req.params.id)],
       )
       if (!layer) throw new HttpError(404, 'This layer no longer exists in the project.')
-      // The original is deleted with the last of its layers.
+      // The original and the group are deleted with the last of their layers.
       await db.query(
         'DELETE FROM imports i WHERE i.id = $1 AND NOT EXISTS (SELECT 1 FROM layers WHERE import_id = i.id)', [layer.import_id],
+      )
+      await db.query(
+        'DELETE FROM layer_groups g WHERE g.id = $1 AND NOT EXISTS (SELECT 1 FROM layers WHERE group_id = g.id)', [layer.group_id],
       )
       return readProject(db, currentUser(res), slug)
     })

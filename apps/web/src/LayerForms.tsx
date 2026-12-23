@@ -3,11 +3,10 @@ import type { RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { customIconId, layerIcons } from '../../../shared/viewer.ts'
 import type { ImportedLayer, ImportResult, LayerStyle, LayerSummary, Outline, ProjectIcon, ViewerProject } from '../../../shared/viewer.ts'
-import { ApiError, deleteLayer, importFile, orderLayers, updateLayer } from './api.ts'
+import { ApiError, deleteLayer, importFile, updateLayer } from './api.ts'
 import { ColorFields } from './ColorFields.tsx'
-import { ActionForm, Field, messageOf } from './forms.tsx'
+import { ActionForm, Field } from './forms.tsx'
 import { iconChoices } from './icons.tsx'
-import { Swatch } from './LayersPanel.tsx'
 import { LayerSymbol, useIcon } from './LayerSymbol.tsx'
 import type { MapHandle } from './map-types.ts'
 import { parametersOf } from './svg-icon.ts'
@@ -23,7 +22,7 @@ function summary({ features, repaired, skipped }: ImportedLayer): string {
   ].filter(Boolean).join(' · ')
 }
 
-function ImportForm({ project, map, onImported }: {
+export function ImportForm({ project, map, onImported }: {
   project: ViewerProject; map: RefObject<MapHandle | null>; onImported: (result: ImportResult) => void
 }) {
   const [needsEpsg, setNeedsEpsg] = useState(false)
@@ -108,7 +107,7 @@ function IconFields({ slug, icons, color, style, onChange }: {
           </select>
           <LayerSymbol slug={slug} color={color} style={style} />
         </span>
-        <small>{parameters && !parameters.fill ? t('This icon keeps its own colors.') : t('Add your own SVG icons in Icons, below the layers.')}</small>
+        <small>{parameters && !parameters.fill ? t('This icon keeps its own colors.') : t('Add your own SVG icons in Project → Icons.')}</small>
       </label>
       {parameters?.outline && (
         <div className="icon-outline">
@@ -124,7 +123,7 @@ function IconFields({ slug, icons, color, style, onChange }: {
   )
 }
 
-function LayerEditor({ slug, icons, layer, onSaved }: {
+export function LayerEditor({ slug, icons, layer, onSaved }: {
   slug: string; icons: readonly ProjectIcon[]; layer: LayerSummary; onSaved: (project: ViewerProject) => void
 }) {
   const [confirming, setConfirming] = useState(false)
@@ -173,58 +172,5 @@ function LayerEditor({ slug, icons, layer, onSaved }: {
         </ActionForm>
       ) : <button type="button" onClick={() => setConfirming(true)}>{t('Delete layer')}</button>}
     </div>
-  )
-}
-
-export function LayersSection({ project, map, onSaved, onImported }: {
-  project: ViewerProject; map: RefObject<MapHandle | null>
-  onSaved: (project: ViewerProject) => void; onImported: (result: ImportResult) => void
-}) {
-  const [order, setOrder] = useState<{ busy: boolean; error: boolean; text: string }>({ busy: false, error: false, text: '' })
-  const { slug, layers, icons } = project
-
-  async function move(index: number, step: -1 | 1) {
-    if (order.busy) return
-    const ids = layers.map(({ id }) => id)
-    const [id] = ids.splice(index, 1)
-    ids.splice(index + step, 0, id)
-    setOrder({ busy: true, error: false, text: '' })
-    try {
-      onSaved(await orderLayers(slug, ids))
-      setOrder({ busy: false, error: false, text: t('{name}: position {position} of {total}.', { name: layers[index].name, position: index + step + 1, total: layers.length }) })
-    } catch (error) {
-      setOrder({ busy: false, error: true, text: messageOf(error) })
-    }
-  }
-
-  return (
-    <section>
-      <h3>{t('Layers')}</h3>
-      <ImportForm project={project} map={map} onImported={onImported} />
-      {layers.length === 0 && <p>{t('This project has no layers yet.')}</p>}
-      {layers.length > 1 && <small>{t('The first layer in the list is drawn on top of the others.')}</small>}
-      <ul className="entries">
-        {layers.map((layer, index) => (
-          <li key={layer.id} className="layer-row">
-            <details>
-              <summary>
-                <Swatch slug={slug} style={layer.style} />
-                <span>{layer.name}</span>
-              </summary>
-              <LayerEditor slug={slug} icons={icons} layer={layer} onSaved={(next) => {
-                setOrder({ busy: false, error: false, text: '' })
-                onSaved(next)
-              }} />
-            </details>
-            {/* aria-disabled keeps the keyboard focus on reaching either end. */}
-            <button type="button" aria-label={t('Move {name} up', { name: layer.name })} aria-disabled={index === 0}
-              onClick={() => index > 0 && void move(index, -1)}>↑</button>
-            <button type="button" aria-label={t('Move {name} down', { name: layer.name })} aria-disabled={index === layers.length - 1}
-              onClick={() => index < layers.length - 1 && void move(index, 1)}>↓</button>
-          </li>
-        ))}
-      </ul>
-      <p className={order.error ? 'result error' : 'result'} role="status">{order.text}</p>
-    </section>
   )
 }

@@ -106,6 +106,13 @@ export interface LayerSummary {
   name: string
   visible: boolean
   style: LayerStyle
+  /** The id of its group. The layers of a group are always next to each other. */
+  group: string | null
+}
+
+export interface LayerGroup {
+  id: string
+  name: string
 }
 
 export interface ProjectSummary {
@@ -122,7 +129,9 @@ export interface ViewerProject extends ProjectSummary {
   public: boolean
   /** Shown when the project opens. Empty if there is none. */
   notice: string
+  /** In drawing order: the first one is on top. */
   layers: LayerSummary[]
+  groups: LayerGroup[]
   /** The uploaded icons, by name. */
   icons: ProjectIcon[]
 }
