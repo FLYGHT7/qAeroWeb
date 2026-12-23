@@ -115,6 +115,29 @@ test('invalid geometries are repaired or reported', async () => {
   assert.deepEqual(repaired.properties, { id: 1 })
 })
 
+test('each layer says whether it has points, lines or areas', async () => {
+  const feature = (geometry: object | null) => ({ type: 'Feature', properties: { type: 'Polygon' }, geometry })
+  const line = { type: 'LineString', coordinates: [[-87, 15], [-86, 16]] }
+  const area = { type: 'Polygon', coordinates: [[[-87, 15], [-86, 15], [-86, 16], [-87, 15]]] }
+  const spot = { type: 'Point', coordinates: [-87, 15] }
+  const several = (...geometries: object[]) => ({ type: 'GeometryCollection', geometries })
+  const cases: [string[], ...(object | null)[]][] = [
+    [['point'], spot], [['point'], { type: 'MultiPoint', coordinates: [[-87, 15], [-86, 15]] }, null],
+    [['line'], line], [['line'], { type: 'MultiLineString', coordinates: [line.coordinates] }],
+    [['polygon'], area], [['polygon'], { type: 'MultiPolygon', coordinates: [area.coordinates] }],
+    [['point', 'line', 'polygon'], area, line, spot], [['point', 'line'], several(line, spot)], [['line', 'polygon'], several(several(area), line)],
+    [[], null], [[]],
+  ]
+  for (const [shapes, ...geometries] of cases) {
+    // As it is stored, without the changes that importing makes.
+    await pool.query("UPDATE layers SET geojson = $1 WHERE project_slug = 'map'", [collection(...geometries.map(feature))])
+    const { body } = await send('GET', '/api/projects/map')
+    assert.deepEqual(body.layers.map((layer: any) => layer.shapes), [shapes], JSON.stringify(geometries))
+  }
+  const { body } = await upload('demo.geojson', sample('demo.geojson'))
+  assert.deepEqual(body.project.layers.map((layer: any) => layer.shapes), [['point', 'polygon'], []])
+})
+
 test('an unknown coordinate system asks for its EPSG code instead of guessing', async () => {
   const reply = await upload('demo.zip', without('demo.prj'))
   assert.deepEqual([reply.status, reply.body.needsEpsg], [422, true])
@@ -213,7 +236,7 @@ test('layers can be renamed, styled, hidden, reordered and deleted', async () =>
 
   const style = { color: '#FF8800', fillOpacity: 0.5, outline: 'dashed', icon: 'plane' }
   const changed = await send('PATCH', `${path}/demo`, { name: 'Pistas', style, visible: false })
-  assert.deepEqual(changed.body.layers[2], { id: 'demo', name: 'Pistas', visible: false, group: null, style: { ...style, color: '#ff8800' } })
+  assert.deepEqual(changed.body.layers[2], { id: 'demo', name: 'Pistas', visible: false, group: null, shapes: ['point', 'polygon'], style: { ...style, color: '#ff8800' } })
   for (const bad of [{}, { name: '' }, { visible: 1 }, { style: { ...style, color: 'red' } }, { style: { ...style, fillOpacity: 2 } }, { style: { color: '#ffffff' } }, { style: { ...style, outline: 'dotted' } }, { style: { ...style, icon: 'toString' } }]) {
     assert.equal((await send('PATCH', `${path}/demo`, bad)).status, 422, JSON.stringify(bad))
   }

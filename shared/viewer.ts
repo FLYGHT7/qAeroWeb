@@ -101,11 +101,16 @@ export interface LayerField {
   values: { value: string; features: number }[]
 }
 
+/** What a feature is drawn as. */
+export type Shape = 'point' | 'line' | 'polygon'
+
 export interface LayerSummary {
   id: string
   name: string
   visible: boolean
   style: LayerStyle
+  /** What its features are drawn as, in this order. Empty if it has none. */
+  shapes: Shape[]
   /** The id of its group. The layers of a group are always next to each other. */
   group: string | null
 }

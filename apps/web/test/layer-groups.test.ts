@@ -4,7 +4,7 @@ import type { LayerSummary } from '../../../shared/viewer.ts'
 import { blocksOf, moved } from '../src/layer-groups.ts'
 
 const layer = (id: string, group: string | null = null): LayerSummary =>
-  ({ id, name: id, visible: true, group, style: { color: '#000000', fillOpacity: 1, outline: 'none' } })
+  ({ id, name: id, visible: true, group, shapes: ['point'], style: { color: '#000000', fillOpacity: 1, outline: 'none' } })
 const groups = [{ id: 'g', name: 'Same' }, { id: 'h', name: 'Same' }]
 const ids = (blocks: ReturnType<typeof blocksOf>) => blocks.map(({ group, layers }) => [group?.id ?? null, ...layers.map(({ id }) => id)])
 

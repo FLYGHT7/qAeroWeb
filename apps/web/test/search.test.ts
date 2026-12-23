@@ -7,7 +7,7 @@ import { maximumResults, search } from '../src/search.ts'
 import { spanish } from '../src/spanish.ts'
 import { spanish as apiSpanish } from '../../api/src/spanish.ts'
 
-const layer = (id: string): LayerSummary => ({ id, name: id, visible: true, group: null, style: { color: '#ffffff', fillOpacity: 1, outline: 'none' } })
+const layer = (id: string): LayerSummary => ({ id, name: id, visible: true, group: null, shapes: ['point'], style: { color: '#ffffff', fillOpacity: 1, outline: 'none' } })
 const data: Record<string, object[]> = {
   aero: [{ Nombre: 'La Ceiba', OACI: 'MHLC' }, { Nombre: 'Golosón', Departamento: 'La Ceiba' }, { Nombre: 'Aeródromo Ceiba Sur' }],
   zones: [{ radio: 5 }, { description: 'ceiba '.repeat(60) }],
