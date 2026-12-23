@@ -1,8 +1,12 @@
-import { useDeferredValue, useState } from 'react'
-import type { LayerStyle, LayerSummary } from '../../../shared/viewer.ts'
-import { Panel } from './forms.tsx'
+import { useDeferredValue, useId, useState } from 'react'
+import type { ReactNode, RefObject } from 'react'
+import { ChevronDown } from 'lucide-react'
+import type { ImportResult, LayerStyle, LayerSummary, ViewerProject } from '../../../shared/viewer.ts'
+import { orderLayers } from './api.ts'
+import { messageOf, Panel } from './forms.tsx'
+import { ImportForm, LayerEditor } from './LayerForms.tsx'
 import { LayerSymbol } from './LayerSymbol.tsx'
-import type { Feature, LayerReport } from './map-types.ts'
+import type { Feature, LayerReport, MapHandle } from './map-types.ts'
 import { maximumResults } from './search.ts'
 import type { search } from './search.ts'
 import { formatNumber, t } from './language.ts'
@@ -11,7 +15,7 @@ const oneDecimal = (value: number) => formatNumber(value, { maximumFractionDigit
 const seconds = (ms: number) => `${oneDecimal(ms / 1000)} s`
 
 /** The layer color or, if it depends on an attribute, a sample of the first ones. */
-export function Swatch({ slug, style }: { slug: string; style: LayerStyle }) {
+function Swatch({ slug, style }: { slug: string; style: LayerStyle }) {
   const { color, by, icon } = style
   if (icon) return <LayerSymbol slug={slug} color={by?.colors[0].color ?? color} style={style} />
   const colors = by?.colors.slice(0, 3).map((entry) => entry.color) ?? [color]
@@ -36,20 +40,86 @@ function Legend({ slug, style, name, others }: { slug: string; style: LayerStyle
   )
 }
 
-export function LayersPanel({ slug, layers, enabled, reports, showMetrics, find, onToggle, onFound, onClose }: {
-  slug: string; layers: readonly LayerSummary[]; enabled: ReadonlySet<string>; reports: Readonly<Record<string, LayerReport>>
+/** What managing the layers needs. Only for whoever can edit the project. */
+export interface LayerEditing {
+  map: RefObject<MapHandle | null>
+  onSaved: (project: ViewerProject) => void
+  onImported: (result: ImportResult) => void
+}
+
+function LayerRow({ name, title, edit, children }: {
+  name: string; title: ReactNode; edit?: { arrows: ReactNode; editor: ReactNode }; children: ReactNode
+}) {
+  // The editor is created the first time it opens, and closing it keeps what was not saved.
+  const [open, setOpen] = useState<boolean>()
+  const id = useId()
+  return (
+    <li>
+      <div className="layer-title">
+        {title}
+        {edit && (
+          <button type="button" className="edit-layer" aria-expanded={open === true} aria-controls={open === undefined ? undefined : id}
+            aria-label={t('Edit {name}', { name })} title={t('Edit {name}', { name })} onClick={() => setOpen(!open)}>
+            <ChevronDown aria-hidden size={16} />
+          </button>
+        )}
+        {edit?.arrows}
+      </div>
+      {children}
+      {edit && open !== undefined && <div id={id} hidden={!open}>{edit.editor}</div>}
+    </li>
+  )
+}
+
+export function LayersPanel({ project, editing, enabled, reports, showMetrics, find, onToggle, onFound, onClose }: {
+  project: ViewerProject; editing?: LayerEditing; enabled: ReadonlySet<string>; reports: Readonly<Record<string, LayerReport>>
   /** Load sizes and times, for measuring the viewer. */
   showMetrics: boolean
   find: (query: string) => ReturnType<typeof search>
   onFound: (feature: Feature) => void
   onToggle: (id: string, checked: boolean) => void; onClose: () => void
 }) {
+  const { slug, layers, icons } = project
   const [query, setQuery] = useState('')
   const deferred = useDeferredValue(query.trim())
   const { results, total } = find(deferred)
+  const [order, setOrder] = useState<{ busy: boolean; error: boolean; text: string }>({ busy: false, error: false, text: '' })
+
+  async function move(index: number, step: -1 | 1) {
+    if (!editing || order.busy) return
+    const ids = layers.map(({ id }) => id)
+    const [id] = ids.splice(index, 1)
+    ids.splice(index + step, 0, id)
+    setOrder({ busy: true, error: false, text: '' })
+    try {
+      editing.onSaved(await orderLayers(slug, ids))
+      setOrder({ busy: false, error: false, text: t('{name}: position {position} of {total}.', { name: layers[index].name, position: index + step + 1, total: layers.length }) })
+    } catch (error) {
+      setOrder({ busy: false, error: true, text: messageOf(error) })
+    }
+  }
+
+  const editOf = (layer: LayerSummary, index: number) => editing && {
+    // aria-disabled keeps the keyboard focus on reaching either end.
+    arrows: (
+      <>
+        <button type="button" aria-label={t('Move {name} up', { name: layer.name })} aria-disabled={index === 0}
+          onClick={() => index > 0 && void move(index, -1)}>↑</button>
+        <button type="button" aria-label={t('Move {name} down', { name: layer.name })} aria-disabled={index === layers.length - 1}
+          onClick={() => index < layers.length - 1 && void move(index, 1)}>↓</button>
+      </>
+    ),
+    editor: (
+      <LayerEditor slug={slug} icons={icons} layer={layer} onSaved={(next) => {
+        setOrder({ busy: false, error: false, text: '' })
+        editing.onSaved(next)
+      }} />
+    ),
+  }
 
   return (
     <Panel id="layers" title={t('Layers')} onClose={onClose}>
+      {editing && <ImportForm project={project} map={editing.map} onImported={editing.onImported} />}
       {layers.length === 0 ? <p>{t('This project has no layers yet.')}</p> : (
         <div className="field">
           <label htmlFor="layer-search">{t('Search the visible layers')}</label>
@@ -72,17 +142,19 @@ export function LayersPanel({ slug, layers, enabled, reports, showMetrics, find,
           ))}
         </div>
       )}
+      {editing && layers.length > 1 && !deferred && <small>{t('The first layer in the list is drawn on top of the others.')}</small>}
       <ul className="layer-list" hidden={deferred !== ''}>
-        {layers.map((layer) => {
+        {layers.map((layer, index) => {
           const report = reports[layer.id]
           const visible = enabled.has(layer.id)
           return (
-            <li key={layer.id}>
+            <LayerRow key={layer.id} name={layer.name} edit={editOf(layer, index)} title={
               <label>
                 <input type="checkbox" checked={visible} onChange={(event) => onToggle(layer.id, event.currentTarget.checked)} />
                 <Swatch slug={slug} style={layer.style} />
                 <span>{layer.name}</span>
               </label>
+            }>
               {visible && <Legend slug={slug} style={layer.style} name={layer.name} others={report?.state === 'ready' && report.hasOthers} />}
               {visible && report?.state === 'loading' && <small role="status">{t('Loading…')}</small>}
               {visible && report?.state === 'error' && (
@@ -91,10 +163,11 @@ export function LayersPanel({ slug, layers, enabled, reports, showMetrics, find,
               {visible && showMetrics && report?.state === 'ready' && (
                 <small>{oneDecimal(report.bytes / 1000)} kB · {t('Downloaded in {time}', { time: seconds(report.downloadMs) })} · {t('Drawn in {time}', { time: seconds(report.renderMs) })}</small>
               )}
-            </li>
+            </LayerRow>
           )
         })}
       </ul>
+      {editing && <p className={order.error ? 'result error' : 'result'} role="status">{order.text}</p>}
     </Panel>
   )
 }
