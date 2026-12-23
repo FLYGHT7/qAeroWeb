@@ -1,8 +1,8 @@
 import { raw, Router } from 'express'
 import type { RequestHandler } from 'express'
 import type pg from 'pg'
-import { customIconId, isCustomIcon, layerIcons, outlines } from '../../../shared/viewer.ts'
-import type { ImportResult, LayerField, LayerStyle, ValueColor } from '../../../shared/viewer.ts'
+import { customIconId, halos, isCustomIcon, labelFonts, labelSize, layerIcons, outlines } from '../../../shared/viewer.ts'
+import type { ImportResult, LayerField, LayerLabel, LayerStyle, ValueColor } from '../../../shared/viewer.ts'
 import { requireAccess } from './access.ts'
 import { currentUser } from './auth.ts'
 import { convert } from './convert.ts'
@@ -67,8 +67,21 @@ function asValueColors(value: unknown): LayerStyle['by'] {
   return { field, colors: entries }
 }
 
+function asLabel(value: unknown): LayerLabel {
+  const { field, font: family, size, color, halo: border, haloColor } = asRecord(value)
+  if (!isText(field)) throw new HttpError(422, 'Choose the attribute for the labels.')
+  const font = labelFonts.find((entry) => entry === family)
+  if (!font) throw new HttpError(422, 'The font is not valid.')
+  if (typeof size !== 'number' || !Number.isInteger(size) || size < labelSize.minimum || size > labelSize.maximum) {
+    throw new HttpError(422, { key: 'The text size must be between {minimum} and {maximum}.', params: labelSize })
+  }
+  const halo = halos.find((entry) => entry === border)
+  if (!halo) throw new HttpError(422, 'The halo is not valid.')
+  return { field, font, size, color: asColor(color), halo, haloColor: asColor(haloColor) }
+}
+
 function asStyle(value: unknown): LayerStyle {
-  const { color: input, fillOpacity, outline: border, icon: symbol, iconOutline, by } = asRecord(value)
+  const { color: input, fillOpacity, outline: border, icon: symbol, iconOutline, by, label } = asRecord(value)
   const color = asColor(input)
   if (typeof fillOpacity !== 'number' || !(fillOpacity >= 0 && fillOpacity <= 1)) {
     throw new HttpError(422, 'Opacity must be between 0 and 1.')
@@ -81,6 +94,7 @@ function asStyle(value: unknown): LayerStyle {
     color, fillOpacity, outline, ...(icon && { icon }),
     ...(isCustomIcon(icon) && iconOutline !== undefined && { iconOutline: asColor(iconOutline) }),
     ...(by !== undefined && { by: asValueColors(by) }),
+    ...(label !== undefined && { label: asLabel(label) }),
   }
 }
 

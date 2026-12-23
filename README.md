@@ -76,6 +76,14 @@ Admin and WebEditor import, order, edit and delete layers in **Layers**. A file 
 
 `apps/api/src/convert.py` does the conversion in a separate process, without the server's credentials.
 
+## Labels
+
+Whoever can edit a project turns on **Show labels** in the settings of a layer, and picks the attribute to write next to each feature. The font, size, color and halo can be changed. Labels are drawn in 2D and 3D.
+
+- **One label per feature:** below its marker, halfway along its longest line, or inside its largest area. Features without a value have none.
+- **Fonts** are the ones of each device, so they can look a little different from one to another.
+- **Limit:** 5,000 labels per layer. Labels that are close together can overlap.
+
 ## SVG icons
 
 Whoever can edit a project uploads its icons in **Project → Icons** and picks one for each layer in **Marker icon**. Each project has its own icons, and whoever sees the project sees them.

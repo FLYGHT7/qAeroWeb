@@ -7,8 +7,10 @@ import { ColorFields } from './ColorFields.tsx'
 import { ActionForm, Field } from './forms.tsx'
 import { iconChoices } from './icons.tsx'
 import { LayerSymbol, useIcon } from './LayerSymbol.tsx'
+import { LabelFields } from './LabelFields.tsx'
 import type { MapHandle } from './map-types.ts'
 import { parametersOf } from './svg-icon.ts'
+import { useFields } from './use-fields.ts'
 import { featureCount, formatNumber, t } from './language.ts'
 
 const maximumBytes = 25 * 1024 * 1024
@@ -118,6 +120,8 @@ export function LayerEditor({ slug, icons, layer, onSaved }: {
 }) {
   const [confirming, setConfirming] = useState(false)
   const [choice, setChoice] = useState(layer.style.by)
+  const [label, setLabel] = useState(layer.style.label)
+  const list = useFields(slug, layer.id, choice !== undefined || label !== undefined)
   const [icon, setIcon] = useState<IconStyle>({ icon: layer.style.icon, iconOutline: layer.style.iconOutline })
   const [color, setColor] = useState(layer.style.color)
   const [opacity, setOpacity] = useState(Math.round(layer.style.fillOpacity * 100))
@@ -126,18 +130,19 @@ export function LayerEditor({ slug, icons, layer, onSaved }: {
     <div className="layer-editor">
       <ActionForm label={t('Edit {name}', { name: layer.name })} submit={t('Save layer')} action={async (data) => {
         if (choice && !choice.field) throw new ApiError(422, t('Choose an attribute or go back to One color.'))
+        if (label && !label.field) throw new ApiError(422, t('Choose an attribute for the labels, or turn them off.'))
         onSaved(await updateLayer(slug, layer.id, {
           name: String(data.get('name')),
           visible: data.has('visible'),
           style: {
-            color, fillOpacity: opacity / 100, by: choice,
+            color, fillOpacity: opacity / 100, by: choice, label,
             outline: data.get('outline') as Outline, ...icon,
           },
         }))
         return t('Layer saved.')
       }}>
         <Field label={t('Name')} name="name" maxLength={120} autoComplete="off" defaultValue={layer.name} />
-        <ColorFields slug={slug} layer={layer} choice={choice} onChange={setChoice} />
+        <ColorFields layer={layer} list={list} choice={choice} onChange={setChoice} />
         <Field label={choice ? t('Color for the rest') : t('Layer color')} name="color" type="color"
           value={color} onChange={(event) => setColor(event.currentTarget.value)} />
         <Field label={t('Fill opacity: {value}%', { value: opacity })} type="range" min={0} max={100} step={1}
@@ -151,6 +156,7 @@ export function LayerEditor({ slug, icons, layer, onSaved }: {
           <small>{t('Lines are always drawn. Dashed changes them too.')}</small>
         </label>
         <IconFields slug={slug} icons={icons} color={choice?.colors[0]?.color ?? color} style={icon} onChange={setIcon} />
+        <LabelFields saved={layer.style.label} label={label} list={list} onChange={setLabel} />
         <label className="check"><input type="checkbox" name="visible" defaultChecked={layer.visible} />{t('Visible when the project opens')}</label>
       </ActionForm>
       {confirming ? (
