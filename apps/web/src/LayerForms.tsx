@@ -2,12 +2,10 @@ import { useState } from 'react'
 import type { RefObject } from 'react'
 import { customIconId, layerIcons } from '../../../shared/viewer.ts'
 import type { ImportedLayer, ImportResult, LayerStyle, LayerSummary, Outline, ProjectIcon, ViewerProject } from '../../../shared/viewer.ts'
-import { ApiError, deleteLayer, importFile, orderLayers, updateLayer } from './api.ts'
+import { ApiError, deleteLayer, importFile, updateLayer } from './api.ts'
 import { ColorFields } from './ColorFields.tsx'
-import { ActionForm, Field, messageOf } from './forms.tsx'
+import { ActionForm, Field } from './forms.tsx'
 import { iconChoices } from './icons.tsx'
-import { blocksOf, moved } from './layer-groups.ts'
-import { FoldingGroup, Swatch, withFold } from './LayersPanel.tsx'
 import { LayerSymbol, useIcon } from './LayerSymbol.tsx'
 import type { MapHandle } from './map-types.ts'
 import { parametersOf } from './svg-icon.ts'
@@ -23,7 +21,7 @@ function summary({ features, repaired, skipped }: ImportedLayer): string {
   ].filter(Boolean).join(' · ')
 }
 
-function ImportForm({ project, map, onImported }: {
+export function ImportForm({ project, map, onImported }: {
   project: ViewerProject; map: RefObject<MapHandle | null>; onImported: (result: ImportResult) => void
 }) {
   const [needsEpsg, setNeedsEpsg] = useState(false)
@@ -99,7 +97,7 @@ function IconFields({ slug, icons, color, style, onChange }: {
           </select>
           <LayerSymbol slug={slug} color={color} style={style} />
         </span>
-        <small>{parameters && !parameters.fill ? t('This icon keeps its own colors.') : t('Add your own SVG icons in Icons, below the layers.')}</small>
+        <small>{parameters && !parameters.fill ? t('This icon keeps its own colors.') : t('Add your own SVG icons in Project → Icons.')}</small>
       </label>
       {parameters?.outline && (
         <div className="icon-outline">
@@ -115,7 +113,7 @@ function IconFields({ slug, icons, color, style, onChange }: {
   )
 }
 
-function LayerEditor({ slug, icons, layer, onSaved }: {
+export function LayerEditor({ slug, icons, layer, onSaved }: {
   slug: string; icons: readonly ProjectIcon[]; layer: LayerSummary; onSaved: (project: ViewerProject) => void
 }) {
   const [confirming, setConfirming] = useState(false)
@@ -164,81 +162,5 @@ function LayerEditor({ slug, icons, layer, onSaved }: {
         </ActionForm>
       ) : <button type="button" onClick={() => setConfirming(true)}>{t('Delete layer')}</button>}
     </div>
-  )
-}
-
-export function LayersSection({ project, map, onSaved, onImported }: {
-  project: ViewerProject; map: RefObject<MapHandle | null>
-  onSaved: (project: ViewerProject) => void; onImported: (result: ImportResult) => void
-}) {
-  const [order, setOrder] = useState<{ busy: boolean; error: boolean; text: string }>({ busy: false, error: false, text: '' })
-  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
-  const { slug, layers, icons } = project
-  const blocks = blocksOf(layers, project.groups)
-
-  /** `next` is the new order, with `name` in the place `position` of `total`. */
-  async function reorder(next: readonly LayerSummary[], name: string, position: number, total: number) {
-    if (order.busy) return
-    setOrder({ busy: true, error: false, text: '' })
-    try {
-      onSaved(await orderLayers(slug, next.map(({ id }) => id)))
-      setOrder({ busy: false, error: false, text: t('{name}: position {position} of {total}.', { name, position, total }) })
-    } catch (error) {
-      setOrder({ busy: false, error: true, text: messageOf(error) })
-    }
-  }
-
-  /** aria-disabled keeps the keyboard focus on reaching either end. */
-  const arrows = (up: string, down: string, index: number, total: number, move: (step: -1 | 1) => void) => (
-    <>
-      <button type="button" aria-label={up} aria-disabled={index === 0} onClick={() => index > 0 && move(-1)}>↑</button>
-      <button type="button" aria-label={down} aria-disabled={index === total - 1} onClick={() => index < total - 1 && move(1)}>↓</button>
-    </>
-  )
-
-  /** One of the `total` entries that it can change places with: those of its group or, without one, the whole list. */
-  const row = (layer: LayerSummary, index: number, total: number, move: (step: -1 | 1) => void) => (
-    <li key={layer.id} className="layer-row">
-      <details>
-        <summary>
-          <Swatch slug={slug} style={layer.style} />
-          <span>{layer.name}</span>
-        </summary>
-        <LayerEditor slug={slug} icons={icons} layer={layer} onSaved={(next) => {
-          setOrder({ busy: false, error: false, text: '' })
-          onSaved(next)
-        }} />
-      </details>
-      {arrows(t('Move {name} up', { name: layer.name }), t('Move {name} down', { name: layer.name }), index, total, move)}
-    </li>
-  )
-
-  return (
-    <section>
-      <h3>{t('Layers')}</h3>
-      <ImportForm project={project} map={map} onImported={onImported} />
-      {layers.length === 0 && <p>{t('This project has no layers yet.')}</p>}
-      {layers.length > 1 && <small>{t('The first layer in the list is drawn on top of the others.')}</small>}
-      <ul className="entries">
-        {blocks.map(({ group, layers: members }, place) => {
-          const move = (step: -1 | 1) => void reorder(
-            moved(blocks, place, step).flatMap((block) => block.layers), group?.name ?? members[0].name, place + step + 1, blocks.length)
-          if (!group) return row(members[0], place, blocks.length, move)
-          return (
-            <FoldingGroup key={group.id} name={group.name} className="entries" folded={folded.has(group.id)}
-              onFold={(next) => setFolded(withFold(folded, group.id, next))} title={
-                <>
-                  <span>{group.name}</span>
-                  {arrows(t('Move group {name} up', { name: group.name }), t('Move group {name} down', { name: group.name }), place, blocks.length, move)}
-                </>
-              }>
-              {members.map((layer, index) => row(layer, index, members.length, (step) => void reorder(
-                blocks.flatMap((block) => block.group === group ? moved(members, index, step) : block.layers), layer.name, index + step + 1, members.length)))}
-            </FoldingGroup>
-          )
-        })}
-      </ul>
-      <p className={order.error ? 'result error' : 'result'} role="status">{order.text}</p>
-    </section>
   )
 }

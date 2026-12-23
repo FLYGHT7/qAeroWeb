@@ -85,19 +85,24 @@ select option { background: #24242a; }
 .layer-list { display: grid; gap: 2px; margin: 0 -8px; padding: 0; list-style: none; }
 .layer-list > li { padding: 8px; border-radius: 16px; }
 .layer-list > li:not(.layer-group):hover { background: #ffffff0d; }
-.layer-list label { display: flex; align-items: center; gap: 8px; min-height: 24px; cursor: pointer; }
-.layer-list label > span { min-width: 0; overflow-wrap: anywhere; }
-.layer-list input { accent-color: #0071e3; margin: 0; flex: none; }
-.layer-list small { display: block; padding-top: 4px; }
+.layer-title, .group-title { display: flex; align-items: center; gap: 4px; }
+.layer-title > label { flex: 1; min-width: 0; }
+.layer-title > label, .group-title label { display: flex; align-items: center; gap: 8px; min-height: 24px; cursor: pointer; }
+.layer-title > label > span, .group-title label > span { min-width: 0; overflow-wrap: anywhere; }
+.layer-title input, .group-title input { accent-color: #0071e3; margin: 0; flex: none; }
+.layer-title > button, .group-title > button:not(.fold) { flex: none; display: grid; place-items: center; min-width: 30px; min-height: 30px; padding: 0; }
+.layer-title > button[aria-disabled="true"], .group-title > button[aria-disabled="true"] { opacity: .4; cursor: default; }
+.edit-layer[aria-expanded="true"] svg { transform: rotate(180deg); }
+.layer-list > li > small, .legend > small, .group-title small { display: block; padding-top: 4px; }
 .layer-list > .layer-group { padding-block: 0; }
-.group-title { display: flex; align-items: flex-start; gap: 4px; padding-block: 8px; font-weight: 600; }
+.group-title { padding-block: 8px; font-weight: 600; }
 .group-title > :not(button) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .group-title small { font-weight: 400; }
 .group-title > .fold { flex: none; display: grid; place-items: center; width: 24px; min-height: 24px; padding: 0; border-color: transparent; background: transparent; }
 .group-title > .fold:hover { background: #ffffff22; }
 .group-title > .fold:focus-visible { outline-offset: -1px; }
 .fold[aria-expanded="false"] svg { transform: rotate(-90deg); }
-.layer-group > ul { margin: 0 0 0 11px; padding-left: 8px; border-left: 1px solid #ffffff2e; }
+.layer-group > ul { margin: 0 -8px 0 11px; padding-left: 8px; border-left: 1px solid #ffffff2e; }
 .layer-group > .layer-list { padding-left: 16px; }
 .swatch { width: 10px; height: 10px; border-radius: 100%; flex: none; }
 .symbol { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 100%; flex: none; }
@@ -265,13 +270,7 @@ legend { padding: 0 0 6px; font-weight: 600; }
 .admin-password input { font-family: ui-monospace, monospace; }
 .admin-error { display: grid; gap: 8px; justify-items: start; }
 
-.layer-row { display: flex; align-items: flex-start; gap: 4px; }
-.layer-row details { flex: 1; min-width: 0; }
-.layer-row summary > span { overflow-wrap: anywhere; }
-.layer-row > button, .group-title > button:not(.fold) { flex: none; min-height: 34px; margin-top: 5px; padding: 0 11px; }
-.layer-row > button[aria-disabled="true"], .group-title > button[aria-disabled="true"] { opacity: .4; cursor: default; }
-.entries .group-title { align-items: center; padding-block: 0; }
-.layer-editor { display: grid; gap: 14px; justify-items: start; }
+.layer-editor { display: grid; gap: 14px; justify-items: start; padding-top: 10px; }
 .layer-editor form { width: 100%; }
 .icon-choice { display: flex; align-items: center; gap: 10px; }
 .icon-choice .symbol { width: 28px; height: 28px; }

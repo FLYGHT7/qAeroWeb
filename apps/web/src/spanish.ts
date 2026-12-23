@@ -136,7 +136,7 @@ export const spanish = {
   'Included': 'Incluidos',
   'This project': 'De este proyecto',
   'This icon keeps its own colors.': 'Este icono conserva sus propios colores.',
-  'Add your own SVG icons in Icons, below the layers.': 'Añade tus iconos SVG en Iconos, debajo de las capas.',
+  'Add your own SVG icons in Project → Icons.': 'Añade tus iconos SVG en Proyecto → Iconos.',
   'Icon outline': 'Contorno del icono',
   'The icon keeps its own outline until you choose a color.': 'El icono conserva su contorno hasta que elijas un color.',
   'Use the original outline': 'Usar el contorno original',

@@ -149,12 +149,13 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
       </div>
       {panel === 'project' && user && project.access === 'edit' && (
         <ProjectPanel
-          project={project} user={user} map={map} setSaveState={setSaveState} onClose={() => setPanel(null)} onSaved={onSaved} onImported={imported} onDeleted={onDeleted}
+          project={project} user={user} map={map} setSaveState={setSaveState} onClose={() => setPanel(null)} onSaved={onSaved} onDeleted={onDeleted}
         />
       )}
       {panel === 'layers' && (
         <LayersPanel
-          slug={project.slug} layers={project.layers} groups={project.groups} enabled={enabled} reports={reports} showMetrics={user?.role === 'admin'}
+          project={project} editing={user && project.access === 'edit' ? { map, onSaved, onImported: imported } : undefined}
+          enabled={enabled} reports={reports} showMetrics={user?.role === 'admin'}
           find={find} onFound={(feature) => { setPicked({ features: [feature], index: 0 }); map.current?.goToFeature(feature) }}
           folded={folded} onFold={setFolded} onToggle={toggle} onClose={() => setPanel(null)}
         />
@@ -245,7 +246,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
   function created(next: ViewerProject) {
     setProjects((current) => [...current, next])
     setSlug(next.slug)
-    setPanel('project')
+    setPanel('layers')
   }
 
   function deleted() {

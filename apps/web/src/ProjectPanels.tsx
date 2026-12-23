@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
-import type { Access, Bounds, ImportResult, ProjectMember, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
+import type { Access, Bounds, ProjectMember, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
 import { DeleteProject } from './DeleteProject.tsx'
 import { IconsSection } from './IconsSection.tsx'
-import { LayersSection } from './LayersSection.tsx'
 import type { MapHandle } from './map-types.ts'
 import { addMember, createProject, listMembers, removeMember, updateProject } from './api.ts'
 import { ActionForm, EmailField, Field, messageOf, Panel } from './forms.tsx'
@@ -116,11 +115,10 @@ function Members({ slug, isAdmin }: { slug: string; isAdmin: boolean }) {
   )
 }
 
-export function ProjectPanel({ project, user, map, setSaveState, onClose, onSaved, onImported, onDeleted }: {
+export function ProjectPanel({ project, user, map, setSaveState, onClose, onSaved, onDeleted }: {
   project: ViewerProject; user: SessionUser; map: RefObject<MapHandle | null>
   setSaveState: Dispatch<SetStateAction<SaveState>>
-  onClose: () => void; onSaved: (project: ViewerProject) => void; onImported: (result: ImportResult) => void
-  onDeleted: () => void
+  onClose: () => void; onSaved: (project: ViewerProject) => void; onDeleted: () => void
 }) {
   const [bounds, setBounds] = useState(project.bounds)
   const [viewNote, setViewNote] = useState('')
@@ -177,7 +175,6 @@ export function ProjectPanel({ project, user, map, setSaveState, onClose, onSave
           </div>
         )}
       </ActionForm>
-      <LayersSection project={project} map={map} onSaved={onSaved} onImported={onImported} />
       <IconsSection project={project} onSaved={onSaved} />
       <ProjectLink project={project} />
       <Members slug={project.slug} isAdmin={user.role === 'admin'} />
