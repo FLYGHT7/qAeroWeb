@@ -6,10 +6,11 @@ import { ArrowDownToDot, Building2, Check, CircleUser, FolderPlus, Info, Layers,
 import type { LucideIcon } from 'lucide-react'
 import { AccountPanel, FinishLogin, Login } from './AccountPanels.tsx'
 import { AdminPanel } from './AdminPanel.tsx'
-import { ApiError, getProject, getSession, listProjects, watchSession } from './api.ts'
+import { ApiError, deleteLayers, getProject, getSession, listProjects, watchSession } from './api.ts'
 import { forgetNotices, markRead, NoticeDialog, wasRead } from './NoticeDialog.tsx'
 import { FeaturePanel } from './FeaturePanel.tsx'
 import type { Picked } from './FeaturePanel.tsx'
+import { messageOf } from './forms.tsx'
 import { LayersPanel } from './LayersPanel.tsx'
 import type { Basemap, Feature, LayerReport, MapHandle, MapMode, Position } from './map-types.ts'
 import { honduras, NewProjectPanel, ProjectPanel, settingsForm } from './ProjectPanels.tsx'
@@ -32,10 +33,12 @@ const emptyMap: ViewerProject = {
   slug: '', name: '', access: 'view', canManage: false, public: false, bounds: honduras, notice: '', layers: [], groups: [], icons: [],
 }
 
-function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, setPicked, setSaveState, onSaved, onDeleted }: {
+function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, setPicked, removed, onRemove, saving, setSaveState, onSaved, onDeleted }: {
   project: ViewerProject; hint?: string; user: SessionUser | null; panel: PanelName; setPanel: (panel: PanelName) => void
   map: RefObject<MapHandle | null>; picked: Picked | null; setPicked: (picked: Picked | null) => void
-  setSaveState: Dispatch<SetStateAction<SaveState>>
+  /** The layers that will be deleted on saving the project. */
+  removed: ReadonlySet<string>; onRemove: (layerId: string, remove: boolean) => void
+  saving: boolean; setSaveState: Dispatch<SetStateAction<SaveState>>
   onSaved: (project: ViewerProject) => void; onDeleted: () => void
 }) {
   // Saving another view must not move the open map.
@@ -83,6 +86,12 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   function imported({ project: next, layers }: ImportResult) {
     onSaved(next)
     setEnabled((current) => new Set([...current, ...layers.map(({ id }) => id)]))
+  }
+
+  /** The layer is turned off until the project is saved. */
+  function remove(id: string, removing: boolean) {
+    toggle([id], !removing)
+    onRemove(id, removing)
   }
 
   const states = project.layers.filter(({ id }) => enabled.has(id)).map(({ id }) => reports[id]?.state)
@@ -158,6 +167,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
           enabled={enabled} reports={reports} showMetrics={user?.role === 'admin'}
           find={find} onFound={(feature) => { setPicked({ features: [feature], index: 0 }); map.current?.goToFeature(feature) }}
           folded={folded} onFold={setFolded} onToggle={toggle} onClose={() => setPanel(null)}
+          removed={removed} onRemove={remove} saving={saving}
         />
       )}
       {picked && (
@@ -192,10 +202,13 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
   const [panel, setPanel] = useState<PanelName>(() => narrow ? null : 'layers')
   const [picked, setPicked] = useState<Picked | null>(null)
   const [saveState, setSaveState] = useState<SaveState>('clean')
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
+  const [saveError, setSaveError] = useState('')
   const [error, setError] = useState('')
   const [catalogLoaded, setCatalogLoaded] = useState(false)
   const [reload, setReload] = useState(0)
   const map = useRef<MapHandle | null>(null)
+  const openSlug = useRef(slug)
   const signedIn = user !== null
   const canCreate = user !== null && user.role !== 'viewer'
 
@@ -219,6 +232,10 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
     setProject(null)
     setPicked(null)
     setError('')
+    openSlug.current = slug
+    setSaveState('clean')
+    setRemoved(new Set())
+    setSaveError('')
     if (!slug) return
     const abort = new AbortController()
     void getProject(slug, abort.signal).then((entry) => {
@@ -238,15 +255,52 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
     if (loadedSlug || nothingToOpen) rememberProject(loadedSlug ?? '')
   }, [loadedSlug, nothingToOpen])
 
+  const edited = saveState === 'edited' || (saveState !== 'saving' && removed.size > 0)
+  useEffect(() => {
+    if (!edited) return
+    // The browser asks before closing or reloading the page.
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', ask)
+    return () => window.removeEventListener('beforeunload', ask)
+  }, [edited])
+  const mayLeave = () => !edited || window.confirm(t('This project has unsaved changes. Leave without saving them?'))
+
+  function remove(id: string, removing: boolean) {
+    setSaveError('')
+    setRemoved((current) => new Set(removing ? [...current, id] : [...current].filter((other) => other !== id)))
+  }
+
+  /** Deletes the layers and then, if they were edited, saves the project settings. */
+  async function saveLayers(slug: string) {
+    const settings = saveState === 'edited' ? document.querySelector<HTMLFormElement>(`#${settingsForm}`) : null
+    if (settings && !settings.reportValidity()) return
+    setSaveError('')
+    setSaveState('saving')
+    const finish = (state: SaveState) => setSaveState((current) => current === 'saving' ? state : current)
+    try {
+      await deleteLayers(slug, removed, saved)
+      if (settings?.isConnected) settings.requestSubmit()
+      else finish('saved')
+    } catch (error) {
+      finish(settings ? 'edited' : 'clean')
+      if (openSlug.current === slug) setSaveError(messageOf(error))
+    }
+  }
+
   function saved(next: ViewerProject) {
-    setProject(next)
+    // The answer may arrive after opening another project.
+    if (openSlug.current === next.slug) {
+      setProject(next)
+      // A new layer may take the id of a deleted one.
+      setRemoved((current) => new Set([...current].filter((id) => next.layers.some((layer) => layer.id === id))))
+    }
     setProjects((current) => current.map((entry) => entry.slug === next.slug ? { ...entry, name: next.name } : entry))
   }
 
   function created(next: ViewerProject) {
     setProjects((current) => [...current, next])
-    setSlug(next.slug)
     setPanel('layers')
+    if (mayLeave()) setSlug(next.slug)
   }
 
   function deleted() {
@@ -269,8 +323,8 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
       <Icon aria-hidden size={16} /><span>{label}</span>
     </button>
   )
-  const saveLabel = saveState === 'saving' ? t('One moment…') : saveState === 'saved' ? t('Saved') : t('Save')
-  const SaveIcon = saveState === 'saved' ? Check : Save
+  const saveLabel = edited ? t('Save') : saveState === 'saving' ? t('One moment…') : saveState === 'saved' ? t('Saved') : t('Save')
+  const SaveIcon = !edited && saveState === 'saved' ? Check : Save
   const shown = project?.slug === slug && !error ? project : null
   const empty = nothingToOpen && !error
   const dock = panel === 'admin' ? 'with-admin' : panel && !(empty && panel === 'layers') && 'with-panel'
@@ -283,7 +337,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
         {projects.length > 0 && (
           <label className="project-select">
             <span>{t('Project')}</span>
-            <select value={slug} onChange={(event) => setSlug(event.currentTarget.value)}>
+            <select value={slug} onChange={(event) => { if (mayLeave()) setSlug(event.currentTarget.value) }}>
               {!projects.some((entry) => entry.slug === slug) && <option value={slug} disabled>{t('Choose a project')}</option>}
               {projects.map((entry) => <option key={entry.slug} value={entry.slug}>{entry.name}</option>)}
             </select>
@@ -293,9 +347,14 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
           {canCreate && tool('new', t('New'), FolderPlus)}
           {shown?.access === 'edit' && (
             // On narrow screens the feature hides the panel, and with it what the form has to say.
-            <button type="submit" form={settingsForm} className={saveState === 'edited' ? 'tool save edited' : 'tool save'}
-              aria-label={saveLabel} title={t('Save project')} disabled={saveState !== 'edited'}
-              onClick={() => { if (covered) flushSync(() => setPicked(null)) }}>
+            <button type="submit" form={settingsForm} className={edited ? 'tool save edited' : 'tool save'}
+              aria-label={saveLabel} title={t('Save project')} disabled={!edited}
+              onClick={(event) => {
+                if (covered) flushSync(() => setPicked(null))
+                if (removed.size === 0) return
+                event.preventDefault()
+                void saveLayers(shown.slug)
+              }}>
               <SaveIcon aria-hidden size={16} /><span>{saveLabel}</span>
             </button>
           )}
@@ -310,7 +369,8 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
           )}
           <LanguageButton />
         </div>
-        <p className="announcement" role="status">{saveState === 'saved' ? t('Project saved.') : ''}</p>
+        <p className="announcement" role="status">{!edited && saveState === 'saved' ? t('Project saved.') : ''}</p>
+        {saveError && <p className="notice save-error error" role="alert">{saveError}</p>}
       </header>
       {error ? (
         <div className="notice status-center" role="alert">
@@ -320,12 +380,12 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
       ) : shown ? (
         <ProjectMap
           key={shown.slug} project={shown} user={user} panel={panel} setPanel={setPanel} map={map}
-          picked={picked} setPicked={setPicked} setSaveState={setSaveState} onSaved={saved} onDeleted={deleted}
+          picked={picked} setPicked={setPicked} removed={removed} onRemove={remove} saving={saveState === 'saving'} setSaveState={setSaveState} onSaved={saved} onDeleted={deleted}
         />
       ) : empty ? (
         <ProjectMap
           key="" project={emptyMap} user={user} panel={null} setPanel={setPanel} map={map}
-          picked={picked} setPicked={setPicked} setSaveState={setSaveState} onSaved={saved} onDeleted={deleted}
+          picked={picked} setPicked={setPicked} removed={removed} onRemove={remove} saving={saveState === 'saving'} setSaveState={setSaveState} onSaved={saved} onDeleted={deleted}
           hint={!user ? t('No public maps yet. Sign in to see yours.')
             : canCreate ? t('You have no projects yet. Create the first one with New.') : t('No projects have been shared with you yet.')}
         />

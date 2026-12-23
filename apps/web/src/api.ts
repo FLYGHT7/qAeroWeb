@@ -62,7 +62,7 @@ export const enableTwoFactor = (code: string) => write<{ recoveryCodes: string[]
 export const disableTwoFactor = (password: string) => write<void>('POST', '/api/auth/two-factor/disable', { password })
 
 export const listProjects = (signal: AbortSignal) => read<ProjectSummary[]>('/api/projects', signal)
-export const getProject = (slug: string, signal: AbortSignal) => read<ViewerProject>(projectPath(slug), signal)
+export const getProject = (slug: string, signal?: AbortSignal) => read<ViewerProject>(projectPath(slug), signal)
 export const createProject = (name: string, bounds: Bounds) => write<ViewerProject>('POST', '/api/projects', { name, bounds })
 export const updateProject = (slug: string, changes: { name: string; bounds: Bounds; notice: string; public?: boolean }) =>
   write<ViewerProject>('PATCH', projectPath(slug), changes)
@@ -76,7 +76,17 @@ export const getFields = (slug: string, id: string, signal: AbortSignal) =>
   read<LayerField[]>(`${layerPath(slug, id)}/fields`, signal)
 export const updateLayer = (slug: string, id: string, changes: Partial<Omit<LayerSummary, 'id' | 'group'>>) =>
   write<ViewerProject>('PATCH', layerPath(slug, id), changes)
-export const deleteLayer = (slug: string, id: string) => write<ViewerProject>('DELETE', layerPath(slug, id))
+
+/** Deletes the layers one by one and stops at the first error. One that somebody else already deleted is not an error. */
+export async function deleteLayers(slug: string, ids: Iterable<string>, onDeleted: (project: ViewerProject) => void) {
+  for (const id of ids) {
+    onDeleted(await write<ViewerProject>('DELETE', layerPath(slug, id)).catch((error) => {
+      if (error instanceof ApiError && error.status === 404) return getProject(slug)
+      throw error
+    }))
+  }
+}
+
 export const orderLayers = (slug: string, ids: string[]) =>
   write<ViewerProject>('PUT', `${projectPath(slug)}/layers/order`, { ids })
 export async function importFile(slug: string, file: File, epsg: string): Promise<ImportResult> {

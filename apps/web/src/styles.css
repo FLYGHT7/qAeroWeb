@@ -80,6 +80,7 @@ select option { background: #24242a; }
 .save.edited { background: #0071e3; border-color: #439af5; color: #fff; }
 .save.edited:hover { background-color: #1a82ee; }
 .announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.save-error { position: absolute; top: calc(100% + 8px); right: 84px; max-width: min(240px, calc(100% - 84px)); background-color: #2a2a30; }
 .language { flex: none; min-width: 36px; padding: 0 8px; }
 
 .layer-list { display: grid; gap: 2px; margin: 0 -8px; padding: 0; list-style: none; }
@@ -92,6 +93,9 @@ select option { background: #24242a; }
 .layer-title input, .group-title input { accent-color: #0071e3; margin: 0; flex: none; }
 .layer-title > button, .group-title > button:not(.fold) { flex: none; display: grid; place-items: center; min-width: 30px; min-height: 30px; padding: 0; }
 .layer-title > button[aria-disabled="true"], .group-title > button[aria-disabled="true"] { opacity: .4; cursor: default; }
+.layer-title > s { flex: 1; min-width: 0; overflow-wrap: anywhere; color: #c7c7cc; }
+.layer-title > .restore-layer { padding-inline: 12px; }
+.delete-layer { margin-top: 14px; }
 .edit-layer[aria-expanded="true"] svg { transform: rotate(180deg); }
 .layer-list > li > small, .legend > small, .group-title small { display: block; padding-top: 4px; }
 .layer-list > .layer-group { padding-block: 0; }

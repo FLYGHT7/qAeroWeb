@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { RefObject } from 'react'
 import { customIconId, layerIcons } from '../../../shared/viewer.ts'
 import type { ImportedLayer, ImportResult, LayerStyle, LayerSummary, Outline, ProjectIcon, ViewerProject } from '../../../shared/viewer.ts'
-import { ApiError, deleteLayer, importFile, updateLayer } from './api.ts'
+import { ApiError, importFile, updateLayer } from './api.ts'
 import { ColorFields } from './ColorFields.tsx'
 import { ActionForm, Field } from './forms.tsx'
 import { iconChoices } from './icons.tsx'
@@ -116,7 +116,6 @@ function IconFields({ slug, icons, color, style, onChange }: {
 export function LayerEditor({ slug, icons, layer, onSaved }: {
   slug: string; icons: readonly ProjectIcon[]; layer: LayerSummary; onSaved: (project: ViewerProject) => void
 }) {
-  const [confirming, setConfirming] = useState(false)
   const [choice, setChoice] = useState(layer.style.by)
   const [icon, setIcon] = useState<IconStyle>({ icon: layer.style.icon, iconOutline: layer.style.iconOutline })
   const [color, setColor] = useState(layer.style.color)
@@ -153,14 +152,6 @@ export function LayerEditor({ slug, icons, layer, onSaved }: {
         <IconFields slug={slug} icons={icons} color={choice?.colors[0]?.color ?? color} style={icon} onChange={setIcon} />
         <label className="check"><input type="checkbox" name="visible" defaultChecked={layer.visible} />{t('Visible when the project opens')}</label>
       </ActionForm>
-      {confirming ? (
-        <ActionForm label={t('Delete {name}', { name: layer.name })} submit={t('Delete permanently')} action={async () => {
-          onSaved(await deleteLayer(slug, layer.id))
-        }}>
-          <p>{t('The layer and its data will be deleted for every account. This cannot be undone.')}</p>
-          <button type="button" autoFocus onClick={() => setConfirming(false)}>{t('Cancel')}</button>
-        </ActionForm>
-      ) : <button type="button" onClick={() => setConfirming(true)}>{t('Delete layer')}</button>}
     </div>
   )
 }

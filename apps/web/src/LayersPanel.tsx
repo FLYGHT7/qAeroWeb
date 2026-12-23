@@ -1,5 +1,6 @@
-import { useDeferredValue, useId, useState } from 'react'
+import { useDeferredValue, useId, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { ChevronDown } from 'lucide-react'
 import type { ImportResult, LayerGroup, LayerStyle, LayerSummary, ViewerProject } from '../../../shared/viewer.ts'
 import { orderLayers } from './api.ts'
@@ -48,26 +49,40 @@ export interface LayerEditing {
   onImported: (result: ImportResult) => void
 }
 
-function LayerRow({ name, title, edit, children }: {
+function LayerRow({ name, title, edit, removed, onRemove, saving, children }: {
   name: string; title: ReactNode; edit?: { arrows: ReactNode; editor: ReactNode }; children: ReactNode
+  /** It will be deleted on saving the project. */
+  removed: boolean; onRemove: (remove: boolean) => void; saving: boolean
 }) {
   // The editor is created the first time it opens, and closing it keeps what was not saved.
   const [open, setOpen] = useState<boolean>()
   const id = useId()
+  const button = useRef<HTMLButtonElement>(null)
   return (
     <li>
       <div className="layer-title">
-        {title}
-        {edit && (
-          <button type="button" className="edit-layer" aria-expanded={open === true} aria-controls={open === undefined ? undefined : id}
+        {removed ? <s>{name}</s> : title}
+        {edit && (removed ? (
+          <button ref={button} type="button" className="restore-layer" aria-label={t('Undo deleting {name}', { name })} aria-describedby={`${id}-removed`}
+            aria-disabled={saving} onClick={() => { if (!saving) onRemove(false) }}>{t('Undo')}</button>
+        ) : (
+          <button ref={button} type="button" className="edit-layer" aria-expanded={open === true} aria-controls={open === undefined ? undefined : id}
             aria-label={t('Edit {name}', { name })} title={t('Edit {name}', { name })} onClick={() => setOpen(!open)}>
             <ChevronDown aria-hidden size={16} />
           </button>
-        )}
-        {edit?.arrows}
+        ))}
+        {!removed && edit?.arrows}
       </div>
-      {children}
-      {edit && open !== undefined && <div id={id} hidden={!open}>{edit.editor}</div>}
+      {removed ? <small id={`${id}-removed`}>{t('It will be deleted for every account when you save. That cannot be undone.')}</small> : children}
+      {edit && open !== undefined && (
+        <div id={id} hidden={!open || removed}>
+          {edit.editor}
+          <button type="button" className="delete-layer" onClick={() => {
+            flushSync(() => onRemove(true))
+            button.current?.focus()
+          }}>{t('Delete layer')}</button>
+        </div>
+      )}
     </li>
   )
 }
@@ -100,7 +115,7 @@ function withFold(current: ReadonlySet<string>, id: string, folded: boolean): Re
 /** The place of an entry among the `total` ones it can change places with: those of its group or, without one, the whole list. */
 interface Place { index: number; total: number; move: (step: -1 | 1) => void }
 
-export function LayersPanel({ project, editing, enabled, reports, showMetrics, find, folded, onFold, onToggle, onFound, onClose }: {
+export function LayersPanel({ project, editing, enabled, reports, showMetrics, find, folded, onFold, onToggle, onFound, onClose, removed, onRemove, saving }: {
   project: ViewerProject; editing?: LayerEditing; enabled: ReadonlySet<string>; reports: Readonly<Record<string, LayerReport>>
   /** Load sizes and times, for measuring the viewer. */
   showMetrics: boolean
@@ -109,6 +124,8 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
   /** The ids of the folded groups. */
   folded: ReadonlySet<string>; onFold: (folded: ReadonlySet<string>) => void
   onToggle: (ids: readonly string[], checked: boolean) => void; onClose: () => void
+  /** The layers that will be deleted on saving the project. */
+  removed: ReadonlySet<string>; onRemove: (layerId: string, remove: boolean) => void; saving: boolean
 }) {
   const { slug, layers, icons } = project
   const blocks = blocksOf(layers, project.groups)
@@ -142,7 +159,7 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
     const report = reports[layer.id]
     const visible = enabled.has(layer.id)
     return (
-      <LayerRow key={layer.id} name={name} title={
+      <LayerRow key={layer.id} name={name} removed={removed.has(layer.id)} onRemove={(remove) => onRemove(layer.id, remove)} saving={saving} title={
         <label>
           <input type="checkbox" checked={visible} onChange={(event) => onToggle([layer.id], event.currentTarget.checked)} />
           <Swatch slug={slug} style={layer.style} />
@@ -171,7 +188,7 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
 
   function groupRow(group: LayerGroup, members: readonly LayerSummary[], place: Place) {
     const { id, name } = group
-    const ids = members.map((layer) => layer.id)
+    const ids = members.map((layer) => layer.id).filter((layer) => !removed.has(layer))
     const shown = ids.filter((layer) => enabled.has(layer))
     const states = shown.map((layer) => reports[layer]?.state)
     return (
@@ -179,7 +196,7 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
         <>
           <div>
             <label>
-              <input type="checkbox" aria-label={t('Group {name}', { name })} checked={shown.length === ids.length}
+              <input type="checkbox" aria-label={t('Group {name}', { name })} disabled={ids.length === 0} checked={ids.length > 0 && shown.length === ids.length}
                 ref={(input) => { if (input) input.indeterminate = shown.length > 0 && shown.length < ids.length }}
                 onChange={(event) => onToggle(ids, event.currentTarget.checked)} />
               <span>{name}</span>
