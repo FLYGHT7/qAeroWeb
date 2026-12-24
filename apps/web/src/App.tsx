@@ -47,6 +47,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   const [basemapError, setBasemapError] = useState('')
   const [mapError, setMapError] = useState('')
   const [enabled, setEnabled] = useState(() => new Set(project.layers.filter((layer) => layer.visible).map(({ id }) => id)))
+  const [opacities, setOpacities] = useState<Readonly<Record<string, number>>>({})
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
   const [reports, setReports] = useState<Record<string, LayerReport>>({})
   const [noticeOpen, setNoticeOpen] = useState(() => project.notice !== '' && !wasRead(user?.id, project.slug, project.notice))
@@ -80,6 +81,11 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
     })
   }
 
+  /** Shows an opacity that is not saved yet. Without it, the layer goes back to its own. */
+  const tryOpacity = useCallback((id: string, opacity?: number) => {
+    setOpacities(({ [id]: _, ...rest }) => opacity === undefined ? rest : { ...rest, [id]: opacity })
+  }, [])
+
   function imported({ project: next, layers }: ImportResult) {
     onSaved(next)
     setEnabled((current) => new Set([...current, ...layers.map(({ id }) => id)]))
@@ -95,7 +101,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
     <>
       <Suspense fallback={<p className="notice status-center" role="status">{t('Loading map…')}</p>}>
         <MapView
-          slug={project.slug} initialBounds={initialBounds} layers={project.layers} map={map} enabled={enabled} mode={mode} basemap={basemap}
+          slug={project.slug} initialBounds={initialBounds} layers={project.layers} opacities={opacities} map={map} enabled={enabled} mode={mode} basemap={basemap}
           buildings={buildings}
           selected={picked ? picked.features[picked.index] : null} onPick={onPick}
           ruler={ruler} onRulerPoint={addPoint}
@@ -154,7 +160,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
       )}
       {panel === 'layers' && (
         <LayersPanel
-          project={project} editing={user && project.access === 'edit' ? { map, onSaved, onImported: imported } : undefined}
+          project={project} editing={user && project.access === 'edit' ? { map, onSaved, onImported: imported, onOpacity: tryOpacity } : undefined}
           enabled={enabled} reports={reports} showMetrics={user?.role === 'admin'}
           find={find} onFound={(feature) => { setPicked({ features: [feature], index: 0 }); map.current?.goToFeature(feature) }}
           folded={folded} onFold={setFolded} onToggle={toggle} onClose={() => setPanel(null)}

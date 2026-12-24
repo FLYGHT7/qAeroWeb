@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { customIconId, layerIcons } from '../../../shared/viewer.ts'
@@ -125,8 +125,10 @@ function IconFields({ slug, icons, color, style, onChange }: {
   )
 }
 
-export function LayerEditor({ slug, icons, layer, onSaved }: {
-  slug: string; icons: readonly ProjectIcon[]; layer: LayerSummary; onSaved: (project: ViewerProject) => void
+export function LayerEditor({ slug, icons, layer, onOpacity, onSaved }: {
+  slug: string; icons: readonly ProjectIcon[]; layer: LayerSummary
+  /** Shows an opacity on the map before it is saved. Without it, the saved one. */
+  onOpacity: (layerId: string, opacity?: number) => void; onSaved: (project: ViewerProject) => void
 }) {
   const [confirming, setConfirming] = useState(false)
   const [choice, setChoice] = useState(layer.style.by)
@@ -135,6 +137,8 @@ export function LayerEditor({ slug, icons, layer, onSaved }: {
   const [icon, setIcon] = useState<IconStyle>({ icon: layer.style.icon, iconOutline: layer.style.iconOutline })
   const [color, setColor] = useState(layer.style.color)
   const [opacity, setOpacity] = useState(Math.round(layer.style.fillOpacity * 100))
+  // Closing the panel discards what was not saved, on the map too.
+  useEffect(() => () => onOpacity(layer.id), [layer.id, onOpacity])
 
   return (
     <div className="layer-editor">
@@ -156,7 +160,7 @@ export function LayerEditor({ slug, icons, layer, onSaved }: {
         <Field label={choice ? t('Color for the rest') : t('Layer color')} name="color" type="color"
           value={color} onChange={(event) => setColor(event.currentTarget.value)} />
         <Field label={t('Fill opacity: {value}%', { value: opacity })} type="range" min={0} max={100} step={1}
-          value={opacity} onChange={(event) => setOpacity(event.currentTarget.valueAsNumber)} />
+          value={opacity} onChange={({ currentTarget: { valueAsNumber } }) => { setOpacity(valueAsNumber); onOpacity(layer.id, valueAsNumber / 100) }} />
         <label className="field">{t('Outline')}
           <select name="outline" defaultValue={layer.style.outline}>
             <option value="none">{t('No outline')}</option>
