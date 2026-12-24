@@ -11,6 +11,8 @@ import type { Cesium3DTileset, Entity, MaterialProperty, PolygonHierarchy, Scree
 import type { Bounds, LayerStyle, LayerSummary } from '../../../shared/viewer.ts'
 import { getLayer } from './api.ts'
 import { maximumPicks } from './map-types.ts'
+import type { Geometry } from './label-place.ts'
+import { addLabels } from './labels.ts'
 import { loadMarkers, markerSize } from './markers.ts'
 import type { Markers } from './markers.ts'
 import type { Basemap, Feature, LayerReport, MapHandle, MapMode, Position } from './map-types.ts'
@@ -464,8 +466,8 @@ export default function MapView({
           if (!entity?.entityCollection || !properties) continue
           if (entity.entityCollection !== source?.entities && entity.entityCollection !== previous?.entities) continue
           const index = featureIndex(entity)
-          // Markers are drawn over areas, whatever the order of their layers.
-          const place = (places.get(layerId) ?? 0) + (entity.billboard ? 0 : places.size)
+          // Markers and labels are drawn over areas, whatever the order of their layers.
+          const place = (places.get(layerId) ?? 0) + (entity.billboard || entity.label ? 0 : places.size)
           features.set(`${index}:${layerId}`, { feature: { layerId, index, properties: properties[index] }, place })
         }
       }
@@ -696,7 +698,7 @@ export default function MapView({
         const res = await getLayer(slug, layer.id, signal)
         const bytes = await res.arrayBuffer()
         const downloadMs = performance.now() - start
-        const data: { features: { geometry: object | null; properties: Properties | null }[] } =
+        const data: { features: { geometry: Geometry | null; properties: Properties | null }[] } =
           JSON.parse(new TextDecoder().decode(bytes))
         const properties = data.features.map((feature) => feature.properties ?? {})
         // The id links each entity to its attributes. Cesium does not receive them: it would use some, such as "fill", to change the style.
@@ -707,6 +709,10 @@ export default function MapView({
         const markers = await loadMarkers(slug, layer.style)
         if (stale()) return
         styleSource(source, layer.style, properties, markers)
+        if (layer.style.label) {
+          // Pins stand on their point. The other markers are centered on it.
+          addLabels(source, data.features.map(({ geometry }) => geometry), properties, layer.style.label, markers ? markers.size / 2 : 0)
+        }
         entry.properties = properties
         entry.source = source
         source.show = current.current.enabled.has(layer.id)

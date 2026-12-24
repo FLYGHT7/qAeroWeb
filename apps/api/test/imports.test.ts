@@ -295,6 +295,28 @@ test('a layer can be colored by the values of one attribute', async () => {
   assert.deepEqual((await send('PATCH', path, { style })).body.layers[0].style, style)
 })
 
+test('a layer can be labeled with one attribute', async () => {
+  await upload('towers.geojson', collection(point([-87, 15], { name: 'Tower 1' })))
+  const path = '/api/projects/map/layers/towers'
+  const style = { color: '#000000', fillOpacity: 0.2, outline: 'none' }
+  const label = { field: 'name', font: 'serif', size: 14, color: '#17171B', halo: 'wide', haloColor: '#FFFFFF' }
+  const save = (label?: unknown) => send('PATCH', path, { style: { ...style, label } })
+
+  const saved = await save({ ...label, extra: 1 })
+  assert.equal(saved.status, 200, JSON.stringify(saved.body))
+  assert.deepEqual(saved.body.layers[0].style, { ...style, label: { ...label, color: '#17171b', haloColor: '#ffffff' } })
+  for (const bad of [
+    {}, { ...label, field: '' }, { ...label, field: 5 }, { ...label, font: 'Arial; color: red' }, { ...label, font: 'toString' },
+    { ...label, size: 7 }, { ...label, size: 41 }, { ...label, size: 12.5 }, { ...label, size: '14' },
+    { ...label, color: 'red' }, { ...label, halo: 'huge' }, { ...label, haloColor: undefined },
+  ]) {
+    assert.equal((await save(bad)).status, 422, JSON.stringify(bad))
+  }
+  assert.equal((await save('name')).status, 400)
+  assert.equal((await save({ ...label, size: 41 })).body.error, 'The text size must be between 8 and 40.')
+  assert.deepEqual((await save()).body.layers[0].style, style)
+})
+
 test('the fields of a layer list their most frequent values', async () => {
   await upload('radios.geojson', collection(
     point([-87, 15], { radio: 5, nombre: 'Uno', nota: 'x'.repeat(201), vacio: null }),

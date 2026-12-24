@@ -80,6 +80,28 @@ export interface ValueColor {
   label?: string
 }
 
+export const labelFonts = ['sans', 'serif', 'mono'] as const
+export type LabelFont = typeof labelFonts[number]
+
+export const halos = ['none', 'thin', 'wide'] as const
+export type Halo = typeof halos[number]
+
+/** Text size of the labels, in pixels. */
+export const labelSize = { minimum: 8, maximum: 40 }
+/** Labels drawn in a layer. With many more, the browser runs out of memory. */
+export const maximumLabels = 5000
+
+export interface LayerLabel {
+  /** The attribute written next to each feature. */
+  field: string
+  font: LabelFont
+  size: number
+  color: string
+  /** Border around the letters, so that they can be read on any background. */
+  halo: Halo
+  haloColor: string
+}
+
 export interface LayerStyle {
   /** With `by`, the color of the values that are not in the list. */
   color: string
@@ -91,6 +113,8 @@ export interface LayerStyle {
   /** Color for `param(outline)` in an uploaded SVG. Without it, each part keeps its own. */
   iconOutline?: string
   by?: { field: string; colors: ValueColor[] }
+  /** Without it, the layer has no labels. */
+  label?: LayerLabel
 }
 
 /** A layer attribute with its most frequent values. */

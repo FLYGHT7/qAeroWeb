@@ -1,8 +1,6 @@
-import { useEffect, useState } from 'react'
-import type { LayerField, LayerStyle, LayerSummary, ValueColor } from '../../../shared/viewer.ts'
-import { getFields } from './api.ts'
-import { messageOf } from './forms.tsx'
+import type { LayerStyle, LayerSummary, ValueColor } from '../../../shared/viewer.ts'
 import { proposeColors } from './symbology.ts'
+import type { FieldList } from './use-fields.ts'
 import { featureCount, formatNumber, t } from './language.ts'
 
 const byValue = new Intl.Collator('es', { numeric: true })
@@ -11,22 +9,10 @@ const byValue = new Intl.Collator('es', { numeric: true })
 export type ColorChoice = LayerStyle['by']
 
 /** Chooses between one color for the whole layer and one for each value of an attribute. */
-export function ColorFields({ slug, layer, choice, onChange }: {
-  slug: string; layer: LayerSummary; choice: ColorChoice; onChange: (choice: ColorChoice) => void
+export function ColorFields({ layer, list: { fields, error }, choice, onChange }: {
+  layer: LayerSummary; list: FieldList; choice: ColorChoice; onChange: (choice: ColorChoice) => void
 }) {
-  const [fields, setFields] = useState<LayerField[] | null>(null)
-  const [error, setError] = useState('')
   const active = choice !== undefined
-
-  useEffect(() => {
-    if (!active) return
-    const abort = new AbortController()
-    setError('')
-    void getFields(slug, layer.id, abort.signal).then(setFields).catch((reason) => {
-      if (!abort.signal.aborted) setError(messageOf(reason))
-    })
-    return () => abort.abort()
-  }, [active, slug, layer.id])
 
   function select(name: string) {
     const values = (fields?.find((field) => field.name === name)?.values ?? []).map(({ value }) => value).sort(byValue.compare)
