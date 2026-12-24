@@ -67,6 +67,7 @@ Admin and WebEditor import, order, edit and delete layers in **Layers**. A file 
 | Zipped Shapefile | Geometries and attributes. Needs `.shp`, `.shx` and `.dbf`. Each Shapefile becomes a layer. | `.sld` and `.lyr` symbology, and M values. |
 | KML and KMZ | Geometries, name, description and `ExtendedData`. Each folder with features becomes a layer, with one color. | Icons, per-feature styles, images and links to other files. |
 
+- **Choosing a file** imports it. There is no other step, unless the viewer needs its EPSG code.
 - **Coordinates** are converted to WGS 84 with seven decimals. If the file does not declare its system, or the coordinates do not fit, the viewer asks for the EPSG code instead of guessing.
 - **Heights** are kept as they come, but the map draws the layers on the ground. Their vertical reference is neither checked nor converted.
 - **Invalid geometries** are repaired. The ones that cannot be repaired are skipped, and the result says how many.
