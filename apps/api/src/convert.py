@@ -134,8 +134,17 @@ def text_of(element, name):
 
 
 def kml_positions(element):
+    text = text_of(element, "coordinates")
+    try:
+        return positions_in(text)
+    except ValueError:
+        # Some programs write spaces after the commas.
+        return positions_in(re.sub(r"\s*,\s*", ",", text))
+
+
+def positions_in(text):
     positions = []
-    for entry in text_of(element, "coordinates").split():
+    for entry in text.split():
         numbers = [float(value) for value in entry.split(",") if value]
         if len(numbers) not in (2, 3) or not all(map(math.isfinite, numbers)):
             raise ValueError(entry)
@@ -153,16 +162,23 @@ def kml_geometry(element):
         rings = children(element, "outerBoundaryIs") + children(element, "innerBoundaryIs")
         return {"type": "Polygon", "coordinates": [
             kml_positions(ring) for boundary in rings for ring in children(boundary, "LinearRing")]}
-    if kind == "MultiGeometry":
-        parts = [kml_geometry(part) for part in children(element, *KML_GEOMETRIES)]
-        kinds = {part["type"] for part in parts}
-        if len(kinds) == 1 and kinds <= {"Point", "LineString", "Polygon"}:
-            return {"type": f"Multi{kinds.pop()}", "coordinates": [part["coordinates"] for part in parts]}
-        return {"type": "GeometryCollection", "geometries": parts}
+    if kind == "Track":
+        # Its positions are separated by spaces, and one without data is left empty.
+        entries = [(entry.text or "").split() for entry in children(element, "coord")]
+        return {"type": "LineString", "coordinates": positions_in(" ".join(",".join(entry) for entry in entries))}
+    if kind in ("MultiGeometry", "MultiTrack"):
+        return kml_collection([kml_geometry(part) for part in children(element, *KML_GEOMETRIES)])
     raise ValueError(kind)
 
 
-KML_GEOMETRIES = ("Point", "LineString", "LinearRing", "Polygon", "MultiGeometry")
+def kml_collection(parts):
+    kinds = {part["type"] for part in parts}
+    if len(kinds) == 1 and kinds <= {"Point", "LineString", "Polygon"}:
+        return {"type": f"Multi{kinds.pop()}", "coordinates": [part["coordinates"] for part in parts]}
+    return {"type": "GeometryCollection", "geometries": parts}
+
+
+KML_GEOMETRIES = ("Point", "LineString", "LinearRing", "Polygon", "MultiGeometry", "Track", "MultiTrack")
 
 
 def kml_row(placemark):
@@ -178,8 +194,10 @@ def kml_row(placemark):
                 properties[data.get("name", "")] = (data.text or "").strip()
     geometry = None
     try:
-        for element in children(placemark, *KML_GEOMETRIES)[:1]:
-            geometry = geometry_from(kml_geometry(element))
+        # KML allows one, but some programs write a point and its line together.
+        parts = [kml_geometry(element) for element in children(placemark, *KML_GEOMETRIES)]
+        if parts:
+            geometry = geometry_from(parts[0] if len(parts) == 1 else kml_collection(parts))
     except (ValueError, IndexError, RecursionError):
         pass
     return properties, geometry
@@ -346,28 +364,47 @@ def same_kind(geometry, dimension):
     return multiple
 
 
+def repair(geometry):
+    """Returns (geometry or None, whether it changed). Each part on its own, so that repairing one does not change the others."""
+    if geometry.IsValid():
+        return geometry, False
+    kind = geometry.GetGeometryName()
+    if kind == "LINESTRING":
+        # Heights do not count for being valid: a line that only goes up is not, but there is nothing to repair.
+        return (geometry, False) if len(set(geometry.GetPoints())) > 1 else (None, True)
+    if kind in ("MULTILINESTRING", "GEOMETRYCOLLECTION"):
+        whole = ogr.Geometry(geometry.GetGeometryType())
+        changed = False
+        for index in range(geometry.GetGeometryCount()):
+            part, fixed = repair(geometry.GetGeometryRef(index))
+            changed = changed or fixed
+            if part is not None:
+                whole.AddGeometry(part)
+        return whole, changed
+    try:
+        valid = geometry.MakeValid()
+    except RuntimeError:
+        return None, True
+    return valid and same_kind(valid, geometry.GetDimension()), True
+
+
 def normalize(geometry, transform):
-    """Returns (geometry or None, whether it had to be repaired)."""
+    """Returns (geometry or None, whether it had to be repaired, whether it has vertical lines)."""
     if geometry is None or geometry.IsEmpty():
-        return None, False
+        return None, False, False
     geometry = geometry.GetLinearGeometry()
     geometry.SetMeasured(False)
     geometry.CloseRings()
-    repaired = not geometry.IsValid()
-    if repaired:
-        collection = geometry.GetGeometryName() == "GEOMETRYCOLLECTION"
-        dimension = geometry.GetDimension()
-        try:
-            geometry = geometry.MakeValid()
-        except RuntimeError:
-            return None, False
-        if geometry is not None and not collection:
-            geometry = same_kind(geometry, dimension)
+    repaired = vertical = False
+    if not geometry.IsValid():
+        geometry, repaired = repair(geometry)
         if geometry is None or geometry.IsEmpty():
-            return None, False
+            return None, False, False
+        # Once repaired, only vertical lines are still not valid.
+        vertical = not geometry.IsValid()
     if transform:
         geometry.Transform(transform)
-    return geometry, repaired
+    return geometry, repaired, vertical
 
 
 def convert_layer(name, reference, rows, output, asked_epsg):
@@ -384,7 +421,7 @@ def convert_layer(name, reference, rows, output, asked_epsg):
         raise ImportProblem("The coordinate system of {name} cannot be converted. Enter its EPSG code.", needs_epsg=True, name=name)
 
     count = repaired = skipped = 0
-    has_heights = False
+    has_heights = has_vertical = False
     west = south = math.inf
     east = north = -math.inf
     size = 0
@@ -392,7 +429,7 @@ def convert_layer(name, reference, rows, output, asked_epsg):
         file.write('{"type":"FeatureCollection","features":[')
         for properties, source in rows:
             try:
-                geometry, fixed = normalize(source, transform)
+                geometry, fixed, vertical = normalize(source, transform)
             except RuntimeError:
                 raise out_of_range
             if geometry is None:
@@ -403,6 +440,7 @@ def convert_layer(name, reference, rows, output, asked_epsg):
                 raise out_of_range
             west, south, east, north = min(west, left), min(south, bottom), max(east, right), max(north, top)
             has_heights = has_heights or bool(geometry.Is3D())
+            has_vertical = has_vertical or vertical
             shape = json.loads(geometry.ExportToJson(options=["COORDINATE_PRECISION=7"]))
             text = json.dumps({"type": "Feature", "properties": properties, "geometry": shape},
                               ensure_ascii=False, separators=(",", ":"))
@@ -414,7 +452,7 @@ def convert_layer(name, reference, rows, output, asked_epsg):
             repaired += fixed
         file.write("]}")
     return {"features": count, "repaired": repaired, "skipped": skipped, "heights": has_heights,
-            "bounds": [west, south, east, north]}
+            "vertical": has_vertical, "bounds": [west, south, east, north]}
 
 
 def convert(kind, path, name, folder, epsg):
@@ -439,6 +477,8 @@ def convert(kind, path, name, folder, epsg):
         raise ImportProblem("The file has no features that can be drawn.")
     if any(layer["heights"] for layer in layers):
         warnings.append(message("Heights were kept with the data. The map draws the layers on the ground."))
+    if any(layer["vertical"] for layer in layers):
+        warnings.append(message("Vertical lines were kept with the data, but they cannot be seen on the map."))
     return {"crs": ", ".join(systems), "warnings": warnings, "layers": layers}
 
 

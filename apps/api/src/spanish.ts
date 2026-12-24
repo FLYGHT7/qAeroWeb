@@ -115,5 +115,6 @@ export const spanish = {
   'The file has more than {maximum} layers. Split it into several files.': 'El archivo tiene más de {maximum} capas. Divídelo en varios.',
   'The file has no features that can be drawn.': 'El archivo no tiene elementos que se puedan dibujar.',
   'Heights were kept with the data. The map draws the layers on the ground.': 'Las alturas se guardaron con los datos. El mapa dibuja las capas sobre el suelo.',
+  'Vertical lines were kept with the data, but they cannot be seen on the map.': 'Las líneas verticales se guardaron con los datos, pero no se ven en el mapa.',
   'The file is too large to convert. Simplify or split the layer.': 'El archivo es demasiado grande para convertirlo. Simplifica o divide la capa.',
 } as const

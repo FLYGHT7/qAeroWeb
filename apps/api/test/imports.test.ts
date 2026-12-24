@@ -102,6 +102,49 @@ test('KML keeps heights, attributes, folders and its first color', async () => {
   assert.deepEqual(feature.geometry, { type: 'MultiPoint', coordinates: [[-87, 15], [-88, 15]] })
 })
 
+/** A KML with a placemark for each geometry. */
+const placemarks = (...geometries: string[]) => `<kml xmlns="http://www.opengis.net/kml/2.2" xmlns:gx="http://www.google.com/kml/ext/2.2"><Document>${
+  geometries.map((geometry) => `<Placemark>${geometry}</Placemark>`).join('')}</Document></kml>`
+const kmlPoint = '<Point><coordinates>-87,15,100</coordinates></Point>'
+const kmlLine = (coordinates: string) => `<LineString><coordinates>${coordinates}</coordinates></LineString>`
+const pointZ = { type: 'Point', coordinates: [-87, 15, 100] }
+const lineZ = { type: 'LineString', coordinates: [[-87, 15, 100], [-86, 16, 200]] }
+
+test('a KML placemark keeps its point and its line, together or not', async () => {
+  const line = kmlLine('-87,15,100 -86,16,200')
+  const reply = await upload('mixed.kml', placemarks(kmlPoint, line, kmlPoint + line, `<MultiGeometry>${kmlPoint}${line}</MultiGeometry>`))
+  assert.equal(reply.status, 201, JSON.stringify(reply.body))
+  const both = { type: 'GeometryCollection', geometries: [pointZ, lineZ] }
+  assert.deepEqual((await geojson('mixed')).features.map((feature: any) => feature.geometry), [pointZ, lineZ, both, both])
+})
+
+test('KML coordinates can have spaces after the commas', async () => {
+  const reply = await upload('spaces.kml', placemarks(
+    '<Point><coordinates> -87, 15, 100 </coordinates></Point>', kmlLine('-87, 15, 100\n -86, 16, 200'), kmlLine('-87,15,100,\n-86,16,200,'), kmlLine('-87,x -86,16'),
+  ))
+  assert.deepEqual([reply.body.layers[0].features, reply.body.layers[0].skipped], [3, 1])
+  assert.deepEqual((await geojson('spaces')).features.map((feature: any) => feature.geometry), [pointZ, lineZ, lineZ])
+})
+
+test('KML tracks are imported as lines', async () => {
+  const track = '<gx:Track><when>2026-01-01T00:00:00Z</when><gx:coord>-87 15 100</gx:coord><gx:coord/><gx:coord>-86 16 200</gx:coord></gx:Track>'
+  const reply = await upload('tracks.kml', placemarks(track, `<gx:MultiTrack>${track}${track}</gx:MultiTrack>`))
+  assert.equal(reply.status, 201, JSON.stringify(reply.body))
+  assert.deepEqual((await geojson('tracks')).features.map((feature: any) => feature.geometry),
+    [lineZ, { type: 'MultiLineString', coordinates: [lineZ.coordinates, lineZ.coordinates] }])
+})
+
+test('vertical lines are kept as lines', async () => {
+  const mast = { type: 'LineString', coordinates: [[-87, 15, 0], [-87, 15, 500]] }
+  const line = kmlLine('-87,15,0 -87,15,500')
+  const reply = await upload('masts.kml', placemarks(line, `<MultiGeometry>${kmlPoint}${line}</MultiGeometry>`, kmlLine('-87,15,0 -87,15,0')))
+  assert.equal(reply.status, 201, JSON.stringify(reply.body))
+  const [layer] = reply.body.layers
+  assert.deepEqual([layer.features, layer.repaired, layer.skipped], [2, 0, 1])
+  assert.match(reply.body.warnings.join(), /Vertical lines were kept/)
+  assert.deepEqual((await geojson('masts')).features.map((feature: any) => feature.geometry), [mast, { type: 'GeometryCollection', geometries: [pointZ, mast] }])
+})
+
 test('invalid geometries are repaired or reported', async () => {
   const bowtie = { type: 'Feature', properties: { id: 1 }, geometry: { type: 'Polygon', coordinates: [[[-87, 15], [-86, 16], [-86, 15], [-87, 16], [-87, 15]]] } }
   const reply = await upload('mixto.geojson', collection(
