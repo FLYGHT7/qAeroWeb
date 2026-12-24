@@ -16,15 +16,9 @@ const oneDecimal = (value: number) => formatNumber(value, { maximumFractionDigit
 const seconds = (ms: number) => `${oneDecimal(ms / 1000)} s`
 
 /** The layer color or, if it depends on an attribute, a sample of the first ones. */
-function Swatch({ slug, style }: { slug: string; style: LayerStyle }) {
-  const { color, by, icon } = style
-  if (icon) return <LayerSymbol slug={slug} color={by?.colors[0].color ?? color} style={style} />
-  const colors = by?.colors.slice(0, 3).map((entry) => entry.color) ?? [color]
-  const stops = colors.map((entry, index) => `${entry} ${index / colors.length * 100}% ${(index + 1) / colors.length * 100}%`)
-  return <i className="swatch" style={{ background: `linear-gradient(90deg, ${stops.join(', ')})` }} aria-hidden="true" />
-}
+const sampleColors = ({ color, by }: LayerStyle) => by?.colors.slice(0, 3).map((entry) => entry.color) ?? [color]
 
-function Legend({ slug, style, name, others }: { slug: string; style: LayerStyle; name: string; others: boolean }) {
+function Legend({ slug, layer: { name, style, shapes }, others }: { slug: string; layer: LayerSummary; others: boolean }) {
   const { color, by } = style
   if (!by) return null
   return (
@@ -33,9 +27,9 @@ function Legend({ slug, style, name, others }: { slug: string; style: LayerStyle
       {by.colors.some(({ label }) => !label) && <small>{by.field}</small>}
       <ul aria-label={t('Legend of {name}', { name })}>
         {by.colors.map((entry) => (
-          <li key={entry.value}><LayerSymbol slug={slug} color={entry.color} style={style} /><span>{entry.label ?? entry.value}</span></li>
+          <li key={entry.value}><LayerSymbol slug={slug} colors={[entry.color]} style={style} shapes={shapes} /><span>{entry.label ?? entry.value}</span></li>
         ))}
-        {others && <li><LayerSymbol slug={slug} color={color} style={style} /><span>Otros valores</span></li>}
+        {others && <li><LayerSymbol slug={slug} colors={[color]} style={style} shapes={shapes} /><span>Otros valores</span></li>}
       </ul>
     </div>
   )
@@ -145,7 +139,7 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
       <LayerRow key={layer.id} name={name} title={
         <label>
           <input type="checkbox" checked={visible} onChange={(event) => onToggle([layer.id], event.currentTarget.checked)} />
-          <Swatch slug={slug} style={layer.style} />
+          <LayerSymbol slug={slug} colors={sampleColors(layer.style)} style={layer.style} shapes={layer.shapes} />
           <span>{name}</span>
         </label>
       } edit={editing && {
@@ -157,7 +151,7 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
           }} />
         ),
       }}>
-        {visible && <Legend slug={slug} style={layer.style} name={name} others={report?.state === 'ready' && report.hasOthers} />}
+        {visible && <Legend slug={slug} layer={layer} others={report?.state === 'ready' && report.hasOthers} />}
         {visible && report?.state === 'loading' && <small role="status">{t('Loading…')}</small>}
         {visible && report?.state === 'error' && (
           <small className="error" role="alert">{report.message} {t('Turn the layer off and on to try again.')}</small>

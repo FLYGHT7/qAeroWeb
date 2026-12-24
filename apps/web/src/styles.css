@@ -105,6 +105,9 @@ select option { background: #24242a; }
 .layer-group > ul { margin: 0 -8px 0 11px; padding-left: 8px; border-left: 1px solid #ffffff2e; }
 .layer-group > .layer-list { padding-left: 16px; }
 .swatch { width: 10px; height: 10px; border-radius: 100%; flex: none; }
+.swatch.line { width: 16px; height: 12px; border-radius: 0; clip-path: polygon(0 75%, 35% 0, 68% 58%, 100% 8%, 100% 36%, 68% 92%, 35% 34%, 8% 100%); }
+.swatch.polygon { width: 14px; height: 12px; border-radius: 0; clip-path: polygon(0 28%, 52% 0, 100% 22%, 86% 100%, 12% 100%); }
+.symbols { display: flex; align-items: center; gap: 3px; flex: none; }
 .symbol { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 100%; flex: none; }
 .symbol.uploaded { width: 22px; height: 22px; padding: 1px; border-radius: 5px; background: #f2f2f4; }
 .symbol.uploaded img { display: block; max-width: 100%; max-height: 100%; }

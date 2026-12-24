@@ -107,7 +107,7 @@ function IconFields({ slug, icons, color, style, onChange }: {
               </optgroup>
             )}
           </select>
-          <LayerSymbol slug={slug} color={color} style={style} />
+          <LayerSymbol slug={slug} colors={[color]} style={style} />
         </span>
         <small>{parameters && !parameters.fill ? t('This icon keeps its own colors.') : t('Add your own SVG icons in Project → Icons.')}</small>
       </label>

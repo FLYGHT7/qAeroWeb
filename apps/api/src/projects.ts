@@ -44,7 +44,7 @@ export async function readProject(db: Database, user: SessionUser | null, slug: 
   )
   if (!project?.access) throw new HttpError(404, 'Project not found.')
   const { rows: layers } = await db.query<LayerSummary>(
-    'SELECT id, name, visible, style, group_id AS "group" FROM layers WHERE project_slug = $1 ORDER BY position, id', [slug],
+    'SELECT id, name, visible, style, shapes, group_id AS "group" FROM layers WHERE project_slug = $1 ORDER BY position, id', [slug],
   )
   const { rows: groups } = await db.query<LayerGroup>('SELECT id, name FROM layer_groups WHERE project_slug = $1 ORDER BY name, id', [slug])
   const { rows: icons } = await db.query<ProjectIcon>('SELECT id, name FROM icons WHERE project_slug = $1 ORDER BY name, id', [slug])

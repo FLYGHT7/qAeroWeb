@@ -147,7 +147,7 @@ test('the catalog lists only accessible projects and says which can be edited', 
   assert.deepEqual(await list(outsider), [])
   const detail = (await viewer.send('GET', '/api/projects/shared')).body
   assert.equal(detail.access, 'view')
-  assert.deepEqual(detail.layers, [{ id: 'area', name: 'Área', visible: true, group: null, style: { color: '#00a2ff', fillOpacity: 0.2, outline: 'none' } }])
+  assert.deepEqual(detail.layers, [{ id: 'area', name: 'Área', visible: true, group: null, shapes: [], style: { color: '#00a2ff', fillOpacity: 0.2, outline: 'none' } }])
 })
 
 test('an editor creates, configures and shares a project', async () => {
