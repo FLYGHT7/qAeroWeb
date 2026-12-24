@@ -3,7 +3,7 @@ import type { RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { customIconId, layerIcons } from '../../../shared/viewer.ts'
 import type { ImportedLayer, ImportResult, LayerStyle, LayerSummary, Outline, ProjectIcon, ViewerProject } from '../../../shared/viewer.ts'
-import { ApiError, deleteLayer, importFile, updateLayer } from './api.ts'
+import { ApiError, importFile, updateLayer } from './api.ts'
 import { ColorFields } from './ColorFields.tsx'
 import { ActionForm, Field } from './forms.tsx'
 import { iconChoices } from './icons.tsx'
@@ -130,7 +130,6 @@ export function LayerEditor({ slug, icons, layer, onOpacity, onSaved }: {
   /** Shows an opacity on the map before it is saved. Without it, the saved one. */
   onOpacity: (layerId: string, opacity?: number) => void; onSaved: (project: ViewerProject) => void
 }) {
-  const [confirming, setConfirming] = useState(false)
   const [choice, setChoice] = useState(layer.style.by)
   const [label, setLabel] = useState(layer.style.label)
   const list = useFields(slug, layer.id, choice !== undefined || label !== undefined)
@@ -173,14 +172,6 @@ export function LayerEditor({ slug, icons, layer, onOpacity, onSaved }: {
         <LabelFields saved={layer.style.label} label={label} list={list} onChange={setLabel} />
         <label className="check"><input type="checkbox" name="visible" defaultChecked={layer.visible} />{t('Visible when the project opens')}</label>
       </ActionForm>
-      {confirming ? (
-        <ActionForm label={t('Delete {name}', { name: layer.name })} submit={t('Delete permanently')} action={async () => {
-          onSaved(await deleteLayer(slug, layer.id))
-        }}>
-          <p>{t('The layer and its data will be deleted for every account. This cannot be undone.')}</p>
-          <button type="button" autoFocus onClick={() => setConfirming(false)}>{t('Cancel')}</button>
-        </ActionForm>
-      ) : <button type="button" onClick={() => setConfirming(true)}>{t('Delete layer')}</button>}
     </div>
   )
 }
