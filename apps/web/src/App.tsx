@@ -17,6 +17,7 @@ import { honduras, NewProjectPanel, ProjectPanel, settingsForm } from './Project
 import type { SaveState } from './ProjectPanels.tsx'
 import { linkedProject, rememberProject } from './project-link.ts'
 import { useIonToken } from './ion.ts'
+import { BasemapControls } from './BasemapControls.tsx'
 import { RulerBar } from './RulerBar.tsx'
 import { search } from './search.ts'
 import { useMediaQuery } from './use-media-query.ts'
@@ -44,7 +45,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   // Saving another view must not move the open map.
   const [initialBounds] = useState(project.bounds)
   const [mode, setMode] = useState<MapMode>('2D')
-  const [basemap, setBasemap] = useState<Basemap>('streets')
+  const [basemap, setBasemap] = useState<Basemap>({ name: 'streets', opacity: 1 })
   const ionToken = useIonToken()
   const [buildings, setBuildings] = useState(false)
   const [basemapError, setBasemapError] = useState('')
@@ -124,10 +125,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
               title={value === '3D' ? t('Tilt and turn with the right button, Ctrl + drag or two fingers') : undefined} onClick={() => setMode(value)}>{value}</button>
           ))}
         </div>
-        <div className="glass control-group" role="group" aria-label={t('Basemap')}>
-          <button type="button" aria-pressed={basemap === 'streets'} onClick={() => setBasemap('streets')}>{t('Streets')}</button>
-          <button type="button" aria-pressed={basemap === 'satellite'} onClick={() => setBasemap('satellite')}>{t('Satellite')}</button>
-        </div>
+        <BasemapControls basemap={basemap} onChange={setBasemap} />
         <div className="glass control-group" role="group" aria-label={t('Zoom and position')}>
           <button type="button" className="icon" aria-label={t('Zoom in')} title={t('Zoom in')} onClick={() => map.current?.zoom('in')}>
             <Plus aria-hidden size={16} />

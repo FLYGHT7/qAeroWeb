@@ -457,6 +457,8 @@ export default function MapView({
         sceneMode: SceneMode.SCENE2D, requestRenderMode: true, maximumRenderTimeChange: Infinity,
       })
       viewer.camera.setView({ destination: Rectangle.fromDegrees(...initialBounds) })
+      // What shows through the basemap. Cesium's own color is blue.
+      viewer.scene.globe.baseColor = Color.WHITE
     } catch (error) {
       console.error(error)
       onMapError(t('The map could not start. Check that WebGL is available.'))
@@ -637,7 +639,7 @@ export default function MapView({
     const viewer = activeViewer.current
     if (!viewer) return
     onBasemapError('')
-    const provider = basemap === 'streets'
+    const provider = basemap.name === 'streets'
       ? new OpenStreetMapImageryProvider({
         url: 'https://tile.openstreetmap.org/',
         // OpenStreetMap requires its credit to be visible on the map.
@@ -661,7 +663,15 @@ export default function MapView({
         viewer.scene.requestRender()
       }
     }
-  }, [basemap, slug, initialBounds, onBasemapError])
+  }, [basemap.name, slug, initialBounds, onBasemapError])
+
+  // Every basemap starts opaque, so this also runs when it changes.
+  useEffect(() => {
+    const viewer = activeViewer.current
+    if (!viewer) return
+    viewer.imageryLayers.get(0).alpha = basemap.opacity
+    viewer.scene.requestRender()
+  }, [basemap, slug, initialBounds])
 
   useEffect(() => {
     current.current = { layers, enabled }

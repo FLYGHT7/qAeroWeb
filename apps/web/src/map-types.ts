@@ -2,7 +2,11 @@ import type { Bounds } from '../../../shared/viewer.ts'
 import type { Properties } from './symbology.ts'
 
 export type MapMode = '2D' | '3D'
-export type Basemap = 'satellite' | 'streets'
+export interface Basemap {
+  name: 'satellite' | 'streets'
+  /** From 0 to 1. What shows through is white. */
+  opacity: number
+}
 
 export type LayerReport =
   | { state: 'loading' }

@@ -218,6 +218,8 @@ export const spanish = {
   '3D buildings': 'Edificios 3D',
   'Refresh': 'Actualizar',
   'Basemap': 'Mapa base',
+  'Basemap opacity': 'Opacidad del mapa base',
+  'Basemap opacity: {value}%': 'Opacidad del mapa base: {value} %',
   'Satellite': 'Satélite',
   'Zoom and position': 'Zoom y posición',
   'Zoom in': 'Acercar',
