@@ -1,4 +1,4 @@
-import { useDeferredValue, useId, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { ChevronDown } from 'lucide-react'
@@ -44,8 +44,10 @@ export interface LayerEditing {
   onOpacity: (layerId: string, opacity?: number) => void
 }
 
-function LayerRow({ name, title, edit, removed, onRemove, saving, children }: {
+function LayerRow({ name, title, edit, choosing, removed, onRemove, saving, children }: {
   name: string; title: ReactNode; edit?: { arrows: ReactNode; editor: ReactNode }; children: ReactNode
+  /** While choosing the layers to delete, there is only the title. */
+  choosing: boolean
   /** It will be deleted on saving the project. */
   removed: boolean; onRemove: (remove: boolean) => void; saving: boolean
 }) {
@@ -56,8 +58,8 @@ function LayerRow({ name, title, edit, removed, onRemove, saving, children }: {
   return (
     <li>
       <div className="layer-title">
-        {removed ? <s>{name}</s> : title}
-        {edit && (removed ? (
+        {removed && !choosing ? <s>{name}</s> : title}
+        {edit && !choosing && (removed ? (
           <button ref={button} type="button" className="restore-layer" aria-label={t('Undo deleting {name}', { name })} aria-describedby={`${id}-removed`}
             aria-disabled={saving} onClick={() => { if (!saving) onRemove(false) }}>{t('Undo')}</button>
         ) : (
@@ -66,11 +68,11 @@ function LayerRow({ name, title, edit, removed, onRemove, saving, children }: {
             <ChevronDown aria-hidden size={16} />
           </button>
         ))}
-        {!removed && edit?.arrows}
+        {!removed && !choosing && edit?.arrows}
       </div>
-      {removed ? <small id={`${id}-removed`}>{t('It will be deleted for every account when you save. That cannot be undone.')}</small> : children}
+      {!choosing && (removed ? <small id={`${id}-removed`}>{t('It will be deleted for every account when you save. That cannot be undone.')}</small> : children)}
       {edit && open !== undefined && (
-        <div id={id} hidden={!open || removed}>
+        <div id={id} hidden={!open || removed || choosing}>
           {edit.editor}
           <button type="button" className="delete-layer" onClick={() => {
             flushSync(() => onRemove(true))
@@ -129,6 +131,12 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
   const { results, total } = find(deferred)
   const [order, setOrder] = useState<{ busy: boolean; error: boolean; text: string }>({ busy: false, error: false, text: '' })
 
+  // One layer is deleted from its own settings.
+  const canChoose = editing !== undefined && layers.length > 1
+  const [chosen, setChosen] = useState(false)
+  const choosing = canChoose && chosen
+  useEffect(() => { if (saving) setChosen(false) }, [saving])
+
   /** `next` is the new order, with `name` in the place `position` of `total`. */
   async function reorder(next: readonly LayerSummary[], name: string, position: number, total: number) {
     if (!editing || order.busy) return
@@ -153,12 +161,17 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
     const { name } = layer
     const report = reports[layer.id]
     const visible = enabled.has(layer.id)
+    const deleting = removed.has(layer.id)
     return (
-      <LayerRow key={layer.id} name={name} removed={removed.has(layer.id)} onRemove={(remove) => onRemove(layer.id, remove)} saving={saving} title={
+      <LayerRow key={layer.id} name={name} choosing={choosing} removed={deleting} onRemove={(remove) => onRemove(layer.id, remove)} saving={saving} title={
         <label>
-          <input type="checkbox" checked={visible} onChange={(event) => onToggle([layer.id], event.currentTarget.checked)} />
+          {choosing ? (
+            <input key="delete" type="checkbox" aria-label={t('Delete {name}', { name })} checked={deleting} onChange={(event) => onRemove(layer.id, event.currentTarget.checked)} />
+          ) : (
+            <input key="show" type="checkbox" checked={visible} onChange={(event) => onToggle([layer.id], event.currentTarget.checked)} />
+          )}
           <LayerSymbol slug={slug} colors={sampleColors(layer.style)} style={layer.style} shapes={layer.shapes} />
-          <span>{name}</span>
+          <span>{choosing && deleting ? <s>{name}</s> : name}</span>
         </label>
       } edit={editing && {
         arrows: arrows(t('Move {name} up', { name }), t('Move {name} down', { name }), place),
@@ -185,22 +198,30 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
     const { id, name } = group
     const ids = members.map((layer) => layer.id).filter((layer) => !removed.has(layer))
     const shown = ids.filter((layer) => enabled.has(layer))
+    const deleting = members.length - ids.length
     const states = shown.map((layer) => reports[layer]?.state)
     return (
       <FoldingGroup key={id} name={name} folded={folded.has(id)} onFold={(next) => onFold(withFold(folded, id, next))} title={
         <>
           <div>
             <label>
-              <input type="checkbox" aria-label={t('Group {name}', { name })} disabled={ids.length === 0} checked={ids.length > 0 && shown.length === ids.length}
-                ref={(input) => { if (input) input.indeterminate = shown.length > 0 && shown.length < ids.length }}
-                onChange={(event) => onToggle(ids, event.currentTarget.checked)} />
-              <span>{name}</span>
+              {choosing ? (
+                <input key="delete" type="checkbox" aria-label={t('Delete group {name}', { name })} checked={ids.length === 0}
+                  ref={(input) => { if (input) input.indeterminate = deleting > 0 && ids.length > 0 }}
+                  onChange={(event) => { for (const layer of members) onRemove(layer.id, event.currentTarget.checked) }} />
+              ) : (
+                <input key="show" type="checkbox" aria-label={t('Group {name}', { name })} disabled={ids.length === 0} checked={ids.length > 0 && shown.length === ids.length}
+                  ref={(input) => { if (input) input.indeterminate = shown.length > 0 && shown.length < ids.length }}
+                  onChange={(event) => onToggle(ids, event.currentTarget.checked)} />
+              )}
+              <span>{ids.length === 0 ? <s>{name}</s> : name}</span>
             </label>
             {/* Folded, its layers cannot say it themselves. */}
             {folded.has(id) && (states.includes('error') ? <small className="error" role="alert">{t('Some layers did not load. Unfold the group to see why.')}</small>
               : states.includes('loading') && <small role="status">{t('Loading…')}</small>)}
+            {folded.has(id) && deleting > 0 && <small>{t('{count} of {total} layers will be deleted when you save.', { count: deleting, total: members.length })}</small>}
           </div>
-          {editing && arrows(t('Move group {name} up', { name }), t('Move group {name} down', { name }), place)}
+          {editing && !choosing && arrows(t('Move group {name} up', { name }), t('Move group {name} down', { name }), place)}
         </>
       }>
         {members.map((layer, index) => row(layer, {
@@ -237,8 +258,14 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
           ))}
         </div>
       )}
-      {editing && layers.length > 1 && !deferred && <small>{t('The first layer in the list is drawn on top of the others.')}</small>}
-      <ul className="layer-list" hidden={deferred !== ''}>
+      {canChoose && !deferred && (
+        <div className="list-actions">
+          <small>{choosing ? t('Tick the layers to delete. They will be deleted for every account when you save. That cannot be undone.')
+            : t('The first layer in the list is drawn on top of the others.')}</small>
+          <button type="button" aria-disabled={saving} onClick={() => { if (!saving) setChosen(!chosen) }}>{choosing ? t('Done') : t('Delete several layers')}</button>
+        </div>
+      )}
+      <ul className={choosing ? 'layer-list choosing' : 'layer-list'} hidden={deferred !== ''}>
         {blocks.map(({ group, layers: members }, index) => {
           const place: Place = {
             index, total: blocks.length,
