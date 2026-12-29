@@ -39,7 +39,9 @@ const managerColumn = `($2 = 'admin' OR ($2 = 'web_editor' AND p.created_by = $1
 
 export async function readProject(db: Database, user: SessionUser | null, slug: string): Promise<ViewerProject> {
   const { rows: [project] } = await db.query<Omit<ViewerProject, 'layers' | 'groups' | 'icons'>>(
-    `SELECT p.slug, p.name, ${accessColumn} AS access, ${managerColumn} AS "canManage", p.public, p.bounds, p.notice FROM projects p WHERE p.slug = $3`,
+    `SELECT p.slug, p.name, ${accessColumn} AS access, ${managerColumn} AS "canManage", p.public, p.bounds,
+       CASE WHEN p.notice_shown OR ${accessColumn} = 'edit' THEN p.notice ELSE '' END AS notice, p.notice_shown AS "noticeShown"
+     FROM projects p WHERE p.slug = $3`,
     [user?.id, user?.role, slug],
   )
   if (!project?.access) throw new HttpError(404, 'Project not found.')
@@ -100,13 +102,16 @@ export function createProjectsRouter(pool: pg.Pool) {
     const name = body.name === undefined ? null : asName(body.name)
     const bounds = body.bounds === undefined ? null : asBounds(body.bounds)
     const notice = body.notice === undefined ? null : asNotice(body.notice)
+    const noticeShown = body.noticeShown === undefined ? null : body.noticeShown
+    if (noticeShown !== null && typeof noticeShown !== 'boolean') throw new HttpError(422, 'Say whether the notice is shown.')
     const open = body.public === undefined ? null : body.public
     if (open !== null && typeof open !== 'boolean') throw new HttpError(422, 'Say whether the project is public.')
-    if (!name && !bounds && notice === null && open === null) throw new HttpError(422, 'Say what you want to change.')
+    if (!name && !bounds && notice === null && noticeShown === null && open === null) throw new HttpError(422, 'Say what you want to change.')
     const { rowCount } = await pool.query(
-      `UPDATE projects p SET name = COALESCE($4, name), bounds = COALESCE($5, bounds), notice = COALESCE($6, notice), public = COALESCE($7, public)
+      `UPDATE projects p SET name = COALESCE($4, name), bounds = COALESCE($5, bounds), notice = COALESCE($6, notice), public = COALESCE($7, public),
+         notice_shown = COALESCE($8, notice_shown)
        WHERE p.slug = $3 AND ($7::boolean IS NULL OR ${managerColumn})`,
-      [user.id, user.role, slug, name, bounds, notice, open],
+      [user.id, user.role, slug, name, bounds, notice, open, noticeShown],
     )
     if (!rowCount) throw new HttpError(403, 'Only an Admin or the project creator can change whether it is public.')
     res.json(await readProject(pool, user, slug))

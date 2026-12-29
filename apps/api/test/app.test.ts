@@ -153,7 +153,7 @@ test('the catalog lists only accessible projects and says which can be edited', 
 test('an editor creates, configures and shares a project', async () => {
   const { editor, outsider } = await cast()
   const created = await editor.send('POST', '/api/projects', { name: ' Aviación Ñandú ', bounds: [-88, 15, -87, 16] })
-  assert.deepEqual(created.body, { slug: 'aviacion-nandu', name: 'Aviación Ñandú', access: 'edit', canManage: true, public: false, bounds: [-88, 15, -87, 16], notice: '', layers: [], groups: [], icons: [] })
+  assert.deepEqual(created.body, { slug: 'aviacion-nandu', name: 'Aviación Ñandú', access: 'edit', canManage: true, public: false, bounds: [-88, 15, -87, 16], notice: '', noticeShown: true, layers: [], groups: [], icons: [] })
   assert.equal((await editor.send('POST', '/api/projects', { name: 'Aviación Ñandú', bounds: [-88, 15, -87, 16] })).body.slug, 'aviacion-nandu-2')
   assert.equal((await editor.send('POST', '/api/projects', { name: '東京', bounds: [139, 35, 140, 36] })).body.slug, 'proyecto')
 
@@ -182,6 +182,26 @@ test('a project shows its notice and can remove it', async () => {
     assert.equal((await editor.send('PATCH', path, { notice })).status, 422, JSON.stringify(notice))
   }
   assert.equal((await editor.send('PATCH', path, { notice: ' ' })).body.notice, '')
+})
+
+test('a hidden notice keeps its text, and only who edits the project gets it', async () => {
+  const { admin, editor, viewer, anonymous } = await cast()
+  const path = '/api/projects/shared'
+  await admin.send('PATCH', path, { notice: 'Not operational.', public: true })
+  const read = async ({ send }: Pick<typeof admin, 'send'>) => {
+    const { notice, noticeShown } = (await send('GET', path)).body
+    return [notice, noticeShown]
+  }
+  assert.deepEqual(await read(viewer), ['Not operational.', true])
+  assert.equal((await editor.send('PATCH', path, { noticeShown: false })).status, 200)
+  for (const account of [admin, editor]) assert.deepEqual(await read(account), ['Not operational.', false])
+  for (const account of [viewer, anonymous]) assert.deepEqual(await read(account), ['', false])
+  // Changing something else does not show it again.
+  assert.equal((await editor.send('PATCH', path, { name: 'Another' })).body.noticeShown, false)
+  for (const noticeShown of [null, 1, 'true']) assert.equal((await editor.send('PATCH', path, { noticeShown })).status, 422, String(noticeShown))
+  assert.equal((await viewer.send('PATCH', path, { noticeShown: true })).status, 403)
+  await editor.send('PATCH', path, { noticeShown: true })
+  assert.deepEqual(await read(viewer), ['Not operational.', true])
 })
 
 test('styles saved before this version keep their outline', async () => {

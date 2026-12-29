@@ -31,7 +31,7 @@ type PanelName = 'layers' | 'project' | 'new' | 'account' | 'admin' | null
 
 /** What the map shows when there is no project to open. */
 const emptyMap: ViewerProject = {
-  slug: '', name: '', access: 'view', canManage: false, public: false, bounds: honduras, notice: '', layers: [], groups: [], icons: [],
+  slug: '', name: '', access: 'view', canManage: false, public: false, bounds: honduras, notice: '', noticeShown: true, layers: [], groups: [], icons: [],
 }
 
 function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, setPicked, removed, onRemove, saving, setSaveState, onSaved, onDeleted }: {
@@ -54,7 +54,8 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   const [opacities, setOpacities] = useState<Readonly<Record<string, number>>>({})
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
   const [reports, setReports] = useState<Record<string, LayerReport>>({})
-  const [noticeOpen, setNoticeOpen] = useState(() => project.notice !== '' && !wasRead(user?.id, project.slug, project.notice))
+  const noticeText = project.noticeShown ? project.notice : ''
+  const [noticeOpen, setNoticeOpen] = useState(() => noticeText !== '' && !wasRead(user?.id, project.slug, noticeText))
   const onLayerReport = useCallback((id: string, report: LayerReport) => {
     setReports((current) => ({ ...current, [id]: report }))
   }, [])
@@ -152,7 +153,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
             </button>
           )}
         </div>
-        {project.notice && (
+        {noticeText && (
           <div className="glass control-group">
             <button type="button" className="icon" aria-label={t('Read the notice')} title={t('Read the notice')} onClick={() => setNoticeOpen(true)}>
               <Info aria-hidden size={16} />
@@ -180,9 +181,9 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
           onSelect={(index) => setPicked({ ...picked, index })}
         />
       )}
-      {noticeOpen && project.notice && (
-        <NoticeDialog project={project.name} notice={project.notice} onClose={() => {
-          markRead(user?.id, project.slug, project.notice)
+      {noticeOpen && noticeText && (
+        <NoticeDialog project={project.name} notice={noticeText} onClose={() => {
+          markRead(user?.id, project.slug, noticeText)
           setNoticeOpen(false)
         }} />
       )}

@@ -156,8 +156,10 @@ export interface ViewerProject extends ProjectSummary {
   canManage: boolean
   /** Anyone can view it without an account. */
   public: boolean
-  /** Shown when the project opens. Empty if there is none. */
+  /** Shown when the project opens. Empty if there is none, or if it is hidden and the account cannot edit. */
   notice: string
+  /** Whether the notice is shown. Its text is kept when it is not. */
+  noticeShown: boolean
   /** In drawing order: the first one is on top. */
   layers: LayerSummary[]
   groups: LayerGroup[]

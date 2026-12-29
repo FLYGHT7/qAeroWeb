@@ -250,6 +250,8 @@ export const spanish = {
   'Longitude {west} to {east}': 'Longitud {west} a {east}',
   'Latitude {south} to {north}': 'Latitud {south} a {north}',
   'Notice on opening': 'Aviso al abrir',
+  'Show the notice': 'Mostrar el aviso',
+  'Uncheck it to hide the notice and keep its text.': 'Desmárcalo para ocultar el aviso y conservar su texto.',
   'Delete “{name}”?': '¿Eliminar «{name}»?',
   'Its layer, the original files and the shared access will be deleted. This cannot be undone.': 'Se borrarán su capa, los archivos originales y los accesos compartidos. No se puede deshacer.',
   'Its {count} layers, the original files and the shared access will be deleted. This cannot be undone.': 'Se borrarán sus {count} capas, los archivos originales y los accesos compartidos. No se puede deshacer.',
