@@ -22,8 +22,8 @@ import type { Basemap, Feature, LayerReport, MapHandle, MapMode, Position } from
 import { drawRuler } from './ruler.ts'
 import { useIonToken } from './ion.ts'
 import { simplify } from './simplify.ts'
-import { colorizer, drawingOf, hasOthers } from './symbology.ts'
-import type { Properties } from './symbology.ts'
+import { colorizer, drawingOf, drawnWith, hasOthers } from './symbology.ts'
+import type { HiddenValues, Properties } from './symbology.ts'
 import { t } from './language.ts'
 
 // Cesium comes with a demo token from its own account, which is never used.
@@ -39,6 +39,10 @@ interface Props {
   opacities: Readonly<Record<string, number>>
   map: RefObject<MapHandle | null>
   enabled: ReadonlySet<string>
+  /** The values turned off in the legend, by layer. */
+  hidden: Readonly<Record<string, HiddenValues>>
+  /** The layers with their labels turned off. */
+  unlabeled: ReadonlySet<string>
   mode: MapMode
   basemap: Basemap
   /** OpenStreetMap buildings, 3D only. */
@@ -430,7 +434,7 @@ function waitForFrame(viewer: CesiumWidget, signal: AbortSignal): Promise<void> 
 }
 
 export default function MapView({
-  slug, initialBounds, layers, opacities, map, enabled, mode, basemap, buildings, selected, ruler, onRulerPoint, comments, onPlace, onStroke, onPickComment, onPick, onLayerReport, onBasemapError, onMapError,
+  slug, initialBounds, layers, opacities, map, enabled, hidden, unlabeled, mode, basemap, buildings, selected, ruler, onRulerPoint, comments, onPlace, onStroke, onPickComment, onPick, onLayerReport, onBasemapError, onMapError,
 }: Props) {
   const ionToken = useIonToken()
   const host = useRef<HTMLDivElement>(null)
@@ -438,6 +442,8 @@ export default function MapView({
   const loaded = useRef(new Map<string, LoadedLayer>())
   const current = useRef({ layers, enabled })
   const trying = useRef(opacities)
+  const turnedOff = useRef(hidden)
+  const withoutLabels = useRef(unlabeled)
   const pending = useRef<AbortController | null>(null)
   const selection = useRef<CustomDataSource | null>(null)
   const rulerMarks = useRef<CustomDataSource | null>(null)
@@ -784,6 +790,7 @@ export default function MapView({
         source.show = current.current.enabled.has(layer.id)
         entry.setOpacity = opacitySetter(source, layer.style.fillOpacity)
         showOpacity(layer.id)
+        showFeatures(layer.id)
         await dataSources.add(source)
         if (stale()) {
           if (!signal.aborted && entry.source) dataSources.remove(entry.source, true)
@@ -825,6 +832,31 @@ export default function MapView({
     for (const { id } of layers) showOpacity(id)
     renderUntilSettled(viewer)
   }, [layers, opacities])
+
+  /** Hides what is turned off: the features of a value, with their outlines and labels, or the labels of the layer. */
+  function showFeatures(id: string) {
+    const style = current.current.layers.find((layer) => layer.id === id)?.style
+    const { source, previous, properties } = loaded.current.get(id) ?? {}
+    if (!style || !properties) return
+    const drawn = drawnWith(style, turnedOff.current[id])
+    const labels = !withoutLabels.current.has(id)
+    for (const entities of [source?.entities, previous?.entities]) {
+      if (!entities) continue
+      // Cesium hears about them all at once.
+      entities.suspendEvents()
+      for (const entity of entities.values) entity.show = drawn(properties[featureIndex(entity)]) && (labels || !entity.label)
+      entities.resumeEvents()
+    }
+  }
+
+  useEffect(() => {
+    const viewer = activeViewer.current
+    if (!viewer) return
+    turnedOff.current = hidden
+    withoutLabels.current = unlabeled
+    for (const id of loaded.current.keys()) showFeatures(id)
+    renderUntilSettled(viewer)
+  }, [hidden, unlabeled])
 
   useEffect(() => {
     const viewer = activeViewer.current

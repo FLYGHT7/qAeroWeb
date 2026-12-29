@@ -1,7 +1,7 @@
 import type { LayerSummary } from '../../../shared/viewer.ts'
 import type { Feature } from './map-types.ts'
-import { titleOf, valueText } from './symbology.ts'
-import type { Properties } from './symbology.ts'
+import { drawnWith, titleOf, valueText } from './symbology.ts'
+import type { HiddenValues, Properties } from './symbology.ts'
 import { t } from './language.ts'
 
 export interface Found {
@@ -17,15 +17,18 @@ const maximumLength = 200
 
 const simple = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
 
-/** Searches the attributes ignoring accents and case. Name matches come first. */
+/** Searches the attributes of what is drawn, ignoring accents and case. Name matches come first. */
 export function search(
   query: string, layers: readonly LayerSummary[], propertiesOf: (layerId: string) => readonly Properties[],
+  hidden: Readonly<Record<string, HiddenValues>>,
 ): { results: Found[]; total: number } {
   const wanted = simple(query)
   if (!wanted) return { results: [], total: 0 }
   const ranks: Found[][] = [[], [], []]
-  for (const { id: layerId } of layers) {
+  for (const { id: layerId, style } of layers) {
+    const drawn = drawnWith(style, hidden[layerId])
     for (const [index, properties] of propertiesOf(layerId).entries()) {
+      if (!drawn(properties)) continue
       const name = titleOf(properties)
       const title = name || t('Feature {number}', { number: index + 1 })
       const feature = { layerId, index, properties }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { colorizer, drawingOf, hasOthers, isLight, proposeColors, titleOf } from '../src/symbology.ts'
+import { colorizer, drawingOf, drawnWith, hasOthers, isLight, proposeColors, titleOf } from '../src/symbology.ts'
 
 test('a layer without an attribute has one color', () => {
   assert.equal(colorizer({ color: '#111111', fillOpacity: 1, outline: 'none' as const })({ zona: 'P' }), '#111111')
@@ -27,6 +27,17 @@ test('the legend mentions other values only when there are some', () => {
   assert.equal(hasOthers(style, [{ radio: 5 }, { radio: '5' }]), false)
   assert.equal(hasOthers(style, [{ radio: 5 }, {}]), true)
   assert.equal(hasOthers({ color: '#000000', fillOpacity: 1, outline: 'none' as const }, [{}]), false)
+})
+
+test('each value of the legend can be turned off, and the ones that are not in it all at once', () => {
+  const style = { color: '#000000', fillOpacity: 1, outline: 'none' as const, by: { field: 'radio', colors: [{ value: '5', color: '#ff00e2' }, { value: '3', color: '#00ff00' }] } }
+  const features = [{ radio: 5 }, { radio: '3' }, { radio: 8 }, {}]
+  const drawn = (field: string, ...values: (string | null)[]) => features.map(drawnWith(style, { field, values: new Set(values) }))
+  assert.deepEqual(features.map(drawnWith(style, undefined)), [true, true, true, true])
+  assert.deepEqual(drawn('radio', '5'), [false, true, true, true])
+  assert.deepEqual(drawn('radio', null), [true, true, false, false])
+  assert.deepEqual(drawn('radio', '5', '3', null), [false, false, false, false])
+  assert.deepEqual(drawn('type', '5', null), [true, true, true, true])
 })
 
 test('proposed colors keep the chosen ones and do not repeat', () => {
