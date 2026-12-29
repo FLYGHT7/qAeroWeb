@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import type pg from 'pg'
-import { maximumCommentText, maximumComments } from '../../../shared/viewer.ts'
+import { maximumCommentText, maximumComments, maximumSketchPoints } from '../../../shared/viewer.ts'
 import type { Comment, CommentGeometry, Position } from '../../../shared/viewer.ts'
 import { requireAccess } from './access.ts'
 import { currentUser } from './auth.ts'
@@ -11,12 +11,13 @@ import { lockProject } from './layers.ts'
 const columns = `c.id, json_build_object('id', u.id, 'name', u.name) AS author, c.text, c.geometry,
   c.created_at AS "createdAt", c.edited_at AS "editedAt"`
 
-function asText(value: unknown): string {
+/** A sketch can go without text. */
+function asText(value: unknown, type: CommentGeometry['type']): string {
   const text = typeof value === 'string' ? value.replace(/\r\n?/g, '\n').trim() : undefined
   if (text === undefined || text.length > maximumCommentText || text.includes('\0') || !text.isWellFormed()) {
     throw new HttpError(422, { key: 'A comment can have up to {maximum} characters.', params: { maximum: maximumCommentText } })
   }
-  if (!text) throw new HttpError(422, 'Write the comment.')
+  if (!text && type === 'Point') throw new HttpError(422, 'Write the comment.')
   return text
 }
 
@@ -31,6 +32,11 @@ function asPosition(value: unknown): Position {
 function asGeometry(value: unknown): CommentGeometry {
   const { type, coordinates } = asRecord(value)
   if (type === 'Point') return { type, coordinates: asPosition(coordinates) }
+  if (type === 'MultiLineString' && Array.isArray(coordinates) && coordinates.length) {
+    const strokes = coordinates as unknown[]
+    const points = strokes.reduce((total: number, stroke) => total + (Array.isArray(stroke) && stroke.length > 1 ? stroke.length : Infinity), 0)
+    if (points <= maximumSketchPoints) return { type, coordinates: strokes.map((stroke) => (stroke as unknown[]).map(asPosition)) }
+  }
   throw new HttpError(422, 'The place of the comment is not valid.')
 }
 
@@ -51,7 +57,7 @@ export function createCommentsRouter(pool: pg.Pool) {
     const slug = await requireAccess(pool, user, req.params.slug, 'comment')
     const body = asRecord(req.body)
     const geometry = asGeometry(body.geometry)
-    const text = asText(body.text)
+    const text = asText(body.text, geometry.type)
     const comment = await inTransaction(pool, async (db) => {
       await lockProject(db, slug)
       const { rows: [{ count }] } = await db.query<{ count: number }>('SELECT count(*)::int AS count FROM comments WHERE project_slug = $1', [slug])
@@ -67,10 +73,10 @@ export function createCommentsRouter(pool: pg.Pool) {
     res.status(201).json(comment)
   })
 
-  /** The comment and who wrote it, if it is still in the project. */
+  /** The comment, who wrote it and its kind, if it is still in the project. */
   async function find(slug: string, id: unknown) {
-    const { rows: [comment] } = await pool.query<{ id: string; author: string }>(
-      'SELECT id, user_id AS author FROM comments WHERE project_slug = $1 AND id = $2', [slug, asUuid(id)],
+    const { rows: [comment] } = await pool.query<{ id: string; author: string; type: CommentGeometry['type'] }>(
+      "SELECT id, user_id AS author, geometry->>'type' AS type FROM comments WHERE project_slug = $1 AND id = $2", [slug, asUuid(id)],
     )
     if (!comment) throw new HttpError(404, 'This comment no longer exists.')
     return comment
@@ -78,11 +84,11 @@ export function createCommentsRouter(pool: pg.Pool) {
 
   router.patch('/:slug/comments/:id', async (req, res) => {
     const user = currentUser(res)
-    const { id, author } = await find(await requireAccess(pool, user, req.params.slug, 'comment'), req.params.id)
+    const { id, author, type } = await find(await requireAccess(pool, user, req.params.slug, 'comment'), req.params.id)
     if (author !== user.id) throw new HttpError(403, 'Only its author can change a comment.')
     const { rows: [comment] } = await pool.query<Comment>(
       `WITH c AS (UPDATE comments SET text = $2, edited_at = now() WHERE id = $1 RETURNING *)
-       SELECT ${columns} FROM c JOIN users u ON u.id = c.user_id`, [id, asText(asRecord(req.body).text)],
+       SELECT ${columns} FROM c JOIN users u ON u.id = c.user_id`, [id, asText(asRecord(req.body).text, type)],
     )
     if (!comment) throw new HttpError(404, 'This comment no longer exists.')
     res.json(comment)

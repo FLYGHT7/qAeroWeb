@@ -149,6 +149,11 @@ select option { background: #24242a; }
 }
 .ruler p { font-variant-numeric: tabular-nums; }
 
+/* The stroke being drawn, until the map has it. */
+.sketch { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.sketch polyline { fill: none; stroke: #17171b; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
+.sketch polyline + polyline { stroke: #fff; stroke-width: 4; }
+
 .panel {
   position: absolute;
   z-index: 3;
@@ -263,6 +268,7 @@ legend { padding: 0 0 6px; font-weight: 600; }
 .comment { display: grid; gap: 3px; width: 100%; padding: 9px 12px; border-radius: 14px; text-align: left; }
 .comment .swatch { display: inline-block; }
 .comment[aria-pressed="true"] small { color: inherit; }
+.comment-authors .check { overflow-wrap: anywhere; }
 .comment-text { white-space: pre-line; overflow-wrap: anywhere; }
 
 .admin-stats {

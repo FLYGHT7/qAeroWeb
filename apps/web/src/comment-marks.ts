@@ -1,4 +1,4 @@
-import { Cartesian2, Cartesian3, Color, HeightReference, LabelStyle, VerticalOrigin } from 'cesium'
+import { Cartesian2, Cartesian3, Color, HeightReference, LabelStyle, PolylineOutlineMaterialProperty, VerticalOrigin } from 'cesium'
 import type { CustomDataSource } from 'cesium'
 import type { Comment, CommentGeometry } from '../../../shared/viewer.ts'
 import { excerpt } from './comments.ts'
@@ -51,10 +51,26 @@ export function drawComments({ entities }: CustomDataSource, { comments, chosen,
   entities.removeAll()
   const add = (id: string, geometry: CommentGeometry, color: string, text: string) => {
     const isChosen = id === chosen || id === draftId
+    const strokes = geometry.type === 'Point' ? [] : geometry.coordinates
+    const place = geometry.type === 'Point' ? geometry.coordinates : strokes[0]?.[0]
+    if (!place) return
+    for (const [index, stroke] of strokes.entries()) {
+      entities.add({
+        id: `${id}:${drawing}:${index}`,
+        polyline: {
+          positions: stroke.map((point) => Cartesian3.fromDegrees(...point)), clampToGround: true, width: isChosen ? 9 : 6,
+          material: new PolylineOutlineMaterialProperty({
+            color: Color.fromCssColorString(color), outlineWidth: isChosen ? 4 : 2,
+            outlineColor: Color.fromCssColorString(isChosen && id !== draftId ? '#ffffff' : '#17171b'),
+          }),
+        },
+      })
+    }
+    if (strokes.length && !text) return
     entities.add({
       id: `${id}:${drawing}`,
-      position: Cartesian3.fromDegrees(...geometry.coordinates),
-      billboard: {
+      position: Cartesian3.fromDegrees(...place),
+      billboard: strokes.length ? undefined : {
         image: drawBubble(color, isChosen), width: 30, height: 30, verticalOrigin: VerticalOrigin.BOTTOM, heightReference: HeightReference.CLAMP_TO_GROUND,
       },
       label: text ? {

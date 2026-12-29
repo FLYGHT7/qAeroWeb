@@ -12,6 +12,7 @@ import type { Bounds, LayerStyle, LayerSummary } from '../../../shared/viewer.ts
 import { getLayer } from './api.ts'
 import { commentOf, drawComments } from './comment-marks.ts'
 import type { CommentMarks } from './comment-marks.ts'
+import { startSketching } from './sketch.ts'
 import { maximumPicks } from './map-types.ts'
 import type { Geometry } from './label-place.ts'
 import { addLabels } from './labels.ts'
@@ -49,6 +50,8 @@ interface Props {
   comments: CommentMarks
   /** Receives the next click, to place a comment. Without it, a click chooses what is under it. */
   onPlace: ((point: Position) => void) | null
+  /** Receives each stroke while sketching. Without it, dragging moves the map. */
+  onStroke: ((stroke: Position[]) => void) | null
   onPickComment: (id: string) => void
   /** Features under the clicked point, from top to bottom. Empty if there are none. */
   onPick: (features: Feature[]) => void
@@ -427,7 +430,7 @@ function waitForFrame(viewer: CesiumWidget, signal: AbortSignal): Promise<void> 
 }
 
 export default function MapView({
-  slug, initialBounds, layers, opacities, map, enabled, mode, basemap, buildings, selected, ruler, onRulerPoint, comments, onPlace, onPickComment, onPick, onLayerReport, onBasemapError, onMapError,
+  slug, initialBounds, layers, opacities, map, enabled, mode, basemap, buildings, selected, ruler, onRulerPoint, comments, onPlace, onStroke, onPickComment, onPick, onLayerReport, onBasemapError, onMapError,
 }: Props) {
   const ionToken = useIonToken()
   const host = useRef<HTMLDivElement>(null)
@@ -441,6 +444,7 @@ export default function MapView({
   const commentMarks = useRef<CustomDataSource | null>(null)
   const pick = useRef(onPick)
   const pickComment = useRef(onPickComment)
+  const sketching = useRef(false)
   const addPoint = useRef<((point: Position) => void) | null>(null)
   /** Ends at once the change between 2D and 3D in progress. */
   const finishChange = useRef<(() => void) | null>(null)
@@ -495,6 +499,7 @@ export default function MapView({
     // Cesium's double click makes the camera track the entity.
     viewer.screenSpaceEventHandler.removeInputAction(ScreenSpaceEventType.LEFT_DOUBLE_CLICK)
     viewer.screenSpaceEventHandler.setInputAction(({ position }: ScreenSpaceEventHandler.PositionedEvent) => {
+      if (sketching.current) return
       if (addPoint.current) {
         const point = groundAt(viewer, position)
         if (point) addPoint.current(point)
@@ -843,7 +848,18 @@ export default function MapView({
     renderUntilSettled(viewer)
   }, [comments, slug, initialBounds])
 
-  const placing = ruler !== null || onPlace !== null
+  useEffect(() => {
+    const viewer = activeViewer.current
+    if (!viewer || !onStroke) return
+    sketching.current = true
+    const stop = startSketching(viewer, (x, y) => groundAt(viewer, new Cartesian2(x, y)), onStroke)
+    return () => {
+      sketching.current = false
+      if (!viewer.isDestroyed()) stop()
+    }
+  }, [onStroke, slug, initialBounds])
+
+  const placing = ruler !== null || onPlace !== null || onStroke !== null
   useEffect(() => {
     const viewer = activeViewer.current
     if (viewer) viewer.canvas.style.cursor = placing ? 'crosshair' : ''

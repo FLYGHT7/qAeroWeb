@@ -1,9 +1,12 @@
-import type { Bounds, Comment, CommentGeometry } from '../../../shared/viewer.ts'
+import { maximumSketchPoints } from '../../../shared/viewer.ts'
+import type { Bounds, Comment, CommentGeometry, Position } from '../../../shared/viewer.ts'
 import { proposeColors } from './symbology.ts'
 
 /** What is being added: first its place on the map and then its text. */
 export type CommentDraft =
   | { step: 'place' }
+  /** `full`: the last stroke did not fit. */
+  | { step: 'sketch'; strokes: Position[][]; full: boolean }
   | { step: 'write'; geometry: CommentGeometry; text: string }
 
 export interface CommentAuthor {
@@ -42,6 +45,18 @@ export function excerpt(text: string): string {
   return lines.length > maximumLines ? `${lines.slice(0, maximumLines).join('\n')}…` : lines.join('\n')
 }
 
-export function boundsOfComment({ coordinates: [longitude, latitude] }: CommentGeometry): Bounds {
-  return [longitude, latitude, longitude, latitude]
+export function boundsOfComment({ type, coordinates }: CommentGeometry): Bounds {
+  const points = type === 'Point' ? [coordinates] : coordinates.flat()
+  const [longitudes, latitudes] = [0, 1].map((axis) => points.map((point) => point[axis]))
+  return [Math.min(...longitudes), Math.min(...latitudes), Math.max(...longitudes), Math.max(...latitudes)]
+}
+
+/** About ten centimeters. */
+const round = (degrees: number) => Math.round(degrees * 1e6) / 1e6
+
+/** Adds a stroke, unless the sketch would have too many points. */
+export function addStroke(draft: CommentDraft | null, stroke: readonly Position[]): CommentDraft | null {
+  if (draft?.step !== 'sketch') return draft
+  const strokes = [...draft.strokes, stroke.map(([longitude, latitude]): Position => [round(longitude), round(latitude)])]
+  return strokes.flat().length > maximumSketchPoints ? { ...draft, full: true } : { step: 'sketch', strokes, full: false }
 }

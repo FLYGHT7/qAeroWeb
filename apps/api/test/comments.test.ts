@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, beforeEach, test } from 'node:test'
 import type pg from 'pg'
-import { maximumComments } from '../../../shared/viewer.ts'
+import { maximumComments, maximumSketchPoints } from '../../../shared/viewer.ts'
 import { addProject, freshDatabase, grant, startApi } from './support.ts'
 
 let pool: pg.Pool
@@ -89,4 +89,20 @@ test('comments without text, too long, out of the world or too many are refused'
   )
   assert.equal((await ana.send('POST', path, { geometry, text: 'One more' })).status, 422)
   assert.equal((await ana.send('GET', path)).body.length, maximumComments)
+})
+
+test('a sketch is a comment whose text is optional', async () => {
+  const { ana } = await cast()
+  const line = (points: number) => Array.from({ length: points }, (_, index) => [-179.123456 + index / 1e6, -89.123456])
+  const sketch = (coordinates: unknown) => ({ geometry: { type: 'MultiLineString', coordinates }, text: '' })
+  const saved = await ana.send('POST', path, sketch([line(2), line(3)]))
+  assert.deepEqual([saved.status, saved.body.text, saved.body.geometry.coordinates], [201, '', [line(2), line(3)]])
+  assert.equal((await ana.send('PATCH', `${path}/${saved.body.id}`, { text: 'Runway' })).body.text, 'Runway')
+  assert.equal((await ana.send('PATCH', `${path}/${saved.body.id}`, { text: ' ' })).body.text, '')
+  // The largest one fits in a request, with the longest text.
+  const largest = { ...sketch([line(maximumSketchPoints / 2), line(maximumSketchPoints / 2)]), text: '水'.repeat(2000) }
+  assert.equal((await ana.send('POST', path, largest)).status, 201)
+  for (const strokes of [undefined, [], [[]], [line(1)], [line(2), 5], [line(maximumSketchPoints), line(2)], [[[0, 0], [0, 91]]]]) {
+    assert.equal((await ana.send('POST', path, sketch(strokes))).status, 422, JSON.stringify(strokes)?.slice(0, 60))
+  }
 })

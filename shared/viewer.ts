@@ -176,12 +176,18 @@ export const maximumCommentText = 2000
 /** Comments in a project. */
 export const maximumComments = 1000
 
-/** Where a comment is. */
-export type CommentGeometry = { type: 'Point'; coordinates: Position }
+/** Points in all the strokes of a sketch. */
+export const maximumSketchPoints = 1000
+
+/** Where a comment is: a place, or the strokes of a sketch. */
+export type CommentGeometry =
+  | { type: 'Point'; coordinates: Position }
+  | { type: 'MultiLineString'; coordinates: Position[][] }
 
 export interface Comment {
   id: string
   author: { id: string; name: string }
+  /** It can only be empty in a sketch. */
   text: string
   geometry: CommentGeometry
   createdAt: string

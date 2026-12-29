@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useS
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { flushSync } from 'react-dom'
 import { isEditorRole } from '../../../shared/viewer.ts'
-import type { Comment, ImportResult, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
+import type { Comment, CommentGeometry, ImportResult, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
 import { ArrowDownToDot, Building2, Check, CircleUser, FolderPlus, Info, Layers, LogIn, MessageSquare, Minus, Plus, RotateCcw, Ruler, Save, Shield, SlidersHorizontal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { AccountPanel, FinishLogin, Login } from './AccountPanels.tsx'
@@ -11,7 +11,7 @@ import { ApiError, deleteLayers, getProject, getSession, listProjects, watchSess
 import { forgetNotices, markRead, NoticeDialog, wasRead } from './NoticeDialog.tsx'
 import { CommentBar } from './CommentBar.tsx'
 import { CommentsPanel } from './CommentsPanel.tsx'
-import { authorsOf, boundsOfComment } from './comments.ts'
+import { addStroke, authorsOf, boundsOfComment } from './comments.ts'
 import type { CommentDraft } from './comments.ts'
 import { useComments } from './use-comments.ts'
 import { FeaturePanel } from './FeaturePanel.tsx'
@@ -73,15 +73,21 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   const { comments: list, error: commentsError, load: loadComments } = useComments(project.slug, canComment)
   const [draft, setDraft] = useState<CommentDraft | null>(null)
   const [chosenComment, setChosenComment] = useState<string | null>(null)
+  const [hiddenAuthors, setHiddenAuthors] = useState<ReadonlySet<string>>(new Set())
+  const authors = useMemo(() => authorsOf(list), [list])
   const comments = useMemo(() => {
-    const colors = new Map(authorsOf(list).map(({ id, color }) => [id, color]))
-    return list.map((comment) => ({ ...comment, color: colors.get(comment.author.id)! }))
-  }, [list])
-  const placed = draft?.step === 'write' ? draft.geometry : null
+    const colors = new Map(authors.map(({ id, color }) => [id, color]))
+    return list.filter(({ author }) => !hiddenAuthors.has(author.id)).map((comment) => ({ ...comment, color: colors.get(comment.author.id)! }))
+  }, [list, authors, hiddenAuthors])
+  const placed = useMemo((): CommentGeometry | null =>
+    draft?.step === 'write' ? draft.geometry : draft?.step === 'sketch' ? { type: 'MultiLineString', coordinates: draft.strokes } : null, [draft])
   const commentMarks = useMemo(() => ({ comments, chosen: chosenComment, draft: placed }), [comments, chosenComment, placed])
   const placing = draft !== null && draft.step !== 'write'
   const placeComment = useCallback((point: Position) => setDraft({ step: 'write', geometry: { type: 'Point', coordinates: point }, text: '' }), [])
+  const sketchStroke = useCallback((stroke: Position[]) => setDraft((current) => addStroke(current, stroke)), [])
   const cancelComment = useCallback(() => setDraft(null), [])
+  /** Each author is like a layer: it can be turned off. */
+  const showAuthor = (id: string, show: boolean) => setHiddenAuthors((current) => new Set(show ? [...current].filter((other) => other !== id) : [...current, id]))
   const onPickComment = useCallback((id: string) => {
     setPicked(null)
     setChosenComment(id)
@@ -141,7 +147,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
           buildings={buildings}
           selected={picked ? picked.features[picked.index] : null} onPick={onPick}
           ruler={ruler} onRulerPoint={addPoint}
-          comments={commentMarks} onPlace={draft?.step === 'place' ? placeComment : null} onPickComment={onPickComment}
+          comments={commentMarks} onPlace={draft?.step === 'place' ? placeComment : null} onStroke={draft?.step === 'sketch' ? sketchStroke : null} onPickComment={onPickComment}
           onLayerReport={onLayerReport} onBasemapError={setBasemapError} onMapError={setMapError}
         />
       </Suspense>
@@ -213,12 +219,13 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
       {panel === 'comments' && canComment && !(narrow && placing) && (
         <CommentsPanel
           slug={project.slug} userId={user.id} canDeleteAll={project.access === 'edit'} comments={comments} error={commentsError} onReload={loadComments}
-          draft={draft} onDraft={setDraft} onStart={() => { setRuler(null); closeFeature(); setDraft({ step: 'place' }) }}
+          authors={authors} hidden={hiddenAuthors} onShowAuthor={showAuthor}
+          draft={draft} onDraft={setDraft} onStart={(next) => { setRuler(null); closeFeature(); showAuthor(user.id, true); setDraft(next) }}
           chosen={chosenComment} onChoose={({ id, geometry }: Comment) => { setChosenComment(id); map.current?.goTo(boundsOfComment(geometry)) }}
           onClose={() => { if (placing) cancelComment(); setPanel(null) }}
         />
       )}
-      {placing && <CommentBar onCenter={() => { if (map.current) placeComment(map.current.center()) }} onCancel={cancelComment} />}
+      {placing && <CommentBar draft={draft} onDraft={setDraft} onCenter={() => { if (map.current) placeComment(map.current.center()) }} onCancel={cancelComment} />}
       {picked && (
         <FeaturePanel
           picked={picked} layers={project.layers} onClose={closeFeature}
