@@ -162,7 +162,10 @@ select option { background: #24242a; }
   border-radius: 24px;
   overflow: hidden;
 }
-#feature { left: 8px; right: auto; }
+/* The Layers panel has its own side. The other panels and the feature share the opposite one. */
+#layers, .layers-right .panel:not(#layers) { left: 8px; right: auto; }
+.layers-right #layers { left: auto; right: 8px; }
+.with-feature .panel:not(#feature, #layers) { display: none; }
 #admin { width: min(620px, calc(100% - 16px)); }
 /* It gets the focus when a feature is clicked, but it is not a control. */
 .panel:focus { outline: none; }
@@ -174,7 +177,7 @@ select option { background: #24242a; }
   padding: 8px 8px 8px 15px;
   border-bottom: 1px solid #ffffff22;
 }
-.panel > header h2 { min-width: 0; overflow-wrap: anywhere; }
+.panel > header h2 { min-width: 0; margin-right: auto; overflow-wrap: anywhere; }
 .panel > header button { flex: none; }
 .panel-body { display: grid; gap: 16px; padding: 15px; overflow-y: auto; line-height: 1.45; }
 .panel section { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid #ffffff22; }
@@ -338,12 +341,13 @@ code { font-family: ui-monospace, monospace; user-select: all; }
 /* As in arcgis_qOLS, panels are docked from 1100 px up. Below that, one at a time goes over the map. */
 @media (min-width: 1100px) {
   .panel { bottom: 8px; }
-  .with-panel { --map-right: 356px; }
-  .with-admin { --map-right: 636px; }
-  .with-feature { --map-left: 356px; }
+  .with-left { --map-left: 356px; }
+  .with-right { --map-right: 356px; }
+  .with-admin.with-left { --map-left: 636px; }
+  .with-admin.with-right { --map-right: 636px; }
 }
 @media (max-width: 1099px) {
-  .with-feature .panel:not(#feature) { display: none; }
+  .with-feature #layers { display: none; }
   /* The map credits must stay visible. */
   .panel { max-height: calc(100% - 112px); }
   .tool span { display: none; }
@@ -359,7 +363,7 @@ code { font-family: ui-monospace, monospace; user-select: all; }
   #feature { top: auto; bottom: 40px; width: calc(100% - 16px); max-height: 50%; }
 }
 @media (max-width: 420px) {
-  .admin-shortcut { display: none; }
+  .admin-shortcut, .move-panel { display: none; }
   .map-controls { gap: 4px; }
   .map-controls button:not(.icon) { padding-inline: 8px; }
 }

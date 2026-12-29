@@ -1,13 +1,14 @@
 import { useDeferredValue, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { ChevronDown, Tag } from 'lucide-react'
+import { ChevronDown, PanelLeft, PanelRight, Tag } from 'lucide-react'
 import type { ImportResult, LayerGroup, LayerStyle, LayerSummary, ViewerProject } from '../../../shared/viewer.ts'
 import { orderLayers } from './api.ts'
 import { messageOf, Panel } from './forms.tsx'
 import { blocksOf, moved } from './layer-groups.ts'
 import { ImportForm, LayerEditor } from './LayerForms.tsx'
 import { LayerSymbol } from './LayerSymbol.tsx'
+import type { Side } from './layers-side.ts'
 import type { Feature, LayerReport, MapHandle } from './map-types.ts'
 import { maximumResults } from './search.ts'
 import type { search } from './search.ts'
@@ -125,7 +126,7 @@ function withFold(current: ReadonlySet<string>, id: string, folded: boolean): Re
 /** The place of an entry among the `total` ones it can change places with: those of its group or, without one, the whole list. */
 interface Place { index: number; total: number; move: (step: -1 | 1) => void }
 
-export function LayersPanel({ project, editing, enabled, reports, showMetrics, find, folded, onFold, onToggle, hidden, onToggleValue, unlabeled, onLabels, onFound, onClose, removed, onRemove, saving }: {
+export function LayersPanel({ project, editing, enabled, reports, showMetrics, find, folded, onFold, onToggle, hidden, onToggleValue, unlabeled, onLabels, onFound, side, onSide, onClose, removed, onRemove, saving }: {
   project: ViewerProject; editing?: LayerEditing; enabled: ReadonlySet<string>; reports: Readonly<Record<string, LayerReport>>
   /** Load sizes and times, for measuring the viewer. */
   showMetrics: boolean
@@ -134,6 +135,7 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
   /** The ids of the folded groups. */
   folded: ReadonlySet<string>; onFold: (folded: ReadonlySet<string>) => void
   onToggle: (ids: readonly string[], checked: boolean) => void; onClose: () => void
+  side: Side; onSide: (side: Side) => void
   /** The values turned off in the legend, by layer. */
   hidden: Readonly<Record<string, HiddenValues>>
   onToggleValue: (layerId: string, field: string, value: string | null, checked: boolean) => void
@@ -255,8 +257,14 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
     )
   }
 
+  const moveLabel = side === 'left' ? t('Move the panel to the right') : t('Move the panel to the left')
+  const MoveIcon = side === 'left' ? PanelRight : PanelLeft
   return (
-    <Panel id="layers" title={t('Layers')} onClose={onClose}>
+    <Panel id="layers" title={t('Layers')} onClose={onClose} action={
+      <button type="button" className="icon move-panel" aria-label={moveLabel} title={moveLabel} onClick={() => onSide(side === 'left' ? 'right' : 'left')}>
+        <MoveIcon aria-hidden size={16} />
+      </button>
+    }>
       {editing && <ImportForm project={project} map={editing.map} onImported={editing.onImported} />}
       {layers.length === 0 ? <p>{t('This project has no layers yet.')}</p> : (
         <div className="field">

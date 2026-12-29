@@ -75,6 +75,8 @@ export const spanish = {
   'One moment…': 'Un momento…',
   'Email': 'Correo',
   'Close': 'Cerrar',
+  'Move the panel to the right': 'Mover el panel a la derecha',
+  'Move the panel to the left': 'Mover el panel a la izquierda',
   'Each person sees it once per session and can read it again from the map. Leave it empty if you do not need one.': 'Cada persona lo ve una vez por sesión y puede releerlo en el mapa. Déjalo vacío si no hace falta.',
   'It will open with the current map view. You can change it later.': 'Se abrirá con la vista actual del mapa. Puedes cambiarla después.',
   'View captured. Save the project to apply it.': 'Vista tomada. Guarda el proyecto para aplicarla.',

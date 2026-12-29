@@ -12,6 +12,8 @@ import { FeaturePanel } from './FeaturePanel.tsx'
 import type { Picked } from './FeaturePanel.tsx'
 import { messageOf } from './forms.tsx'
 import { LayersPanel } from './LayersPanel.tsx'
+import { savedSide, saveSide } from './layers-side.ts'
+import type { Side } from './layers-side.ts'
 import type { Basemap, Feature, LayerReport, MapHandle, MapMode, Position } from './map-types.ts'
 import { honduras, NewProjectPanel, ProjectPanel, settingsForm } from './ProjectPanels.tsx'
 import type { SaveState } from './ProjectPanels.tsx'
@@ -36,8 +38,9 @@ const emptyMap: ViewerProject = {
   slug: '', name: '', access: 'view', canManage: false, public: false, bounds: honduras, notice: '', layers: [], groups: [], icons: [],
 }
 
-function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, setPicked, removed, onRemove, saving, setSaveState, onSaved, onDeleted }: {
+function ProjectMap({ project, hint = '', user, panel, setPanel, side, onSide, map, picked, setPicked, removed, onRemove, saving, setSaveState, onSaved, onDeleted }: {
   project: ViewerProject; hint?: string; user: SessionUser | null; panel: PanelName; setPanel: (panel: PanelName) => void
+  side: Side; onSide: (side: Side) => void
   map: RefObject<MapHandle | null>; picked: Picked | null; setPicked: (picked: Picked | null) => void
   /** The layers that will be deleted on saving the project. */
   removed: ReadonlySet<string>; onRemove: (layerId: string, remove: boolean) => void
@@ -189,7 +192,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
           project={project} editing={user && project.access === 'edit' ? { map, onSaved, onImported: imported, onOpacity: tryOpacity } : undefined}
           enabled={enabled} reports={reports} showMetrics={user?.role === 'admin'}
           find={find} onFound={(feature) => { setPicked({ features: [feature], index: 0 }); map.current?.goToFeature(feature) }}
-          folded={folded} onFold={setFolded} onToggle={toggle} hidden={hidden} onToggleValue={toggleValue} unlabeled={unlabeled} onLabels={showLabels} onClose={() => setPanel(null)}
+          folded={folded} onFold={setFolded} onToggle={toggle} hidden={hidden} onToggleValue={toggleValue} unlabeled={unlabeled} onLabels={showLabels} side={side} onSide={onSide} onClose={() => setPanel(null)}
           removed={removed} onRemove={remove} saving={saving}
         />
       )}
@@ -223,6 +226,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
   const narrow = useMediaQuery('(max-width: 1099px)')
   // On narrow screens the panel covers the map: it only opens on request.
   const [panel, setPanel] = useState<PanelName>(() => narrow ? null : 'layers')
+  const [side, setSide] = useState(savedSide)
   const [picked, setPicked] = useState<Picked | null>(null)
   const [saveState, setSaveState] = useState<SaveState>('clean')
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
@@ -332,8 +336,13 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
     setPanel(null)
   }
 
-  // On narrow screens the feature takes the panel's place, and the panel returns when it closes.
-  const covered = narrow && picked !== null
+  function moveLayers(next: Side) {
+    setSide(next)
+    saveSide(next)
+  }
+
+  // The feature goes opposite the layers and takes the place of a panel that was there. On narrow screens, of any panel. It returns when the feature closes.
+  const covered = picked !== null && (narrow || (panel !== null && panel !== 'layers'))
   const open = covered ? null : panel
   function toggle(name: PanelName) {
     if (covered) setPicked(null)
@@ -349,8 +358,11 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
   const SaveIcon = !edited && saveState === 'saved' ? Check : Save
   const shown = project?.slug === slug && !error ? project : null
   const empty = nothingToOpen && !error
-  const dock = panel === 'admin' ? 'with-admin' : panel && !(empty && panel === 'layers') && 'with-panel'
-  const layout = ['viewer', dock, picked && 'with-feature'].filter(Boolean).join(' ')
+  const opposite = side === 'left' ? 'right' : 'left'
+  const layout = [
+    'viewer', `layers-${side}`, panel === 'layers' && !empty && `with-${side}`, (picked || (panel && panel !== 'layers')) && `with-${opposite}`,
+    open === 'admin' && 'with-admin', picked && 'with-feature',
+  ].filter(Boolean).join(' ')
 
   return (
     <main className={layout}>
@@ -403,12 +415,12 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
         </div>
       ) : shown ? (
         <ProjectMap
-          key={shown.slug} project={shown} user={user} panel={panel} setPanel={setPanel} map={map}
+          key={shown.slug} project={shown} user={user} panel={panel} setPanel={setPanel} side={side} onSide={moveLayers} map={map}
           picked={picked} setPicked={setPicked} removed={removed} onRemove={remove} saving={saveState === 'saving'} setSaveState={setSaveState} onSaved={saved} onDeleted={deleted}
         />
       ) : empty ? (
         <ProjectMap
-          key="" project={emptyMap} user={user} panel={null} setPanel={setPanel} map={map}
+          key="" project={emptyMap} user={user} panel={null} setPanel={setPanel} side={side} onSide={moveLayers} map={map}
           picked={picked} setPicked={setPicked} removed={removed} onRemove={remove} saving={saveState === 'saving'} setSaveState={setSaveState} onSaved={saved} onDeleted={deleted}
           hint={!user ? t('Open the link of a map, or sign in to see yours.')
             : canCreate ? t('You have no projects yet. Create the first one with New.') : t('No projects have been shared with you yet.')}

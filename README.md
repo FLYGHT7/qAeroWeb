@@ -51,6 +51,10 @@ npm run admin:create
 - **`VIEWER_SECRET_KEY`** encrypts the two-step secrets. Keep it apart from the backups: if it is lost, every account has to set up verification again.
 - **Sessions** last 8 hours. Deactivating an account or resetting its password ends them.
 
+## Panels
+
+**Layers** opens on the left. The button beside **Close** moves it to the other side, and the browser remembers the choice. The other panels and the chosen feature open on the opposite side.
+
 ## Language
 
 The viewer opens in English. The **ES** button changes it to Spanish, and the browser remembers the choice. Project names, layer names, attributes and notices are data and are shown as they were written.
