@@ -244,17 +244,47 @@ test('a demoted editor can only view, and does not regain editing when promoted 
   // A promotion requires signing in again.
   assert.equal((await editor.send('GET', '/api/projects/shared')).status, 401)
   await api.signIn(editor.send, editor.email)
-  assert.equal((await editor.send('GET', '/api/projects/shared')).body.access, 'view')
+  assert.equal((await editor.send('GET', '/api/projects/shared')).body.access, 'comment')
 })
 
-test('an editor can share with another editor, who only views that project', async () => {
+test('a Commentator views like a Viewer and can comment on what is shared with them', async () => {
+  const { admin, editor, viewer } = await cast()
+  const invited = await admin.send('POST', '/api/users', { email: 'invited@visor.test', role: 'commentator' })
+  assert.deepEqual([invited.status, invited.body.role], [201, 'commentator'])
+  const person = await api.account('commentator', 'person@visor.test')
+  const shared = '/api/projects/shared'
+  const accessOf = async ({ send }: typeof admin) => (await send('GET', shared)).body.access
+  assert.equal((await person.send('GET', shared)).status, 404)
+
+  // In a public project that was not shared with them, they are like anyone else.
+  await admin.send('PATCH', shared, { public: true })
+  assert.equal(await accessOf(person), 'view')
+  await admin.send('PATCH', shared, { public: false })
+  assert.equal((await editor.send('POST', `${shared}/access`, { email: person.email, access: 'view' })).status, 200)
+  assert.deepEqual([await accessOf(person), await accessOf(viewer), await accessOf(editor)], ['comment', 'view', 'edit'])
+  assert.equal((await person.send('PATCH', shared, { name: 'No' })).status, 403)
+  assert.equal((await person.send('POST', '/api/projects', { name: 'Mine', bounds: [-88, 15, -87, 16] })).status, 403)
+  assert.equal((await admin.send('POST', `${shared}/access`, { email: person.email, access: 'edit' })).status, 404)
+
+  // Two-step verification is optional, as for a Viewer, and changing between both roles keeps the session.
+  assert.deepEqual((await person.send('GET', '/api/auth/session')).body.user.pending, null)
+  assert.equal((await person.send('GET', '/api/auth/two-factor')).body.required, false)
+  await admin.send('PATCH', `/api/users/${viewer.id}`, { role: 'commentator' })
+  assert.equal(await accessOf(viewer), 'comment')
+  await admin.send('PATCH', `/api/users/${viewer.id}`, { role: 'web_editor' })
+  assert.equal((await viewer.send('GET', shared)).status, 401)
+  await admin.send('PATCH', `/api/users/${editor.id}`, { role: 'commentator' })
+  assert.equal(await accessOf(editor), 'comment')
+})
+
+test('an editor can share with another editor, who only views and comments on that project', async () => {
   const { admin, editor } = await cast()
   const guest = await api.account('web_editor', 'guest@visor.test')
   const access = '/api/projects/shared/access'
   assert.equal((await guest.send('GET', '/api/projects/shared')).status, 404)
   assert.equal((await editor.send('POST', access, { email: guest.email, access: 'view' })).status, 200)
   const { body: project } = await guest.send('GET', '/api/projects/shared')
-  assert.deepEqual([project.access, project.canManage], ['view', false])
+  assert.deepEqual([project.access, project.canManage], ['comment', false])
   assert.equal((await guest.send('PATCH', '/api/projects/shared', { name: 'Change' })).status, 403)
   assert.equal((await guest.send('DELETE', '/api/projects/shared')).status, 403)
   assert.equal((await guest.send('POST', access, { email: 'outsider@visor.test', access: 'view' })).status, 403)

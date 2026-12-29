@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { Router } from 'express'
 import type pg from 'pg'
+import { isEditorRole } from '../../../shared/viewer.ts'
 import type { Account, AdminOverview, Role } from '../../../shared/viewer.ts'
 import { currentUser } from './auth.ts'
 import { inTransaction } from './db.ts'
@@ -12,7 +13,7 @@ const columns = `id, name, email, role, active, requested,
   totp_secret IS NOT NULL AS "twoFactor", two_factor_required AS "requireTwoFactor"`
 
 function asRole(value: unknown): Role {
-  if (value === 'admin' || value === 'web_editor' || value === 'viewer') return value
+  if (value === 'admin' || value === 'web_editor' || value === 'commentator' || value === 'viewer') return value
   throw new HttpError(422, 'The role is not valid.')
 }
 
@@ -110,11 +111,11 @@ export function createUsersRouter(pool: pg.Pool) {
          WHERE id = $1 RETURNING ${columns}`,
         [id, role, active, password, !ownAccount, temporaryPassword ? 'unused' : null, requireTwoFactor],
       )
-      if (changed.role === 'viewer') {
+      if (!isEditorRole(changed.role)) {
         await db.query("UPDATE project_access SET access = 'view' WHERE user_id = $1", [id])
       }
       // A promotion requires signing in again: the new role needs more checks than the old one.
-      const promoted = changed.role !== current.role && (changed.role === 'admin' || current.role === 'viewer')
+      const promoted = changed.role !== current.role && isEditorRole(changed.role) && (changed.role === 'admin' || !isEditorRole(current.role))
       const needsEnrollment = !current.requireTwoFactor && changed.requireTwoFactor && !changed.twoFactor
       if (active === false || password || resetTwoFactor || promoted || needsEnrollment) {
         await db.query('DELETE FROM sessions WHERE user_id = $1', [id])

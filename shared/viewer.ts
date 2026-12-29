@@ -1,6 +1,10 @@
 export type Bounds = [west: number, south: number, east: number, north: number]
-export type Role = 'admin' | 'web_editor' | 'viewer'
-export type Access = 'view' | 'edit'
+export type Role = 'admin' | 'web_editor' | 'commentator' | 'viewer'
+/** What an account can do in a project. Each one includes the ones before it. */
+export const accessLevels = ['view', 'comment', 'edit'] as const
+export type Access = typeof accessLevels[number]
+/** The roles that change projects always need two-step verification. */
+export const isEditorRole = (role: Role) => role === 'admin' || role === 'web_editor'
 
 export interface SessionUser {
   id: string
@@ -16,7 +20,7 @@ export interface Account extends Omit<SessionUser, 'pending'> {
   /** An account awaiting migration from the previous signup flow. */
   requested: boolean
   twoFactor: boolean
-  /** An Admin requires two-step verification even when this account is a Viewer. */
+  /** An Admin requires two-step verification even when the role does not. */
   requireTwoFactor: boolean
 }
 
@@ -49,7 +53,8 @@ export interface ProjectMember {
   id: string
   name: string
   email: string
-  access: Access
+  /** What it was given. Whether a shared project can be commented on depends on the role. */
+  access: Exclude<Access, 'comment'>
 }
 
 export const outlines = ['none', 'solid', 'dashed'] as const

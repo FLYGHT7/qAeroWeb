@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { flushSync } from 'react-dom'
+import { isEditorRole } from '../../../shared/viewer.ts'
 import type { ImportResult, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
 import { ArrowDownToDot, Building2, Check, CircleUser, FolderPlus, Info, Layers, LogIn, Minus, Plus, RotateCcw, Ruler, Save, Shield, SlidersHorizontal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -214,7 +215,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
   const map = useRef<MapHandle | null>(null)
   const openSlug = useRef(slug)
   const signedIn = user !== null
-  const canCreate = user !== null && user.role !== 'viewer'
+  const canCreate = user !== null && isEditorRole(user.role)
 
   useEffect(() => {
     const abort = new AbortController()

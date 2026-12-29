@@ -149,7 +149,7 @@ export function createProjectsRouter(pool: pg.Pool) {
     if (access !== 'view' && access !== 'edit') throw new HttpError(422, 'Choose a valid access level.')
     if (access === 'edit' && user.role !== 'admin') throw new HttpError(403, 'Only an Admin can assign editors.')
     // A WebEditor can view other people's projects. Editing is still only for that role.
-    const roles = access === 'edit' ? ['web_editor'] : ['web_editor', 'viewer']
+    const roles = access === 'edit' ? ['web_editor'] : ['web_editor', 'commentator', 'viewer']
     const member = await inTransaction(pool, async (db) => {
       const { rows: [account] } = await db.query<Omit<ProjectMember, 'access'>>(
         'SELECT id, name, email FROM users WHERE email = $1 AND role = ANY($2) AND active FOR SHARE', [email, roles],

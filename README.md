@@ -39,6 +39,7 @@ npm run admin:create
 | --- | --- | --- |
 | No account | Opens public projects from their link. | No. |
 | Viewer | Views the projects shared with them, and opens public projects from their link. | No. |
+| Commentator | The same as a Viewer, and comments on the projects shared with them. | No. |
 | WebEditor | Also creates projects, and edits their own and the ones an Admin assigns. | Gives and removes view access by email. |
 | Admin | Views and edits all of them. | Gives view access to any account and edit access to WebEditor accounts. |
 

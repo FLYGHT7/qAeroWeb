@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import type { Response } from 'express'
 import type pg from 'pg'
+import { isEditorRole } from '../../../shared/viewer.ts'
 import type { TwoFactorSetup, TwoFactorStatus } from '../../../shared/viewer.ts'
 import { currentUser } from './auth.ts'
 import { inTransaction } from './db.ts'
@@ -35,7 +36,7 @@ export function createTwoFactorRouter(pool: pg.Pool, vault: Vault) {
 
   router.get('/', async (_req, res) => {
     const { rows: [status] } = await pool.query<TwoFactorStatus>(
-      `SELECT totp_secret IS NOT NULL AS enabled, (two_factor_required OR role <> 'viewer') AS required,
+      `SELECT totp_secret IS NOT NULL AS enabled, (two_factor_required OR role IN ('admin', 'web_editor')) AS required,
          (SELECT count(*)::int FROM recovery_codes WHERE user_id = users.id) AS "recoveryCodes"
        FROM users WHERE id = $1`,
       [currentUser(res).id],
@@ -79,11 +80,11 @@ export function createTwoFactorRouter(pool: pg.Pool, vault: Vault) {
 
   router.post('/disable', async (req, res) => {
     const { id, role } = currentUser(res)
-    if (role !== 'viewer') throw new HttpError(403, 'Your role requires two-step verification.')
+    if (isEditorRole(role)) throw new HttpError(403, 'Your role requires two-step verification.')
     await confirmPassword(res, asRecord(req.body).password)
     await inTransaction(pool, async (db) => {
       const { rows: [account] } = await db.query<{ required: boolean }>(
-        "SELECT (two_factor_required OR role <> 'viewer') AS required FROM users WHERE id = $1 FOR UPDATE", [id],
+        "SELECT (two_factor_required OR role IN ('admin', 'web_editor')) AS required FROM users WHERE id = $1 FOR UPDATE", [id],
       )
       if (!account) throw new HttpError(401, 'Sign in to continue.')
       if (account.required) throw new HttpError(403, 'Your account requires two-step verification.')
