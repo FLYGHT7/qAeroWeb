@@ -45,7 +45,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   // Saving another view must not move the open map.
   const [initialBounds] = useState(project.bounds)
   const [mode, setMode] = useState<MapMode>('2D')
-  const [basemap, setBasemap] = useState<Basemap>({ name: 'streets', opacity: 1 })
+  const [basemap, setBasemap] = useState<Basemap>({ name: 'streets', opacity: 1, color: '#ffffff' })
   const ionToken = useIonToken()
   const [buildings, setBuildings] = useState(false)
   const [basemapError, setBasemapError] = useState('')

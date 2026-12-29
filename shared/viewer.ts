@@ -52,6 +52,10 @@ export interface ProjectMember {
   access: Access
 }
 
+/** `none` is only a background color. */
+export const basemaps = ['streets', 'satellite', 'none'] as const
+export type BasemapName = typeof basemaps[number]
+
 export const outlines = ['none', 'solid', 'dashed'] as const
 export type Outline = typeof outlines[number]
 

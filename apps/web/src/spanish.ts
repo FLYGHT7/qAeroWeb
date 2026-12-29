@@ -224,6 +224,8 @@ export const spanish = {
   'Basemap opacity': 'Opacidad del mapa base',
   'Basemap opacity: {value}%': 'Opacidad del mapa base: {value} %',
   'Satellite': 'Satélite',
+  'None': 'Ninguno',
+  'Background color': 'Color de fondo',
   'Zoom and position': 'Zoom y posición',
   'Zoom in': 'Acercar',
   'Streets': 'Calles',
