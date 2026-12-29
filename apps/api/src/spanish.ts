@@ -117,8 +117,10 @@ export const spanish = {
   '{name} is too large for the viewer. Simplify its geometries or split it.': '{name} es demasiado grande para el visor. Simplifica sus geometrías o divídela.',
   '{title} has no features that can be drawn and was not created.': '{title} no tiene elementos que se puedan dibujar y no se creó.',
   'The file has more than {maximum} layers. Split it into several files.': 'El archivo tiene más de {maximum} capas. Divídelo en varios.',
+  'The file has {count} folders, and at most {maximum} can be separate layers. They are together in one, and the attribute {field} says the folder of each feature.': 'El archivo tiene {count} carpetas, y como máximo {maximum} pueden ser capas separadas. Están juntas en una, y el atributo {field} dice la carpeta de cada elemento.',
   'The file has no features that can be drawn.': 'El archivo no tiene elementos que se puedan dibujar.',
   'Heights were kept with the data. The map draws the layers on the ground.': 'Las alturas se guardaron con los datos. El mapa dibuja las capas sobre el suelo.',
   'Vertical lines were kept with the data, but they cannot be seen on the map.': 'Las líneas verticales se guardaron con los datos, pero no se ven en el mapa.',
+  'Vertical walls were not imported: {count}. The map draws the layers on the ground, where they have no surface.': 'No se importaron las paredes verticales: {count}. El mapa dibuja las capas sobre el suelo, donde no tienen superficie.',
   'The file is too large to convert. Simplify or split the layer.': 'El archivo es demasiado grande para convertirlo. Simplifica o divide la capa.',
 } as const
