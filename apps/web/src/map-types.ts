@@ -1,5 +1,6 @@
 import type { Bounds } from '../../../shared/viewer.ts'
 import type { Properties } from './symbology.ts'
+import type { Position } from '../../../shared/viewer.ts'
 
 export type MapMode = '2D' | '3D'
 export interface Basemap {
@@ -23,7 +24,7 @@ export interface Feature {
   properties: Properties
 }
 
-export type Position = [longitude: number, latitude: number]
+export type { Position }
 
 /** What the panels can ask of the open map. */
 export interface MapHandle {
@@ -35,6 +36,8 @@ export interface MapHandle {
   zoom: (direction: 'in' | 'out') => void
   /** Removes the tilt and rotation in 3D, without changing place. */
   topView: () => void
+  /** The place at the center of the map. */
+  center: () => Position
   /** Attributes of the features of a layer that is already drawn. */
   propertiesOf: (layerId: string) => readonly Properties[]
   goToFeature: (feature: Feature) => void

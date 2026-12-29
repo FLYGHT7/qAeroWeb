@@ -10,6 +10,8 @@ import {
 import type { Cesium3DTileset, Entity, MaterialProperty, PolygonHierarchy, ScreenSpaceEventHandler } from 'cesium'
 import type { Bounds, LayerStyle, LayerSummary } from '../../../shared/viewer.ts'
 import { getLayer } from './api.ts'
+import { commentOf, drawComments } from './comment-marks.ts'
+import type { CommentMarks } from './comment-marks.ts'
 import { maximumPicks } from './map-types.ts'
 import type { Geometry } from './label-place.ts'
 import { addLabels } from './labels.ts'
@@ -44,6 +46,10 @@ interface Props {
   /** Ruler points, or null when not measuring. While measuring, a click adds a point. */
   ruler: readonly Position[] | null
   onRulerPoint: (point: Position) => void
+  comments: CommentMarks
+  /** Receives the next click, to place a comment. Without it, a click chooses what is under it. */
+  onPlace: ((point: Position) => void) | null
+  onPickComment: (id: string) => void
   /** Features under the clicked point, from top to bottom. Empty if there are none. */
   onPick: (features: Feature[]) => void
   onLayerReport: (id: string, report: LayerReport) => void
@@ -421,7 +427,7 @@ function waitForFrame(viewer: CesiumWidget, signal: AbortSignal): Promise<void> 
 }
 
 export default function MapView({
-  slug, initialBounds, layers, opacities, map, enabled, mode, basemap, buildings, selected, ruler, onRulerPoint, onPick, onLayerReport, onBasemapError, onMapError,
+  slug, initialBounds, layers, opacities, map, enabled, mode, basemap, buildings, selected, ruler, onRulerPoint, comments, onPlace, onPickComment, onPick, onLayerReport, onBasemapError, onMapError,
 }: Props) {
   const ionToken = useIonToken()
   const host = useRef<HTMLDivElement>(null)
@@ -432,7 +438,9 @@ export default function MapView({
   const pending = useRef<AbortController | null>(null)
   const selection = useRef<CustomDataSource | null>(null)
   const rulerMarks = useRef<CustomDataSource | null>(null)
+  const commentMarks = useRef<CustomDataSource | null>(null)
   const pick = useRef(onPick)
+  const pickComment = useRef(onPickComment)
   const addPoint = useRef<((point: Position) => void) | null>(null)
   /** Ends at once the change between 2D and 3D in progress. */
   const finishChange = useRef<(() => void) | null>(null)
@@ -440,8 +448,9 @@ export default function MapView({
   const [sceneMode, setSceneMode] = useState<MapMode>('2D')
   useEffect(() => {
     pick.current = onPick
-    addPoint.current = ruler && onRulerPoint
-  }, [onPick, ruler, onRulerPoint])
+    pickComment.current = onPickComment
+    addPoint.current = ruler ? onRulerPoint : onPlace
+  }, [onPick, onPickComment, ruler, onRulerPoint, onPlace])
 
   useEffect(() => {
     const container = document.createElement('div')
@@ -477,6 +486,9 @@ export default function MapView({
     const marks = new CustomDataSource('Selection')
     selection.current = marks
     void viewer.dataSources.add(marks)
+    const notes = new CustomDataSource('Comments')
+    commentMarks.current = notes
+    void viewer.dataSources.add(notes)
     const measures = new CustomDataSource('Ruler')
     rulerMarks.current = measures
     void viewer.dataSources.add(measures)
@@ -491,6 +503,11 @@ export default function MapView({
       const places = new Map(current.current.layers.map(({ id }, place) => [id, place]))
       const features = new Map<string, { feature: Feature; place: number }>()
       for (const { id: entity } of viewer.scene.drillPick(position, maximumPicks * 2, 5, 5) as { id?: Entity }[]) {
+        const comment = entity?.entityCollection === notes.entities ? commentOf(entity) : null
+        if (comment) {
+          pickComment.current(comment)
+          return
+        }
         for (const [layerId, { source, previous, properties }] of entries) {
           if (!entity?.entityCollection || !properties) continue
           if (entity.entityCollection !== source?.entities && entity.entityCollection !== previous?.entities) continue
@@ -519,6 +536,12 @@ export default function MapView({
         zoom(viewer, direction)
       },
       topView: () => topView(viewer),
+      center: () => {
+        const { camera, canvas } = viewer.scene
+        const { longitude, latitude } = camera.positionCartographic
+        // If only sky is visible there, the place under the camera.
+        return groundAt(viewer, new Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2)) ?? [CesiumMath.toDegrees(longitude), CesiumMath.toDegrees(latitude)]
+      },
       propertiesOf: (layerId) => entries.get(layerId)?.source ? entries.get(layerId)?.properties ?? [] : [],
       goToFeature: ({ layerId, index }) => {
         const bounds = boundsOf(entries.get(layerId)?.source, index)
@@ -535,6 +558,7 @@ export default function MapView({
       activeViewer.current = null
       selection.current = null
       rulerMarks.current = null
+      commentMarks.current = null
       pending.current = null
       viewer.destroy()
       container.remove()
@@ -694,7 +718,7 @@ export default function MapView({
           if (source && dataSources.contains(source)) dataSources.raiseToTop(source)
         }
       }
-      for (const marks of [selection.current, rulerMarks.current]) if (marks && dataSources.contains(marks)) dataSources.raiseToTop(marks)
+      for (const marks of [selection.current, commentMarks.current, rulerMarks.current]) if (marks && dataSources.contains(marks)) dataSources.raiseToTop(marks)
     }
 
     const ids = new Set(layers.map(({ id }) => id))
@@ -809,9 +833,21 @@ export default function MapView({
     const viewer = activeViewer.current
     if (!viewer || !rulerMarks.current) return
     drawRuler(rulerMarks.current, ruler ?? [])
-    viewer.canvas.style.cursor = ruler ? 'crosshair' : ''
     renderUntilSettled(viewer)
   }, [ruler, slug, initialBounds])
+
+  useEffect(() => {
+    const viewer = activeViewer.current
+    if (!viewer || !commentMarks.current) return
+    drawComments(commentMarks.current, comments)
+    renderUntilSettled(viewer)
+  }, [comments, slug, initialBounds])
+
+  const placing = ruler !== null || onPlace !== null
+  useEffect(() => {
+    const viewer = activeViewer.current
+    if (viewer) viewer.canvas.style.cursor = placing ? 'crosshair' : ''
+  }, [placing, slug, initialBounds])
 
   return <div ref={host} className="map-host" aria-label={t('Project map')} />
 }

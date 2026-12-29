@@ -170,6 +170,24 @@ export interface ViewerProject extends ProjectSummary {
   icons: ProjectIcon[]
 }
 
+export type Position = [longitude: number, latitude: number]
+
+export const maximumCommentText = 2000
+/** Comments in a project. */
+export const maximumComments = 1000
+
+/** Where a comment is. */
+export type CommentGeometry = { type: 'Point'; coordinates: Position }
+
+export interface Comment {
+  id: string
+  author: { id: string; name: string }
+  text: string
+  geometry: CommentGeometry
+  createdAt: string
+  editedAt: string | null
+}
+
 export interface ImportedLayer {
   id: string
   name: string

@@ -86,6 +86,16 @@ Whoever can edit a project turns on **Show labels** in the settings of a layer, 
 - **Fonts** are the ones of each device, so they can look a little different from one to another.
 - **Limit:** 5,000 labels per layer. Labels that are close together can overlap.
 
+## Comments
+
+Commentators, WebEditors and Admins write comments on the map of the projects shared with them. The button with a speech bubble opens the list, and **Add comment** asks for a place on the map and then for the text.
+
+- **The Commentator role** is given in the Admin dashboard. Two-step verification is optional for it, as for a Viewer.
+- **Who sees them:** only the people who can comment on the project. Viewers and people without an account do not, even if the project is public.
+- **Changing them:** each person edits their own. Whoever can edit the project can also delete the ones of others.
+- **Others' comments** arrive when the project or the list is opened.
+- **Limits:** 2,000 characters per comment and 1,000 comments per project.
+
 ## SVG icons
 
 Whoever can edit a project uploads its icons in **Project → Icons** and picks one for each layer in **Marker icon**. Each project has its own icons, and whoever sees the project sees them.

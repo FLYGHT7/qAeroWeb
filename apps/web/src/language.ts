@@ -16,6 +16,9 @@ export const t = (key: TextKey, params?: Params) => fill(language === 'es' ? spa
 export const formatNumber = (value: number, options?: Intl.NumberFormatOptions) =>
   new Intl.NumberFormat(language, options).format(value)
 
+export const formatDate = (value: string) =>
+  new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+
 export const featureCount = (count: number) =>
   count === 1 ? t('1 feature') : t('{count} features', { count: formatNumber(count) })
 

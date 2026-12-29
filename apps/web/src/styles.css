@@ -256,6 +256,15 @@ legend { padding: 0 0 6px; font-weight: 600; }
 .entries details[open] { padding-bottom: 14px; }
 .entries details[open] summary { margin-bottom: 10px; }
 
+.comment-list { gap: 14px; }
+.comment-form { display: grid; gap: 8px; justify-items: start; }
+.comment-form form { width: 100%; }
+.comment-list > li { display: grid; gap: 6px; }
+.comment { display: grid; gap: 3px; width: 100%; padding: 9px 12px; border-radius: 14px; text-align: left; }
+.comment .swatch { display: inline-block; }
+.comment[aria-pressed="true"] small { color: inherit; }
+.comment-text { white-space: pre-line; overflow-wrap: anywhere; }
+
 .admin-stats {
   grid-template-columns: repeat(auto-fit, minmax(min(122px, 100%), 1fr));
   gap: 8px;
