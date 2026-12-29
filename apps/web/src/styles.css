@@ -347,7 +347,7 @@ code { font-family: ui-monospace, monospace; user-select: all; }
   .with-admin.with-right { --map-right: 636px; }
 }
 @media (max-width: 1099px) {
-  .with-feature #layers { display: none; }
+  .with-feature #layers, .with-panel #layers { display: none; }
   /* The map credits must stay visible. */
   .panel { max-height: calc(100% - 112px); }
   .tool span { display: none; }

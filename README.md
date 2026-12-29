@@ -53,7 +53,7 @@ npm run admin:create
 
 ## Panels
 
-**Layers** opens on the left. The button beside **Close** moves it to the other side, and the browser remembers the choice. The other panels and the chosen feature open on the opposite side.
+**Layers** opens on the left. The button beside **Close** moves it to the other side, and the browser remembers the choice. The other panels and the chosen feature open on the opposite side, so the layers stay in view. On narrow screens there is one panel at a time.
 
 ## Language
 

@@ -30,17 +30,17 @@ import { LanguageButton } from './LanguageButton.tsx'
 
 const MapView = lazy(() => import('./MapView.tsx'))
 
-/** Only one panel is open at a time. */
-type PanelName = 'layers' | 'project' | 'new' | 'account' | 'admin' | null
+/** One of these is open at a time. The Layers panel is apart: it has its own side of the map. */
+type PanelName = 'project' | 'new' | 'account' | 'admin' | null
 
 /** What the map shows when there is no project to open. */
 const emptyMap: ViewerProject = {
   slug: '', name: '', access: 'view', canManage: false, public: false, bounds: honduras, notice: '', layers: [], groups: [], icons: [],
 }
 
-function ProjectMap({ project, hint = '', user, panel, setPanel, side, onSide, map, picked, setPicked, removed, onRemove, saving, setSaveState, onSaved, onDeleted }: {
+function ProjectMap({ project, hint = '', user, panel, setPanel, layersOpen, setLayersOpen, side, onSide, map, picked, setPicked, removed, onRemove, saving, setSaveState, onSaved, onDeleted }: {
   project: ViewerProject; hint?: string; user: SessionUser | null; panel: PanelName; setPanel: (panel: PanelName) => void
-  side: Side; onSide: (side: Side) => void
+  layersOpen: boolean; setLayersOpen: (open: boolean) => void; side: Side; onSide: (side: Side) => void
   map: RefObject<MapHandle | null>; picked: Picked | null; setPicked: (picked: Picked | null) => void
   /** The layers that will be deleted on saving the project. */
   removed: ReadonlySet<string>; onRemove: (layerId: string, remove: boolean) => void
@@ -124,7 +124,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, side, onSide, m
   }
 
   const states = project.layers.filter(({ id }) => enabled.has(id)).map(({ id }) => reports[id]?.state)
-  const layersNotice = panel === 'layers' ? ''
+  const layersNotice = layersOpen ? ''
     : states.includes('error') ? t('Some layers did not load. Open Layers to see why.')
       : states.includes('loading') ? t('Loading layers…') : ''
   const notice = mapError || layersNotice || basemapError || hint
@@ -187,12 +187,12 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, side, onSide, m
           project={project} user={user} map={map} setSaveState={setSaveState} onClose={() => setPanel(null)} onSaved={onSaved} onDeleted={onDeleted}
         />
       )}
-      {panel === 'layers' && (
+      {layersOpen && (
         <LayersPanel
           project={project} editing={user && project.access === 'edit' ? { map, onSaved, onImported: imported, onOpacity: tryOpacity } : undefined}
           enabled={enabled} reports={reports} showMetrics={user?.role === 'admin'}
           find={find} onFound={(feature) => { setPicked({ features: [feature], index: 0 }); map.current?.goToFeature(feature) }}
-          folded={folded} onFold={setFolded} onToggle={toggle} hidden={hidden} onToggleValue={toggleValue} unlabeled={unlabeled} onLabels={showLabels} side={side} onSide={onSide} onClose={() => setPanel(null)}
+          folded={folded} onFold={setFolded} onToggle={toggle} hidden={hidden} onToggleValue={toggleValue} unlabeled={unlabeled} onLabels={showLabels} side={side} onSide={onSide} onClose={() => setLayersOpen(false)}
           removed={removed} onRemove={remove} saving={saving}
         />
       )}
@@ -224,8 +224,9 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
   const [slug, setSlug] = useState(linkedProject)
   const [project, setProject] = useState<ViewerProject | null>(null)
   const narrow = useMediaQuery('(max-width: 1099px)')
+  const [panel, setPanel] = useState<PanelName>(null)
   // On narrow screens the panel covers the map: it only opens on request.
-  const [panel, setPanel] = useState<PanelName>(() => narrow ? null : 'layers')
+  const [layersWanted, setLayersWanted] = useState(!narrow)
   const [side, setSide] = useState(savedSide)
   const [picked, setPicked] = useState<Picked | null>(null)
   const [saveState, setSaveState] = useState<SaveState>('clean')
@@ -325,7 +326,8 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
 
   function created(next: ViewerProject) {
     setProjects((current) => [...current, next])
-    setPanel('layers')
+    setPanel(null)
+    setLayersWanted(true)
     if (mayLeave()) setSlug(next.slug)
   }
 
@@ -342,15 +344,24 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
   }
 
   // The feature goes opposite the layers and takes the place of a panel that was there. On narrow screens, of any panel. It returns when the feature closes.
-  const covered = picked !== null && (narrow || (panel !== null && panel !== 'layers'))
+  const covered = picked !== null && (narrow || panel !== null)
   const open = covered ? null : panel
+  // The dashboard needs the room of both.
+  const layersOpen = layersWanted && panel !== 'admin'
+  const layersShown = layersOpen && !(narrow && (picked || panel))
   function toggle(name: PanelName) {
     if (covered) setPicked(null)
     setPanel(open === name ? null : name)
+    if (narrow) setLayersWanted(false)
   }
-  const tool = (name: PanelName, label: string, Icon: LucideIcon, expanded = open === name) => (
+  function toggleLayers() {
+    if (narrow && covered) setPicked(null)
+    if (narrow || panel === 'admin') setPanel(null)
+    setLayersWanted(!layersShown)
+  }
+  const tool = (name: PanelName | 'layers', label: string, Icon: LucideIcon) => (
     <button type="button" className={name === 'admin' ? 'tool admin-shortcut' : 'tool'}
-      aria-expanded={expanded} aria-label={label} title={label} onClick={() => toggle(name)}>
+      aria-expanded={name === 'layers' ? layersShown : open === name} aria-label={label} title={label} onClick={() => name === 'layers' ? toggleLayers() : toggle(name)}>
       <Icon aria-hidden size={16} /><span>{label}</span>
     </button>
   )
@@ -360,8 +371,8 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
   const empty = nothingToOpen && !error
   const opposite = side === 'left' ? 'right' : 'left'
   const layout = [
-    'viewer', `layers-${side}`, panel === 'layers' && !empty && `with-${side}`, (picked || (panel && panel !== 'layers')) && `with-${opposite}`,
-    open === 'admin' && 'with-admin', picked && 'with-feature',
+    'viewer', `layers-${side}`, layersOpen && !empty && `with-${side}`, (picked || panel) && `with-${opposite}`,
+    panel && 'with-panel', open === 'admin' && 'with-admin', picked && 'with-feature',
   ].filter(Boolean).join(' ')
 
   return (
@@ -415,12 +426,12 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
         </div>
       ) : shown ? (
         <ProjectMap
-          key={shown.slug} project={shown} user={user} panel={panel} setPanel={setPanel} side={side} onSide={moveLayers} map={map}
+          key={shown.slug} project={shown} user={user} panel={panel} setPanel={setPanel} layersOpen={layersOpen} setLayersOpen={setLayersWanted} side={side} onSide={moveLayers} map={map}
           picked={picked} setPicked={setPicked} removed={removed} onRemove={remove} saving={saveState === 'saving'} setSaveState={setSaveState} onSaved={saved} onDeleted={deleted}
         />
       ) : empty ? (
         <ProjectMap
-          key="" project={emptyMap} user={user} panel={null} setPanel={setPanel} side={side} onSide={moveLayers} map={map}
+          key="" project={emptyMap} user={user} panel={null} setPanel={setPanel} layersOpen={false} setLayersOpen={setLayersWanted} side={side} onSide={moveLayers} map={map}
           picked={picked} setPicked={setPicked} removed={removed} onRemove={remove} saving={saveState === 'saving'} setSaveState={setSaveState} onSaved={saved} onDeleted={deleted}
           hint={!user ? t('Open the link of a map, or sign in to see yours.')
             : canCreate ? t('You have no projects yet. Create the first one with New.') : t('No projects have been shared with you yet.')}
