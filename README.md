@@ -97,6 +97,10 @@ Whoever can edit a project uploads its icons in **Project → Icons** and picks 
 
 The viewer always draws them as images, so the browser runs nothing inside them.
 
+## Lines
+
+**Line thickness**, in the settings of a layer, goes from 0.5 to 20 pixels. It is the same for the lines and for the outline of the areas, in 2D and 3D. Until it is changed, a layer keeps the usual one.
+
 ## Tests
 
 The tests need PostgreSQL running. They use their own database, `web_viewer_map_test`, and empty it.

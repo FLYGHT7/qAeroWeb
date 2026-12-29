@@ -55,6 +55,9 @@ export interface ProjectMember {
 export const outlines = ['none', 'solid', 'dashed'] as const
 export type Outline = typeof outlines[number]
 
+/** Thickness of the lines, in pixels, and what each layer has until one is chosen. */
+export const lineWidth = { minimum: 0.5, maximum: 20, line: 1.5, outline: 2 }
+
 export const layerIcons = ['plane', 'helicopter', 'tower', 'water', 'plant', 'wind', 'energy'] as const
 export type LayerIcon = typeof layerIcons[number]
 
@@ -108,6 +111,8 @@ export interface LayerStyle {
   fillOpacity: number
   /** Polygon border. Lines are always drawn: solid or dashed. */
   outline: Outline
+  /** Thickness of the lines and of the polygon borders, in pixels. */
+  lineWidth?: number
   /** Symbol inside the markers, or an uploaded SVG that is drawn whole. */
   icon?: LayerIcon | CustomIcon
   /** Color for `param(outline)` in an uploaded SVG. Without it, each part keeps its own. */

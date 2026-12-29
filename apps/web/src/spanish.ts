@@ -269,6 +269,8 @@ export const spanish = {
   'Source coordinate system: {name}': 'Sistema de coordenadas de origen: {name}',
   'Fill opacity: {value}%': 'Opacidad del relleno: {value} %',
   'Outline': 'Contorno',
+  'Line thickness: {value} px': 'Grosor de las líneas: {value} px',
+  'For the lines and the outline of the areas.': 'Para las líneas y el contorno de las áreas.',
   'Marker icon': 'Icono de los marcadores',
   'Visible when the project opens': 'Visible al abrir el proyecto',
   'Undo deleting {name}': 'Deshacer la eliminación de {name}',

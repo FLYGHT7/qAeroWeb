@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { customIconId, layerIcons } from '../../../shared/viewer.ts'
+import { customIconId, layerIcons, lineWidth } from '../../../shared/viewer.ts'
 import type { ImportedLayer, ImportResult, LayerStyle, LayerSummary, Outline, ProjectIcon, ViewerProject } from '../../../shared/viewer.ts'
 import { ApiError, importFile, updateLayer } from './api.ts'
 import { ColorFields } from './ColorFields.tsx'
@@ -136,6 +136,9 @@ export function LayerEditor({ slug, icons, layer, onOpacity, onSaved }: {
   const [icon, setIcon] = useState<IconStyle>({ icon: layer.style.icon, iconOutline: layer.style.iconOutline })
   const [color, setColor] = useState(layer.style.color)
   const [opacity, setOpacity] = useState(Math.round(layer.style.fillOpacity * 100))
+  const { shapes } = layer
+  const [width, setWidth] = useState(layer.style.lineWidth)
+  const shownWidth = width ?? (shapes.includes('line') ? lineWidth.line : lineWidth.outline)
   // Closing the panel discards what was not saved, on the map too.
   useEffect(() => () => onOpacity(layer.id), [layer.id, onOpacity])
 
@@ -149,7 +152,7 @@ export function LayerEditor({ slug, icons, layer, onOpacity, onSaved }: {
           visible: data.has('visible'),
           style: {
             color, fillOpacity: opacity / 100, by: choice, label,
-            outline: data.get('outline') as Outline, ...icon,
+            outline: data.get('outline') as Outline, lineWidth: width, ...icon,
           },
         }))
         return t('Layer saved.')
@@ -168,6 +171,11 @@ export function LayerEditor({ slug, icons, layer, onOpacity, onSaved }: {
           </select>
           <small>{t('Lines are always drawn. Dashed changes them too.')}</small>
         </label>
+        {shapes.some((shape) => shape !== 'point') && (
+          <Field label={t('Line thickness: {value} px', { value: formatNumber(shownWidth) })} type="range"
+            min={lineWidth.minimum} max={lineWidth.maximum} step={0.5} hint={t('For the lines and the outline of the areas.')}
+            value={shownWidth} onChange={(event) => setWidth(event.currentTarget.valueAsNumber)} />
+        )}
         <IconFields slug={slug} icons={icons} color={choice?.colors[0]?.color ?? color} style={icon} onChange={setIcon} />
         <LabelFields saved={layer.style.label} label={label} list={list} onChange={setLabel} />
         <label className="check"><input type="checkbox" name="visible" defaultChecked={layer.visible} />{t('Visible when the project opens')}</label>

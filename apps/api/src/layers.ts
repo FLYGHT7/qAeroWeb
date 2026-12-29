@@ -1,7 +1,7 @@
 import { raw, Router } from 'express'
 import type { RequestHandler } from 'express'
 import type pg from 'pg'
-import { customIconId, halos, isCustomIcon, labelFonts, labelSize, layerIcons, outlines } from '../../../shared/viewer.ts'
+import { customIconId, halos, isCustomIcon, labelFonts, labelSize, layerIcons, lineWidth, outlines } from '../../../shared/viewer.ts'
 import type { ImportResult, LayerField, LayerLabel, LayerStyle, ValueColor } from '../../../shared/viewer.ts'
 import { requireAccess } from './access.ts'
 import { currentUser } from './auth.ts'
@@ -81,17 +81,22 @@ function asLabel(value: unknown): LayerLabel {
 }
 
 function asStyle(value: unknown): LayerStyle {
-  const { color: input, fillOpacity, outline: border, icon: symbol, iconOutline, by, label } = asRecord(value)
+  const { color: input, fillOpacity, outline: border, lineWidth: width, icon: symbol, iconOutline, by, label } = asRecord(value)
   const color = asColor(input)
   if (typeof fillOpacity !== 'number' || !(fillOpacity >= 0 && fillOpacity <= 1)) {
     throw new HttpError(422, 'Opacity must be between 0 and 1.')
   }
   const outline = outlines.find((entry) => entry === border)
   if (!outline) throw new HttpError(422, 'The outline is not valid.')
+  if (width !== undefined && !(typeof width === 'number' && width >= lineWidth.minimum && width <= lineWidth.maximum)) {
+    throw new HttpError(422, {
+      key: 'The line thickness must be between {minimum} and {maximum} pixels.', params: { minimum: lineWidth.minimum, maximum: lineWidth.maximum },
+    })
+  }
   const icon = isCustomIcon(symbol) ? symbol : layerIcons.find((entry) => entry === symbol)
   if (symbol !== undefined && !icon) throw new HttpError(422, 'The icon is not valid.')
   return {
-    color, fillOpacity, outline, ...(icon && { icon }),
+    color, fillOpacity, outline, ...(width !== undefined && { lineWidth: width }), ...(icon && { icon }),
     ...(isCustomIcon(icon) && iconOutline !== undefined && { iconOutline: asColor(iconOutline) }),
     ...(by !== undefined && { by: asValueColors(by) }),
     ...(label !== undefined && { label: asLabel(label) }),

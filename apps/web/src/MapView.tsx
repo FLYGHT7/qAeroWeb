@@ -8,6 +8,7 @@ import {
   createOsmBuildingsAsync, createWorldTerrainAsync,
 } from 'cesium'
 import type { Cesium3DTileset, Entity, MaterialProperty, PolygonHierarchy, ScreenSpaceEventHandler } from 'cesium'
+import { lineWidth } from '../../../shared/viewer.ts'
 import type { Bounds, LayerStyle, LayerSummary } from '../../../shared/viewer.ts'
 import { getLayer } from './api.ts'
 import { maximumPicks } from './map-types.ts'
@@ -245,6 +246,13 @@ const constant = (value: unknown) => new ConstantProperty(value)
 /** Multi-part features produce one entity per part: 7, 7_2, 7_3… */
 const featureIndex = (entity: Entity) => Number.parseInt(entity.id, 10)
 
+/** The border of an area. It starts halfway along a side, so that all its corners are joined. */
+function borderOf(positions: readonly Cartesian3[]): Cartesian3[] {
+  const [first, second = first] = positions
+  const start = Cartesian3.midpoint(first, second, new Cartesian3())
+  return [start, ...positions.slice(1), first, start]
+}
+
 /** Paints each feature in its color and places it on the ground. */
 function styleSource(
   source: GeoJsonDataSource, style: LayerStyle, properties: readonly Properties[],
@@ -252,6 +260,8 @@ function styleSource(
 ) {
   const colorOf = colorizer(style)
   const pins = new PinBuilder()
+  // Wider lines need longer dashes to look dashed.
+  const dashLength = Math.max(12, (style.lineWidth ?? 0) * 4)
   const styles = new Map<string, { fill: ColorMaterialProperty; line: MaterialProperty; marker: ConstantProperty }>()
   function styleOf(css: string) {
     let entry = styles.get(css)
@@ -259,7 +269,7 @@ function styleSource(
       const color = Color.fromCssColorString(css)
       entry = {
         fill: new ColorMaterialProperty(color.withAlpha(style.fillOpacity)),
-        line: style.outline === 'dashed' ? new PolylineDashMaterialProperty({ color, dashLength: 12 }) : new ColorMaterialProperty(color),
+        line: style.outline === 'dashed' ? new PolylineDashMaterialProperty({ color, dashLength }) : new ColorMaterialProperty(color),
         marker: constant(markers ? markers.draw(css) : pins.fromColor(color, 28)),
       }
       styles.set(css, entry)
@@ -281,19 +291,22 @@ function styleSource(
       }
       entity.billboard.heightReference = constant(HeightReference.CLAMP_TO_GROUND)
     }
-    if (entity.polyline) entity.polyline.material = line
+    if (entity.polyline) {
+      entity.polyline.material = line
+      entity.polyline.width = constant(style.lineWidth ?? lineWidth.line)
+    }
     if (!entity.polygon) continue
     entity.polygon.material = fill
     // Cesium does not draw the outline of a polygon clamped to the ground: it is added as a line.
     entity.polygon.outline = constant(false)
     const positions = positionsOf(entity)
     if (style.outline === 'none' || !positions.length) continue
-    const ring = [...positions, positions[0]]
+    const ring = borderOf(positions)
     source.entities.add({
       id: `${entity.id}${outlineSuffix}`,
       polyline: {
         positions: heavy ? simplify(ring, outlineToleranceMeters) : ring,
-        clampToGround: true, width: 2, material: line,
+        clampToGround: true, width: style.lineWidth ?? lineWidth.outline, material: line,
       },
     })
   }
@@ -350,9 +363,12 @@ function highlight(target: CustomDataSource, source: GeoJsonDataSource | undefin
   for (const entity of source?.entities.values ?? []) {
     if (featureIndex(entity) !== index || entity.id.endsWith(outlineSuffix)) continue
     const hierarchy: PolygonHierarchy | undefined = entity.polygon?.hierarchy?.getValue(now)
-    for (const ring of hierarchy ? ringsOf(hierarchy) : []) if (ring.length) line([...ring, ring[0]], 4)
+    // Wider than what it marks, however thick that is.
+    const widthOf = (drawn: Entity | undefined): number => drawn?.polyline?.width?.getValue(now) ?? 0
+    const border = Math.max(4, widthOf(source?.entities.getById(`${entity.id}${outlineSuffix}`)) + 2)
+    for (const ring of hierarchy ? ringsOf(hierarchy) : []) if (ring.length) line(borderOf(ring), border)
     const positions: Cartesian3[] | undefined = entity.polyline?.positions?.getValue(now)
-    if (positions) line(positions, 5)
+    if (positions) line(positions, Math.max(5, widthOf(entity) + 3))
     if (entity.billboard?.verticalOrigin?.getValue(now) === VerticalOrigin.CENTER) {
       entities.add({
         position: entity.position,
@@ -742,7 +758,7 @@ export default function MapView({
         const source = await GeoJsonDataSource.load({
           type: 'FeatureCollection',
           features: data.features.map(({ geometry }, index) => ({ type: 'Feature', id: `${index}`, geometry, properties: {} })),
-        }, { clampToGround: true, strokeWidth: 1.5 })
+        }, { clampToGround: true })
         const markers = await loadMarkers(slug, layer.style)
         if (stale()) return
         styleSource(source, layer.style, properties, markers)
