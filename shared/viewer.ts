@@ -139,6 +139,9 @@ export interface LayerSummary {
   group: string | null
 }
 
+/** Layers that go into a group, out of any (`null`) or into a new one with that name. */
+export type Regroup = { layers: string[] } & ({ to: string | null } | { name: string })
+
 export interface LayerGroup {
   id: string
   name: string
