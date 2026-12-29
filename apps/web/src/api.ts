@@ -1,5 +1,5 @@
 import type {
-  Access, Account, AdminOverview, Bounds, ImportResult, LayerField, LayerSummary, ProjectIcon, ProjectMember, ProjectSummary, Role,
+  Access, Account, AdminOverview, Bounds, DeletedProject, ImportResult, LayerField, LayerSummary, ProjectIcon, ProjectMember, ProjectSummary, Role,
   SessionUser, TemporaryAccount, TwoFactorSetup, TwoFactorStatus, ViewerProject,
 } from '../../../shared/viewer.ts'
 import { getLanguage, t } from './language.ts'
@@ -73,6 +73,8 @@ export const updateProject = (slug: string, changes: { name: string; bounds: Bou
 /** The browser remembers it with a cookie. */
 export const unlockProject = (slug: string, password: string) => write<void>('POST', `${projectPath(slug)}/unlock`, { password })
 export const deleteProject = (slug: string) => write<void>('DELETE', projectPath(slug))
+export const listDeletedProjects = (signal: AbortSignal) => read<DeletedProject[]>('/api/recycle-bin', signal)
+export const restoreProject = (slug: string) => write<ViewerProject>('POST', `/api/recycle-bin/${encodeURIComponent(slug)}/restore`)
 
 const layerPath = (slug: string, id: string) => `${projectPath(slug)}/layers/${encodeURIComponent(id)}`
 

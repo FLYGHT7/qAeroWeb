@@ -144,6 +144,16 @@ export interface LayerGroup {
   name: string
 }
 
+/** How long a deleted project can be restored. */
+export const recycleBinDays = 30
+
+export interface DeletedProject {
+  slug: string
+  name: string
+  /** Days until it is deleted for good, counting today. */
+  daysLeft: number
+}
+
 export interface ProjectSummary {
   slug: string
   name: string

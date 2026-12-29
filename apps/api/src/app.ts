@@ -8,6 +8,7 @@ import { createIconsRouter } from './icons.ts'
 import { createLayersRouter } from './layers.ts'
 import { createProjectPasswords } from './project-password.ts'
 import { createProjectsRouter } from './projects.ts'
+import { createRecycleBinRouter } from './recycle-bin.ts'
 import { createTwoFactorRouter } from './two-factor.ts'
 import { createUsersRouter } from './users.ts'
 
@@ -73,6 +74,7 @@ export function createApp(pool: pg.Pool, config: AppConfig) {
   })
   app.use('/api/projects', createProjectsRouter(pool, passwords.enteredBy), createLayersRouter(pool), createIconsRouter(pool, passwords.enteredBy))
   app.use('/api/users', requireRole('admin'), createUsersRouter(pool))
+  app.use('/api/recycle-bin', requireRole('admin', 'web_editor'), createRecycleBinRouter(pool))
   app.use('/api', () => {
     throw new HttpError(404, 'Route not found.')
   })

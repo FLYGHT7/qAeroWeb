@@ -50,7 +50,7 @@ export function createProjectPasswords(pool: pg.Pool, config: AppConfig) {
       { key: hash(`map-address:${address}`), maximum: 40 }, { key: ownKey, maximum: 8 }, { key: hash(`map:${slug}`), maximum: 100 },
     ])
     const { rows: [project] } = await pool.query<{ saved: string }>(
-      'SELECT view_password AS saved FROM projects WHERE slug = $1 AND view_password IS NOT NULL', [slug],
+      'SELECT view_password AS saved FROM projects WHERE slug = $1 AND view_password IS NOT NULL AND deleted_at IS NULL', [slug],
     )
     // The same answer, and in the same time, if there is no such project.
     if (!await matchesPassword(password, project?.saved)) throw new HttpError(422, 'The password is incorrect.')

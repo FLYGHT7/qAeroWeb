@@ -37,7 +37,7 @@ export function slugFor(name: string, fallback: string): string {
 }
 
 /** Only an Admin and the project creator can delete it, make it public or give it a password. Other editors had it shared with them. $1 is the account and $2 its role. */
-const managerColumn = `($2 = 'admin' OR ($2 = 'web_editor' AND p.created_by = $1 AND EXISTS (
+export const managerColumn = `($2 = 'admin' OR ($2 = 'web_editor' AND p.created_by = $1 AND EXISTS (
   SELECT 1 FROM project_access a WHERE a.project_slug = p.slug AND a.user_id = $1 AND a.access = 'edit'
 ))) IS TRUE`
 
@@ -128,8 +128,8 @@ export function createProjectsRouter(pool: pg.Pool, enteredBy: (req: Request) =>
   router.delete('/:slug', async (req, res) => {
     const user = currentUser(res)
     const slug = await requireAccess(pool, user, req.params.slug, 'edit')
-    // The layers, icons, original files and access are deleted with it.
-    const { rowCount } = await pool.query(`DELETE FROM projects p WHERE p.slug = $3 AND ${managerColumn}`, [user.id, user.role, slug])
+    // It goes to the recycle bin, with everything it has.
+    const { rowCount } = await pool.query(`UPDATE projects p SET deleted_at = now() WHERE p.slug = $3 AND ${managerColumn}`, [user.id, user.role, slug])
     if (!rowCount) throw new HttpError(403, 'Only an Admin or the project creator can delete it.')
     res.sendStatus(204)
   })

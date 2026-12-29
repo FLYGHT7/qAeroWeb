@@ -5,6 +5,7 @@ import { DeleteProject } from './DeleteProject.tsx'
 import { IconsSection } from './IconsSection.tsx'
 import type { MapHandle } from './map-types.ts'
 import { addMember, createProject, listMembers, removeMember, updateProject } from './api.ts'
+import { RecycleBin } from './RecycleBin.tsx'
 import { ActionForm, EmailField, Field, messageOf, Panel } from './forms.tsx'
 import { formatNumber, t } from './language.ts'
 import { projectLink } from './project-link.ts'
@@ -27,6 +28,7 @@ export function NewProjectPanel({ currentView, onClose, onCreated }: {
         <Field label={t('Name')} name="name" maxLength={120} autoComplete="off" autoFocus
           hint={t('It will open with the current map view. You can change it later.')} />
       </ActionForm>
+      <RecycleBin onRestored={onCreated} />
     </Panel>
   )
 }

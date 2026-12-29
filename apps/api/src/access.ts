@@ -5,8 +5,9 @@ import { HttpError } from './http.ts'
 /**
  * The only permission rule. Gives 'edit', 'view' or NULL for a project `p`.
  * $1 is the account and $2 its role, or NULL when signed out. Edit access only counts with the WebEditor role.
+ * Nobody has access to one in the recycle bin.
  */
-export const accessColumn = `CASE WHEN $2 = 'admin' THEN 'edit' ELSE COALESCE((
+export const accessColumn = `CASE WHEN p.deleted_at IS NOT NULL THEN NULL WHEN $2 = 'admin' THEN 'edit' ELSE COALESCE((
   SELECT CASE WHEN a.access = 'edit' AND $2 = 'web_editor' THEN 'edit' ELSE 'view' END
   FROM project_access a WHERE a.project_slug = p.slug AND a.user_id = $1
 ), CASE WHEN p.public THEN 'view' END) END`
@@ -15,7 +16,7 @@ export const accessColumn = `CASE WHEN $2 = 'admin' THEN 'edit' ELSE COALESCE((
  * The projects `p` in the list of an account: the ones it was given, or all of them for an Admin.
  * A public project is not listed to anyone else: it opens only from its link. $1 and $2 are the same as above.
  */
-export const listedRule = `($2 = 'admin' OR EXISTS (SELECT 1 FROM project_access a WHERE a.project_slug = p.slug AND a.user_id = $1))`
+export const listedRule = `(p.deleted_at IS NULL AND ($2 = 'admin' OR EXISTS (SELECT 1 FROM project_access a WHERE a.project_slug = p.slug AND a.user_id = $1)))`
 
 export const isSlug = (slug: unknown): slug is string => typeof slug === 'string' && /^[a-z0-9-]{1,80}$/.test(slug)
 
@@ -28,7 +29,7 @@ export async function requireView(
 ): Promise<{ slug: string; access: Access }> {
   const { rows: [project] } = isSlug(slug)
     ? await db.query<{ access: Access | null; saved: string | null }>(
-      `SELECT ${accessColumn} AS access, p.view_password AS saved FROM projects p WHERE p.slug = $3`, [user?.id, user?.role, slug],
+      `SELECT ${accessColumn} AS access, p.view_password AS saved FROM projects p WHERE p.slug = $3 AND p.deleted_at IS NULL`, [user?.id, user?.role, slug],
     )
     : { rows: [] }
   if (isSlug(slug) && project?.access) return { slug, access: project.access }

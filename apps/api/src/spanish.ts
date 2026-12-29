@@ -57,6 +57,7 @@ export const spanish = {
   'The notice can have up to 2000 characters.': 'El aviso admite hasta 2000 caracteres.',
   'Say whether the project is public.': 'Indica si el proyecto es público.',
   'Only an Admin or the project creator can change who can open the link.': 'Solo Admin o quien creó el proyecto puede cambiar quién abre el enlace.',
+  'This project is no longer in the recycle bin.': 'Este proyecto ya no está en la papelera.',
   'Enter the password of this project.': 'Escribe la contraseña de este proyecto.',
   'Use a project password of {minimum} to 128 characters.': 'Usa una contraseña de proyecto de {minimum} a 128 caracteres.',
   'A public project does not need a password.': 'Un proyecto público no necesita contraseña.',
