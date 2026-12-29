@@ -2,7 +2,7 @@
 
 Web viewer of aeronautical data, live at [flyght7maps.duckdns.org](https://flyght7maps.duckdns.org).
 
-It shows KML, Shapefile and GeoJSON layers on a 2D or 3D map. Public projects open without an account. React, Vite and Cesium draw the map; a Node.js API keeps accounts, permissions, projects and layers in PostgreSQL.
+It shows KML, Shapefile and GeoJSON layers on a 2D or 3D map. Public projects open from their link, without an account. React, Vite and Cesium draw the map; a Node.js API keeps accounts, permissions, projects and layers in PostgreSQL.
 
 Found a problem or have an idea? [Open an issue](https://github.com/FLYGHT7/qAeroWeb/issues).
 
@@ -37,13 +37,13 @@ npm run admin:create
 
 | Who | Projects | Sharing |
 | --- | --- | --- |
-| No account | Views public projects. | No. |
-| Viewer | Views public projects and the ones shared with them. | No. |
+| No account | Opens public projects from their link. | No. |
+| Viewer | Views the projects shared with them, and opens public projects from their link. | No. |
 | WebEditor | Also creates projects, and edits their own and the ones an Admin assigns. | Gives and removes view access by email. |
 | Admin | Views and edits all of them. | Gives view access to any account and edit access to WebEditor accounts. |
 
-- **Public projects.** Projects start private. An Admin or the project's creator makes one public in **Project → Public**. Anyone can then see all its layers and attributes. If no project is public, people without an account get an empty map.
-- **Project links.** **Project → Link** copies the address of a project. A link gives no access: without an account it only opens public projects.
+- **Public projects.** Projects start private. An Admin or the project's creator makes one public in **Project → Public**. Anyone with its link can then see all its layers and attributes.
+- **Project links.** **Project → Link** copies the address of a project. A link opens only that project, and gives no access: without an account it has to be public. Public projects are not listed to anyone else, so without a link and without an account the map is empty.
 - **One rule.** Permissions live in `apps/api/src/access.ts`, and every route uses them, including the GeoJSON. A project you cannot see answers the same as one that does not exist.
 - **Admin dashboard.** Open **Admin** in the toolbar or **Account → Admin dashboard**. The dashboard shows account and project counts, lets you search users, and lets you change their roles.
 - **New accounts.** People who use **Create account** become active WebEditors and set up two-step verification at their first sign-in. Admins can also create an account by email and share the generated password. It works for one sign-in, and the user must replace it before continuing.

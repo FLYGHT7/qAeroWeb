@@ -194,7 +194,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   )
 }
 
-/** Without `user`, shows the public projects. */
+/** Without `user`, there is no list of projects: only the public one of the link opens. */
 function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
   user: SessionUser | null; onSignIn: () => void; onLogout: () => void; onOwnChange: () => void
 }) {
@@ -223,9 +223,8 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
       if (abort.signal.aborted) return
       setProjects(entries)
       setCatalogLoaded(true)
-      // A link to a project that cannot be seen says so, until the person asks for the rest with Refresh.
-      setSlug((current) => (reload === 0 && current) || entries.find((entry) => entry.slug === current)?.slug ||
-        entries.find((entry) => entry.slug === 'santa-rosa')?.slug || entries[0]?.slug || '')
+      // The project of the link stays even if it is not in the list: public ones are not.
+      setSlug((current) => current || entries.find((entry) => entry.slug === 'santa-rosa')?.slug || entries[0]?.slug || '')
     }).catch(() => {
       if (!abort.signal.aborted) setError(t('Projects could not be loaded. Try again in a moment.'))
     })
@@ -338,14 +337,16 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
     <main className={layout}>
       <header className="glass header">
         <h1>FLYGHT7 · {t('Web viewer')}</h1>
-        {projects.length > 0 && (
+        {projects.length > 0 ? (
           <label className="project-select">
             <span>{t('Project')}</span>
             <select value={slug} onChange={(event) => { if (mayLeave()) setSlug(event.currentTarget.value) }}>
-              {!projects.some((entry) => entry.slug === slug) && <option value={slug} disabled>{t('Choose a project')}</option>}
+              {!projects.some((entry) => entry.slug === slug) && <option value={slug} disabled>{shown?.name ?? t('Choose a project')}</option>}
               {projects.map((entry) => <option key={entry.slug} value={entry.slug}>{entry.name}</option>)}
             </select>
           </label>
+        ) : shown && (
+          <p className="project-select"><span>{t('Project')}</span> <strong>{shown.name}</strong></p>
         )}
         <div className="header-actions">
           {canCreate && tool('new', t('New'), FolderPlus)}
@@ -390,7 +391,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
         <ProjectMap
           key="" project={emptyMap} user={user} panel={null} setPanel={setPanel} map={map}
           picked={picked} setPicked={setPicked} removed={removed} onRemove={remove} saving={saveState === 'saving'} setSaveState={setSaveState} onSaved={saved} onDeleted={deleted}
-          hint={!user ? t('No public maps yet. Sign in to see yours.')
+          hint={!user ? t('Open the link of a map, or sign in to see yours.')
             : canCreate ? t('You have no projects yet. Create the first one with New.') : t('No projects have been shared with you yet.')}
         />
       ) : (

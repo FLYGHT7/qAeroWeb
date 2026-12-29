@@ -11,6 +11,12 @@ export const accessColumn = `CASE WHEN $2 = 'admin' THEN 'edit' ELSE COALESCE((
   FROM project_access a WHERE a.project_slug = p.slug AND a.user_id = $1
 ), CASE WHEN p.public THEN 'view' END) END`
 
+/**
+ * The projects `p` in the list of an account: the ones it was given, or all of them for an Admin.
+ * A public project is not listed to anyone else: it opens only from its link. $1 and $2 are the same as above.
+ */
+export const listedRule = `($2 = 'admin' OR EXISTS (SELECT 1 FROM project_access a WHERE a.project_slug = p.slug AND a.user_id = $1))`
+
 /** Without access, answers as if the project did not exist: 404, or 401 to people who are signed out. */
 export async function requireAccess(
   db: Pick<pg.Pool, 'query'>, user: SessionUser | null, slug: unknown, needed: Access,
