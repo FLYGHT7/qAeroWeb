@@ -1,11 +1,13 @@
 import { useDeferredValue, useEffect, useId, useRef, useState } from 'react'
-import type { ReactNode, RefObject } from 'react'
+import type { PointerEvent, ReactNode, RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { ChevronDown, PanelLeft, PanelRight, Pencil, Tag } from 'lucide-react'
+import { ChevronDown, GripVertical, PanelLeft, PanelRight, Pencil, Tag } from 'lucide-react'
 import type { ImportResult, LayerGroup, LayerStyle, LayerSummary, Regroup, ViewerProject } from '../../../shared/viewer.ts'
 import { orderLayers } from './api.ts'
 import { messageOf, Panel } from './forms.tsx'
 import { GroupEditor, GroupLayers } from './GroupForms.tsx'
+import { dropped } from './layer-drag.ts'
+import type { Dragged, Drop } from './layer-drag.ts'
 import { blocksOf, moved } from './layer-groups.ts'
 import { ImportForm, LayerEditor } from './LayerForms.tsx'
 import { LayerSymbol } from './LayerSymbol.tsx'
@@ -14,6 +16,7 @@ import type { Feature, LayerReport, MapHandle } from './map-types.ts'
 import { maximumResults } from './search.ts'
 import type { search } from './search.ts'
 import type { HiddenValues } from './symbology.ts'
+import { useLayerDrag } from './use-layer-drag.ts'
 import { formatNumber, t } from './language.ts'
 
 const oneDecimal = (value: number) => formatNumber(value, { maximumFractionDigits: 1 })
@@ -58,8 +61,15 @@ export interface LayerEditing {
   onOpacity: (layerId: string, opacity?: number) => void
 }
 
-function LayerRow({ name, title, labels, edit, choosing, removed, onRemove, saving, children }: {
-  name: string; title: ReactNode; labels: ReactNode; edit?: { arrows: ReactNode; editor: ReactNode }; children: ReactNode
+/** How an entry of the list is dragged. The arrows do the same with the keyboard. */
+interface Dragging { row: Dragged; onStart: (event: PointerEvent<HTMLElement>) => void; dragging: boolean; edge?: Drop['edge'] }
+
+const Grip = ({ onStart }: Dragging) => (
+  <span className="grip" aria-hidden title={t('Drag to move')} onPointerDown={onStart}><GripVertical size={14} /></span>
+)
+
+function LayerRow({ name, title, labels, edit, drag, choosing, removed, onRemove, saving, children }: {
+  name: string; title: ReactNode; labels: ReactNode; edit?: { arrows: ReactNode; editor: ReactNode }; drag: Dragging; children: ReactNode
   /** While choosing layers to delete or group, there is only the title. */
   choosing: boolean
   /** It will be deleted on saving the project. */
@@ -70,8 +80,9 @@ function LayerRow({ name, title, labels, edit, choosing, removed, onRemove, savi
   const id = useId()
   const button = useRef<HTMLButtonElement>(null)
   return (
-    <li>
+    <li className={drag.dragging ? 'dragging' : undefined} data-row="layer" data-id={drag.row.id} data-drop={drag.edge}>
       <div className="layer-title">
+        {edit && !choosing && !removed && <Grip {...drag} />}
         {removed && !choosing ? <s>{name}</s> : title}
         {!removed && !choosing && labels}
         {edit && !choosing && (removed ? (
@@ -100,14 +111,15 @@ function LayerRow({ name, title, labels, edit, choosing, removed, onRemove, savi
 }
 
 /** A group of layers that folds. `title` goes beside the button. */
-function FoldingGroup({ name, folded, onFold, title, edit, children }: {
-  name: string; folded: boolean; onFold: (folded: boolean) => void; title: ReactNode; edit?: { arrows: ReactNode; editor: ReactNode }; children: ReactNode
+function FoldingGroup({ name, folded, onFold, title, edit, drag, children }: {
+  name: string; folded: boolean; onFold: (folded: boolean) => void; title: ReactNode; edit?: { arrows: ReactNode; editor: ReactNode }; drag: Dragging; children: ReactNode
 }) {
   const id = useId()
   const [open, setOpen] = useState(false)
   return (
-    <li className="layer-group">
-      <div className="group-title">
+    <li className={drag.dragging ? 'layer-group dragging' : 'layer-group'} data-drop={drag.edge === 'after' ? 'after' : undefined}>
+      <div className="group-title" data-row="group" data-id={drag.row.id} data-drop={drag.edge === 'after' ? undefined : drag.edge}>
+        {edit && <Grip {...drag} />}
         <button type="button" className="fold" aria-expanded={!folded} aria-controls={id} aria-label={t('Layers of {name}', { name })}
           onClick={() => onFold(!folded)}><ChevronDown aria-hidden size={16} /></button>
         {title}
@@ -208,6 +220,26 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
     return t('{name}: its layers have no group now.', { name })
   }, { layers: members.map(({ id }) => id), to: null })
 
+  const { list, start, marks } = useLayerDrag(blocks, async (dragged, drop) => {
+    const result = dropped(blocks, dragged, drop)
+    if (!result) return
+    const { id, kind } = dragged
+    const changes = kind === 'layer' && layers.find((layer) => layer.id === id)?.group !== result.to
+    await arrange(result.layers, (next) => {
+      const after = blocksOf(next.layers, next.groups)
+      const index = after.findIndex(({ group, layers: members }) => kind === 'group' ? group?.id === id : members.some((layer) => layer.id === id))
+      const { group, layers: members } = after[index]
+      const place = members.findIndex((layer) => layer.id === id)
+      const name = kind === 'group' || !group ? group?.name ?? members[0].name : members[place].name
+      return [
+        kind === 'layer' && group ? t('{name}, in {group}: position {position} of {total}.', { name, group: group.name, position: place + 1, total: members.length })
+          : t('{name}: position {position} of {total}.', { name, position: index + 1, total: after.length }),
+        ...goneText(next),
+      ].join(' ')
+    }, changes ? { layers: [id], to: result.to } : undefined)
+  })
+  const dragOf = (row: Dragged): Dragging => ({ row, onStart: (event) => { if (!order.busy) start(event, row) }, ...marks(row) })
+
   /** aria-disabled keeps the keyboard focus on reaching either end. */
   const arrows = (up: string, down: string, { index, total, move }: Place) => (
     <>
@@ -222,7 +254,7 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
     const visible = enabled.has(layer.id)
     const deleting = removed.has(layer.id)
     return (
-      <LayerRow key={layer.id} name={name} choosing={choosing !== null} removed={deleting} onRemove={(remove) => onRemove(layer.id, remove)} saving={saving} title={
+      <LayerRow key={layer.id} name={name} drag={dragOf({ kind: 'layer', id: layer.id })} choosing={choosing !== null} removed={deleting} onRemove={(remove) => onRemove(layer.id, remove)} saving={saving} title={
         <label>
           {choosing === 'group' ? (
             <input key="group" type="checkbox" aria-label={t('Choose {name}', { name })} disabled={deleting} checked={chosen.has(layer.id)} onChange={(event) => tick([layer.id], event.currentTarget.checked)} />
@@ -267,7 +299,7 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
     const deleting = members.length - ids.length
     const states = shown.map((layer) => reports[layer]?.state)
     return (
-      <FoldingGroup key={id} name={name} folded={folded.has(id)} onFold={(next) => onFold(withFold(folded, id, next))} title={
+      <FoldingGroup key={id} name={name} drag={dragOf({ kind: 'group', id })} folded={folded.has(id)} onFold={(next) => onFold(withFold(folded, id, next))} title={
         <>
           <div>
             <label>
@@ -357,7 +389,7 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
           {choosing === 'group' && <GroupLayers slug={slug} layers={layers} groups={project.groups} chosen={chosen} onSaved={grouped} />}
         </div>
       )}
-      <ul className={choosing === 'delete' ? 'layer-list choosing' : 'layer-list'} hidden={deferred !== ''}>
+      <ul ref={list} className={choosing === 'delete' ? 'layer-list choosing' : 'layer-list'} hidden={deferred !== ''}>
         {blocks.map(({ group, layers: members }, index) => {
           const place: Place = {
             index, total: blocks.length,

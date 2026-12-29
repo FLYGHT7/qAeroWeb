@@ -88,6 +88,15 @@ select option { background: #24242a; }
 .layer-list { display: grid; gap: 2px; margin: 0 -8px; padding: 0; list-style: none; }
 .layer-list > li { padding: 8px; border-radius: 16px; }
 .layer-list > li:not(.layer-group):hover { background: #ffffff0d; }
+.grip { flex: none; display: grid; place-items: center; width: 18px; min-height: 30px; margin: 0 -2px 0 -6px; color: #c7c7cc; cursor: grab; touch-action: none; }
+.grip:active { cursor: grabbing; }
+.dragging { opacity: .5; }
+/* Where the dragged entry will go. */
+[data-drop] { position: relative; }
+[data-drop="before"]::before, [data-drop="after"]::after { content: ''; position: absolute; inset-inline: 4px; height: 3px; border-radius: 2px; background: #439af5; }
+[data-drop="before"]::before { top: -3px; }
+[data-drop="after"]::after { bottom: -2px; }
+.group-title[data-drop="into"] { border-radius: 12px; box-shadow: inset 0 0 0 2px #439af5; }
 .layer-title, .group-title { display: flex; align-items: center; gap: 4px; }
 .layer-title > label { flex: 1; min-width: 0; }
 .layer-title > label, .group-title label { display: flex; align-items: center; gap: 8px; min-height: 24px; cursor: pointer; }
@@ -107,7 +116,7 @@ select option { background: #24242a; }
 .layer-list > li > small, .legend > small, .group-title small { display: block; padding-top: 4px; }
 .layer-list > .layer-group { padding-block: 0; }
 .group-title { padding-block: 8px; font-weight: 600; }
-.group-title > :not(button) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.group-title > :not(button, .grip) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .group-title small { font-weight: 400; }
 .layer-group > .layer-editor { padding: 0 0 10px 11px; }
 .group-title > .fold { flex: none; display: grid; place-items: center; width: 24px; min-height: 24px; padding: 0; border-color: transparent; background: transparent; }
