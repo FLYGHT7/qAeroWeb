@@ -73,6 +73,8 @@ export const spanish = {
   'Download CSV': 'Descargar CSV',
   'The viewer API cannot be reached.': 'No hay conexión con la API del visor.',
   'At least 12 characters.': 'Al menos 12 caracteres.',
+  'Repeat the password': 'Repite la contraseña',
+  'The passwords do not match.': 'Las contraseñas no coinciden.',
   'One moment…': 'Un momento…',
   'Email': 'Correo',
   'Close': 'Cerrar',

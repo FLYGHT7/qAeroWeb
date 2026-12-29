@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { SessionUser } from '../../../shared/viewer.ts'
 import { changePassword, login, logout, register } from './api.ts'
-import { ActionForm, EmailField, Field, messageOf, NewPasswordField, Panel, roleNames } from './forms.tsx'
+import { ActionForm, EmailField, Field, messageOf, NewPasswordFields, Panel, roleNames } from './forms.tsx'
 import { CodeForm, TwoFactorForm, TwoFactorSection } from './TwoFactor.tsx'
 import { t } from './language.ts'
 import { LanguageButton } from './LanguageButton.tsx'
@@ -23,7 +23,7 @@ function Register({ onBack }: { onBack: () => void }) {
             }}>
               <Field label={t('Name')} name="name" maxLength={120} autoComplete="name" autoFocus />
               <EmailField autoComplete="username" />
-              <NewPasswordField label={t('Password')} />
+              <NewPasswordFields label={t('Password')} />
             </ActionForm>
           </>
         )}
@@ -77,7 +77,7 @@ export function FinishLogin({ user, step, onVerified, onDone, onLogout }: {
               onDone()
             }}>
               <Field label={t('Temporary password')} name="current" type="password" autoComplete="current-password" autoFocus />
-              <NewPasswordField label={t('New password')} />
+              <NewPasswordFields label={t('New password')} />
             </ActionForm>
           </>
         )}
@@ -114,7 +114,7 @@ export function AccountPanel({ user, onClose, onLogout, onOpenAdmin }: {
           return t('Password changed. Your other sessions were signed out.')
         }}>
           <Field label={t('Current password')} name="current" type="password" autoComplete="current-password" />
-          <NewPasswordField label={t('New password')} />
+          <NewPasswordFields label={t('New password')} />
         </ActionForm>
       </section>
     </Panel>
