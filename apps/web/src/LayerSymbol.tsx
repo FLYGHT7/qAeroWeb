@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { isChartIcon, isCustomIcon } from '../../../shared/viewer.ts'
-import type { LayerStyle, Shape } from '../../../shared/viewer.ts'
+import type { LayerStyle, MarkerIcon, Shape } from '../../../shared/viewer.ts'
 import { iconUrl, loadIcon } from './icon-image.ts'
 import type { SvgIcon } from './icon-image.ts'
 import { iconChoices } from './icons.tsx'
+import { parametersOf } from './svg-icon.ts'
 import { isLight } from './symbology.ts'
 
 /** The text of an SVG icon. `undefined` while it loads, `null` if it could not. */
@@ -17,6 +18,20 @@ export function useIcon(slug: string, icon: SvgIcon | undefined): string | null 
     return () => { active = false }
   }, [slug, icon])
   return loaded?.icon === icon ? loaded?.svg : undefined
+}
+
+/** Whether some of these icons lets its outline change color. */
+export function useOutlined(slug: string, icons: readonly (MarkerIcon | undefined)[]): boolean {
+  const [outlined, setOutlined] = useState('')
+  const key = [...new Set(icons)].filter((icon) => isCustomIcon(icon) || isChartIcon(icon)).join()
+  useEffect(() => {
+    if (!key) return
+    let active = true
+    void Promise.all(key.split(',').map((icon) => loadIcon(slug, icon as SvgIcon).then((svg) => parametersOf(svg).outline, () => false)))
+      .then((found) => { if (active && found.includes(true)) setOutlined(key) })
+    return () => { active = false }
+  }, [slug, key])
+  return key !== '' && outlined === key
 }
 
 /** A dot, a line or an area. With several colors, a stripe of each. */

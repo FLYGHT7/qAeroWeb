@@ -137,6 +137,8 @@ export const spanish = {
   'Dashed': 'Discontinuo',
   'No icon': 'Sin icono',
   'Included': 'Incluidos',
+  'Same icon as the layer': 'El mismo icono de la capa',
+  'Icon for {value}': 'Icono para {value}',
   'Aeronautical charts': 'Cartas aeronáuticas',
   'Civil aerodrome': 'Aeródromo civil',
   'Military aerodrome': 'Aeródromo militar',

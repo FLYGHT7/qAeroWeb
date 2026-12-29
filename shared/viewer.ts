@@ -93,6 +93,8 @@ export interface ValueColor {
   color: string
   /** Legend text. If missing, the value is shown. */
   label?: string
+  /** Icon of its markers. If missing, the one of the layer. */
+  icon?: MarkerIcon
 }
 
 export const labelFonts = ['sans', 'serif', 'mono'] as const
@@ -125,9 +127,9 @@ export interface LayerStyle {
   outline: Outline
   /** Thickness of the lines and of the polygon borders, in pixels. */
   lineWidth?: number
-  /** Symbol inside the markers, or an SVG that is drawn whole. */
+  /** Symbol inside the markers, or an SVG that is drawn whole. With `by`, a value can have its own. */
   icon?: MarkerIcon
-  /** Color for `param(outline)` in an SVG. Without it, each part keeps its own. */
+  /** Color for `param(outline)` in the SVGs. Without it, each part keeps its own. */
   iconOutline?: string
   by?: { field: string; colors: ValueColor[] }
   /** Without it, the layer has no labels. */

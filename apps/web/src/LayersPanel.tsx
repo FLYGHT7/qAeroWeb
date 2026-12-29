@@ -28,7 +28,7 @@ function Legend({ slug, layer: { name, style, shapes }, others }: { slug: string
       {by.colors.some(({ label }) => !label) && <small>{by.field}</small>}
       <ul aria-label={t('Legend of {name}', { name })}>
         {by.colors.map((entry) => (
-          <li key={entry.value}><LayerSymbol slug={slug} colors={[entry.color]} style={style} shapes={shapes} /><span>{entry.label ?? entry.value}</span></li>
+          <li key={entry.value}><LayerSymbol slug={slug} colors={[entry.color]} style={{ ...style, icon: entry.icon ?? style.icon }} shapes={shapes} /><span>{entry.label ?? entry.value}</span></li>
         ))}
         {others && <li><LayerSymbol slug={slug} colors={[color]} style={style} shapes={shapes} /><span>Otros valores</span></li>}
       </ul>

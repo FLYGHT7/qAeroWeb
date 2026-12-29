@@ -310,6 +310,7 @@ test('a layer can be colored by the values of one attribute', async () => {
     { field: 'f', colors: [{ value: 'P', color: 'red' }] }, { field: 'f', colors: [{ value: 5, color: '#ffffff' }] },
     { field: 'f', colors: [{ value: '\ud800', color: '#ffffff' }] }, { field: 'f', colors: [{ ...by.colors[0], label: 5 }] },
     { field: 'f', colors: [{ ...by.colors[0], label: 'x'.repeat(201) }] },
+    { field: 'f', colors: [{ ...by.colors[0], icon: 'toString' }] },
   ]) {
     assert.equal((await send('PATCH', path, { style: { ...style, by: bad } })).status, 422, JSON.stringify(bad))
   }

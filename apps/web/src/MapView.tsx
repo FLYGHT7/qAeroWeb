@@ -16,6 +16,7 @@ import type { Geometry } from './label-place.ts'
 import { addLabels } from './labels.ts'
 import { loadMarkers, markerSize } from './markers.ts'
 import type { Markers } from './markers.ts'
+import { iconChooser } from './layer-icon.ts'
 import type { Basemap, Feature, LayerReport, MapHandle, MapMode, Position } from './map-types.ts'
 import { drawRuler } from './ruler.ts'
 import { useIonToken } from './ion.ts'
@@ -253,16 +254,17 @@ function borderOf(positions: readonly Cartesian3[]): Cartesian3[] {
   return [start, ...positions.slice(1), first, start]
 }
 
-/** Paints each feature in its color and places it on the ground. */
+/** Paints each feature in its color, with its icon, and places it on the ground. */
 function styleSource(
   source: GeoJsonDataSource, style: LayerStyle, properties: readonly Properties[],
-  markers: Markers | undefined,
+  markers: ReadonlyMap<LayerStyle['icon'], Markers>,
 ) {
   const colorOf = colorizer(style)
+  const iconOf = iconChooser(style)
   const pins = new PinBuilder()
   // Wider lines need longer dashes to look dashed.
   const dashLength = Math.max(12, (style.lineWidth ?? 0) * 4)
-  const styles = new Map<string, { fill: ColorMaterialProperty; line: MaterialProperty; marker: ConstantProperty }>()
+  const styles = new Map<string, { fill: ColorMaterialProperty; line: MaterialProperty }>()
   function styleOf(css: string) {
     let entry = styles.get(css)
     if (!entry) {
@@ -270,11 +272,20 @@ function styleSource(
       entry = {
         fill: new ColorMaterialProperty(color.withAlpha(style.fillOpacity)),
         line: style.outline === 'dashed' ? new PolylineDashMaterialProperty({ color, dashLength }) : new ColorMaterialProperty(color),
-        marker: constant(markers ? markers.draw(css) : pins.fromColor(color, 28)),
       }
       styles.set(css, entry)
     }
     return entry
+  }
+  const images = new Map<string, ConstantProperty>()
+  function imageOf(css: string, icon: LayerStyle['icon']) {
+    const key = `${css} ${icon}`
+    let image = images.get(key)
+    if (!image) {
+      image = constant(markers.get(icon)?.draw(css) ?? pins.fromColor(Color.fromCssColorString(css), 28))
+      images.set(key, image)
+    }
+    return image
   }
 
   const entities = [...source.entities.values]
@@ -282,11 +293,14 @@ function styleSource(
   const heavy = style.outline !== 'none' && entities.reduce((total, entity) => total + positionsOf(entity).length, 0) > heavyOutline
 
   for (const entity of entities) {
-    const { fill, line, marker } = styleOf(colorOf(properties[featureIndex(entity)]))
+    const feature = properties[featureIndex(entity)]
+    const { fill, line } = styleOf(colorOf(feature))
     if (entity.billboard) {
-      entity.billboard.image = marker
-      if (markers) {
-        entity.billboard.width = entity.billboard.height = constant(markers.size)
+      const icon = iconOf(feature)
+      const size = markers.get(icon)?.size
+      entity.billboard.image = imageOf(colorOf(feature), icon)
+      if (size) {
+        entity.billboard.width = entity.billboard.height = constant(size)
         entity.billboard.verticalOrigin = constant(VerticalOrigin.CENTER)
       }
       entity.billboard.heightReference = constant(HeightReference.CLAMP_TO_GROUND)
@@ -764,7 +778,9 @@ export default function MapView({
         styleSource(source, layer.style, properties, markers)
         if (layer.style.label) {
           // Pins stand on their point. The other markers are centered on it.
-          addLabels(source, data.features.map(({ geometry }) => geometry), properties, layer.style.label, markers ? markers.size / 2 : 0)
+          const iconOf = iconChooser(layer.style)
+          addLabels(source, data.features.map(({ geometry }) => geometry), properties, layer.style.label,
+            (feature) => (markers.get(iconOf(feature))?.size ?? 0) / 2)
         }
         entry.properties = properties
         entry.source = source
