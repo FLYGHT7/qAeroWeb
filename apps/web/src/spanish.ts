@@ -70,6 +70,7 @@ export const spanish = {
   'Copied.': 'Copiados.',
   'Turn on': 'Activar',
   'Copy': 'Copiar',
+  'Download CSV': 'Descargar CSV',
   'The viewer API cannot be reached.': 'No hay conexión con la API del visor.',
   'At least 12 characters.': 'Al menos 12 caracteres.',
   'One moment…': 'Un momento…',

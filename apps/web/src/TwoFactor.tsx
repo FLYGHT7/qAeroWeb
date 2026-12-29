@@ -41,6 +41,16 @@ function QrCode({ text }: { text: string }) {
   )
 }
 
+/** With a byte order mark, so that Excel reads the accents of the heading. */
+function downloadCodes(codes: string[]) {
+  const url = URL.createObjectURL(new Blob([`\ufeff${[t('Recovery code'), ...codes].join('\r\n')}\r\n`], { type: 'text/csv' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'flyght7-recovery-codes.csv'
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
 function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
   const [copied, setCopied] = useState('')
   return (
@@ -50,6 +60,7 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void 
       <div className="row">
         <button type="button" onClick={() => void navigator.clipboard.writeText(codes.join('\n')).then(
           () => setCopied(t('Copied.')), () => setCopied(t('They could not be copied. Select them by hand.')))}>{t('Copy')}</button>
+        <button type="button" onClick={() => downloadCodes(codes)}>{t('Download CSV')}</button>
         <button type="button" className="primary" onClick={onDone}>{t('I have saved them')}</button>
       </div>
       <p className="result" role="status">{copied}</p>
