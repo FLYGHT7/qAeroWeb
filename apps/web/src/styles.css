@@ -305,7 +305,12 @@ legend { padding: 0 0 6px; font-weight: 600; }
 .icon-outline { display: grid; gap: 8px; justify-items: start; }
 .icon-list { max-height: 264px; overflow-y: auto; }
 .icon-list > li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.import-result { display: grid; gap: 6px; }
+.import-result, .import-results { display: grid; gap: 6px; }
+.import-result { justify-items: start; }
+.import-result > .entries, .import-result > form { width: 100%; }
+.import-result p { overflow-wrap: anywhere; }
+.import-results { gap: 14px; max-height: 264px; overflow-y: auto; }
+.file-drop { position: absolute; z-index: 5; inset: 8px; display: grid; place-items: center; border: 3px dashed #91caff; border-radius: 24px; background: rgb(0 0 0 / 45%); pointer-events: none; }
 .field input[type="file"] { padding: 6px; border-style: dashed; }
 .field input[type="file"]::file-selector-button {
   min-height: 28px;

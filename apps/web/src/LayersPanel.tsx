@@ -2,7 +2,7 @@ import { useDeferredValue, useEffect, useId, useRef, useState } from 'react'
 import type { PointerEvent, ReactNode, RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { ChevronDown, GripVertical, PanelLeft, PanelRight, Pencil, Tag } from 'lucide-react'
-import type { ImportResult, LayerGroup, LayerStyle, LayerSummary, Regroup, ViewerProject } from '../../../shared/viewer.ts'
+import type { LayerGroup, LayerStyle, LayerSummary, Regroup, ViewerProject } from '../../../shared/viewer.ts'
 import { orderLayers } from './api.ts'
 import { messageOf, Panel } from './forms.tsx'
 import { GroupEditor, GroupLayers } from './GroupForms.tsx'
@@ -16,6 +16,7 @@ import type { Feature, LayerReport, MapHandle } from './map-types.ts'
 import { maximumResults } from './search.ts'
 import type { search } from './search.ts'
 import type { HiddenValues } from './symbology.ts'
+import type { Imports } from './use-imports.ts'
 import { useLayerDrag } from './use-layer-drag.ts'
 import { formatNumber, t } from './language.ts'
 
@@ -57,7 +58,7 @@ function Legend({ slug, layer: { name, style, shapes }, others, hidden, onToggle
 export interface LayerEditing {
   map: RefObject<MapHandle | null>
   onSaved: (project: ViewerProject) => void
-  onImported: (result: ImportResult) => void
+  imports: Imports
   onOpacity: (layerId: string, opacity?: number) => void
 }
 
@@ -350,7 +351,7 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
         <MoveIcon aria-hidden size={16} />
       </button>
     }>
-      {editing && <ImportForm project={project} map={editing.map} onImported={editing.onImported} />}
+      {editing && <ImportForm project={project} map={editing.map} imports={editing.imports} />}
       {layers.length === 0 ? <p>{t('This project has no layers yet.')}</p> : (
         <div className="field">
           <label htmlFor="layer-search">{t('Search the visible layers')}</label>

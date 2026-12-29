@@ -63,7 +63,7 @@ The English text is the key, and the Spanish is in `apps/web/src/spanish.ts` and
 
 ## Import layers
 
-Admin and WebEditor import, order, edit and delete layers in **Layers**. A file is saved completely or not at all. **Delete several layers** marks many at once, or a whole group. A deleted layer can be brought back with **Undo** until the project is saved with **Save**.
+Admin and WebEditor import, order, edit and delete layers in **Layers**. They can choose several files, or drop them anywhere on the page. Each file is saved completely or not at all. **Delete several layers** marks many at once, or a whole group. A deleted layer can be brought back with **Undo** until the project is saved with **Save**.
 
 | Format | Kept | Not imported |
 | --- | --- | --- |

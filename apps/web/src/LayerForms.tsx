@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { RefObject } from 'react'
-import { flushSync } from 'react-dom'
 import { customIconId, layerIcons } from '../../../shared/viewer.ts'
-import type { ImportedLayer, ImportResult, LayerStyle, LayerSummary, Outline, ProjectIcon, ViewerProject } from '../../../shared/viewer.ts'
-import { ApiError, importFile, updateLayer } from './api.ts'
+import type { ImportedLayer, LayerStyle, LayerSummary, Outline, ProjectIcon, ViewerProject } from '../../../shared/viewer.ts'
+import { ApiError, updateLayer } from './api.ts'
 import { ColorFields } from './ColorFields.tsx'
 import { ActionForm, Field } from './forms.tsx'
 import { iconChoices } from './icons.tsx'
@@ -12,9 +11,8 @@ import { LabelFields } from './LabelFields.tsx'
 import type { MapHandle } from './map-types.ts'
 import { parametersOf } from './svg-icon.ts'
 import { useFields } from './use-fields.ts'
+import type { Imports } from './use-imports.ts'
 import { featureCount, formatNumber, t } from './language.ts'
-
-const maximumBytes = 25 * 1024 * 1024
 
 function summary({ features, repaired, skipped }: ImportedLayer): string {
   return [
@@ -24,58 +22,61 @@ function summary({ features, repaired, skipped }: ImportedLayer): string {
   ].filter(Boolean).join(' · ')
 }
 
-export function ImportForm({ project, map, onImported }: {
-  project: ViewerProject; map: RefObject<MapHandle | null>; onImported: (result: ImportResult) => void
+export function ImportForm({ project, map, imports: { busy, done, failed, waiting, add, skip, sendWithCode } }: {
+  project: ViewerProject; map: RefObject<MapHandle | null>; imports: Imports
 }) {
-  const [needsEpsg, setNeedsEpsg] = useState(false)
-  const [result, setResult] = useState<ImportResult | null>(null)
-  const [busy, setBusy] = useState(false)
+  const created = done.reduce((total, { result }) => total + result.layers.length, 0)
+  const [pending] = waiting
+  // The same problem in several files is said once.
+  const problems = new Map<string, string[]>()
+  for (const { file, message } of failed) problems.set(message, [...problems.get(message) ?? [], file.name])
 
   return (
     <>
-      <ActionForm label={t('Import file')} submit={needsEpsg ? t('Import file') : t('Try again')} automatic={!needsEpsg} resetOnSuccess action={async (data) => {
-        setResult(null)
-        const file = data.get('file') as File
-        if (file.size > maximumBytes) throw new ApiError(413, t('The file is larger than 25 MB. Simplify or split the layer.'))
-        setBusy(true)
-        try {
-          const next = await importFile(project.slug, file, String(data.get('epsg') ?? '').trim())
-          setNeedsEpsg(false)
-          setResult(next)
-          onImported(next)
-          return next.layers.length === 1 ? t('1 layer created.') : t('{count} layers created.', { count: next.layers.length })
-        } catch (error) {
-          if (error instanceof ApiError && error.needsEpsg) setNeedsEpsg(true)
-          throw error
-        } finally {
-          setBusy(false)
-        }
-      }}>
-        <Field label={t('Import file')} name="file" type="file" accept=".kml,.kmz,.zip,.geojson,.json" disabled={busy}
-          hint={t('KML, KMZ, GeoJSON or zipped Shapefile, up to 25 MB.')}
-          onChange={(event) => {
-            const { form } = event.currentTarget
-            // The code of the previous file must be gone before sending this one.
-            flushSync(() => { setNeedsEpsg(false); setResult(null) })
-            form?.requestSubmit()
-          }} />
-        {needsEpsg && (
-          <Field label={t('EPSG code of the file')} name="epsg" inputMode="numeric" pattern="\s*\d{4,6}\s*" autoComplete="off" autoFocus
-            hint={t('Only the number. For example, 32616 for UTM zone 16N.')} />
-        )}
-      </ActionForm>
-      {result && (
+      <Field label={t('Import files')} type="file" multiple required={false} accept=".kml,.kmz,.zip,.geojson,.json" disabled={busy !== null}
+        hint={t('KML, KMZ, GeoJSON or zipped Shapefile, up to 25 MB each. You can also drop them on the map.')}
+        onChange={({ currentTarget }) => {
+          void add([...currentTarget.files ?? []])
+          // Choosing the same file again must count as a change.
+          currentTarget.value = ''
+        }} />
+      <p className="result" role="status">
+        {busy ? busy.left > 0 ? t('Importing {name}… {count} more to go.', { name: busy.name, count: busy.left }) : t('Importing {name}…', { name: busy.name })
+          : created === 1 ? t('1 layer created.') : created > 1 ? t('{count} layers created.', { count: created }) : ''}
+      </p>
+      {!busy && failed.length > 0 && (
+        <div className="import-result" role="alert">
+          {[...problems].map(([message, names]) => <p key={message} className="error">{names.join(', ')}: {message}</p>)}
+          <button type="button" onClick={() => void add(failed.map(({ file }) => file))}>{t('Try again')}</button>
+        </div>
+      )}
+      {!busy && pending && (
         <div className="import-result">
-          <ul className="entries">
-            {result.layers.filter(({ id }) => project.layers.some((layer) => layer.id === id)).map((layer) => (
-              <li key={layer.id} className="member">
-                <span>{layer.name}<small>{summary(layer)}</small></span>
-                <button type="button" aria-label={t('Go to layer {name}', { name: layer.name })} onClick={() => map.current?.goTo(layer.bounds)}>{t('Go to layer')}</button>
-              </li>
-            ))}
-          </ul>
-          <small>{t('Source coordinate system: {name}', { name: result.crs })}</small>
-          {result.warnings.map((warning) => <small key={warning}>{warning}</small>)}
+          <p>{pending.file.name}: {pending.message}</p>
+          <ActionForm key={waiting.length} label={t('Import file')} submit={t('Import file')} action={(data) => sendWithCode(pending.file, String(data.get('epsg')).trim())}>
+            <Field label={t('EPSG code of the file')} name="epsg" inputMode="numeric" pattern="\s*\d{4,6}\s*" autoComplete="off" autoFocus
+              hint={t('Only the number. For example, 32616 for UTM zone 16N.')} />
+          </ActionForm>
+          <button type="button" onClick={() => skip(pending.file)}>{t('Do not import it')}</button>
+        </div>
+      )}
+      {done.length > 0 && (
+        <div className="import-results">
+          {done.map(({ name, result }, index) => (
+            <div key={index} className="import-result">
+              {done.length > 1 && <strong>{name}</strong>}
+              <ul className="entries">
+                {result.layers.filter(({ id }) => project.layers.some((layer) => layer.id === id)).map((layer) => (
+                  <li key={layer.id} className="member">
+                    <span>{layer.name}<small>{summary(layer)}</small></span>
+                    <button type="button" aria-label={t('Go to layer {name}', { name: layer.name })} onClick={() => map.current?.goTo(layer.bounds)}>{t('Go to layer')}</button>
+                  </li>
+                ))}
+              </ul>
+              <small>{t('Source coordinate system: {name}', { name: result.crs })}</small>
+              {result.warnings.map((warning) => <small key={warning}>{warning}</small>)}
+            </div>
+          ))}
         </div>
       )}
     </>

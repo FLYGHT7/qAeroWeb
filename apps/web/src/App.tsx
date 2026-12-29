@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { flushSync } from 'react-dom'
-import type { ImportResult, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
+import type { ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
 import { ArrowDownToDot, Building2, Check, CircleUser, FolderPlus, Info, Layers, LogIn, Minus, Plus, RotateCcw, Ruler, Save, Shield, SlidersHorizontal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { AccountPanel, FinishLogin, Login } from './AccountPanels.tsx'
@@ -25,6 +25,8 @@ import { search } from './search.ts'
 import { drawnWith } from './symbology.ts'
 import type { HiddenValues } from './symbology.ts'
 import { useMediaQuery } from './use-media-query.ts'
+import { useFileDrop } from './use-file-drop.ts'
+import { useImports } from './use-imports.ts'
 import { getLanguage, subscribe, t } from './language.ts'
 import { LanguageButton } from './LanguageButton.tsx'
 
@@ -38,9 +40,10 @@ const emptyMap: ViewerProject = {
   slug: '', name: '', access: 'view', canManage: false, public: false, bounds: honduras, notice: '', layers: [], groups: [], icons: [],
 }
 
-function ProjectMap({ project, hint = '', user, panel, setPanel, layersOpen, setLayersOpen, side, onSide, map, picked, setPicked, removed, onRemove, saving, setSaveState, onSaved, onDeleted }: {
+function ProjectMap({ project, hint = '', user, panel, setPanel, layersOpen, layersShown, setLayersOpen, side, onSide, map, picked, setPicked, removed, onRemove, saving, setSaveState, onSaved, onDeleted }: {
   project: ViewerProject; hint?: string; user: SessionUser | null; panel: PanelName; setPanel: (panel: PanelName) => void
-  layersOpen: boolean; setLayersOpen: (open: boolean) => void; side: Side; onSide: (side: Side) => void
+  /** Open, the Layers panel may still be under another one. */
+  layersOpen: boolean; layersShown: boolean; setLayersOpen: (open: boolean) => void; side: Side; onSide: (side: Side) => void
   map: RefObject<MapHandle | null>; picked: Picked | null; setPicked: (picked: Picked | null) => void
   /** The layers that will be deleted on saving the project. */
   removed: ReadonlySet<string>; onRemove: (layerId: string, remove: boolean) => void
@@ -112,10 +115,18 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, layersOpen, set
     setOpacities(({ [id]: _, ...rest }) => opacity === undefined ? rest : { ...rest, [id]: opacity })
   }, [])
 
-  function imported({ project: next, layers }: ImportResult) {
+  const canEdit = user !== null && project.access === 'edit'
+  const imports = useImports(project.slug, ({ project: next, layers }) => {
     onSaved(next)
     setEnabled((current) => new Set([...current, ...layers.map(({ id }) => id)]))
-  }
+  })
+  const dropping = useFileDrop(canEdit, (files) => {
+    setLayersOpen(true)
+    void imports.add(files)
+  })
+  const { dismiss } = imports
+  // Closing the panel puts away the last result.
+  useEffect(() => layersOpen ? dismiss : undefined, [layersOpen, dismiss])
 
   /** The layer is turned off until the project is saved. */
   function remove(id: string, removing: boolean) {
@@ -127,7 +138,11 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, layersOpen, set
   const layersNotice = layersOpen ? ''
     : states.includes('error') ? t('Some layers did not load. Open Layers to see why.')
       : states.includes('loading') ? t('Loading layers…') : ''
-  const notice = mapError || layersNotice || basemapError || hint
+  const importNotice = layersShown ? ''
+    : imports.busy ? t('Importing {name}…', { name: imports.busy.name })
+      : imports.failed.length ? t('Some files were not imported. Open Layers to see why.')
+        : imports.waiting.length ? t('A file needs its EPSG code. Open Layers to enter it.') : ''
+  const notice = mapError || importNotice || layersNotice || basemapError || hint
 
   return (
     <>
@@ -189,7 +204,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, layersOpen, set
       )}
       {layersOpen && (
         <LayersPanel
-          project={project} editing={user && project.access === 'edit' ? { map, onSaved, onImported: imported, onOpacity: tryOpacity } : undefined}
+          project={project} editing={canEdit ? { map, onSaved, imports, onOpacity: tryOpacity } : undefined}
           enabled={enabled} reports={reports} showMetrics={user?.role === 'admin'}
           find={find} onFound={(feature) => { setPicked({ features: [feature], index: 0 }); map.current?.goToFeature(feature) }}
           folded={folded} onFold={setFolded} onToggle={toggle} hidden={hidden} onToggleValue={toggleValue} unlabeled={unlabeled} onLabels={showLabels} side={side} onSide={onSide} onClose={() => setLayersOpen(false)}
@@ -211,6 +226,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, layersOpen, set
       {ruler && (
         <RulerBar points={ruler} onUndo={() => setRuler(ruler.slice(0, -1))} onClear={() => setRuler([])} onClose={() => setRuler(null)} />
       )}
+      {dropping && <div className="file-drop"><p className="notice">{t('Drop the files to import them into {name}.', { name: project.name })}</p></div>}
       {notice && !ruler && <p className="notice map-notice" role="status">{notice}</p>}
     </>
   )
@@ -426,12 +442,12 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
         </div>
       ) : shown ? (
         <ProjectMap
-          key={shown.slug} project={shown} user={user} panel={panel} setPanel={setPanel} layersOpen={layersOpen} setLayersOpen={setLayersWanted} side={side} onSide={moveLayers} map={map}
+          key={shown.slug} project={shown} user={user} panel={panel} setPanel={setPanel} layersOpen={layersOpen} layersShown={layersShown} setLayersOpen={setLayersWanted} side={side} onSide={moveLayers} map={map}
           picked={picked} setPicked={setPicked} removed={removed} onRemove={remove} saving={saveState === 'saving'} setSaveState={setSaveState} onSaved={saved} onDeleted={deleted}
         />
       ) : empty ? (
         <ProjectMap
-          key="" project={emptyMap} user={user} panel={null} setPanel={setPanel} layersOpen={false} setLayersOpen={setLayersWanted} side={side} onSide={moveLayers} map={map}
+          key="" project={emptyMap} user={user} panel={null} setPanel={setPanel} layersOpen={false} layersShown={false} setLayersOpen={setLayersWanted} side={side} onSide={moveLayers} map={map}
           picked={picked} setPicked={setPicked} removed={removed} onRemove={remove} saving={saveState === 'saving'} setSaveState={setSaveState} onSaved={saved} onDeleted={deleted}
           hint={!user ? t('Open the link of a map, or sign in to see yours.')
             : canCreate ? t('You have no projects yet. Create the first one with New.') : t('No projects have been shared with you yet.')}

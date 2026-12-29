@@ -34,8 +34,6 @@ interface FormProps {
   label: string
   /** Without it, the button is outside the form and names it by its `id`. The result is then shown above the fields. */
   submit?: string
-  /** The form is sent without the button. It only appears while sending, and to try again after an error. */
-  automatic?: boolean
   id?: string
   children: ReactNode
   /** Returns the message to show when done. */
@@ -45,7 +43,7 @@ interface FormProps {
 }
 
 /** Form that submits once and announces its result. */
-export function ActionForm({ label, submit, automatic, id, children, action, resetOnSuccess, onEdit }: FormProps) {
+export function ActionForm({ label, submit, id, children, action, resetOnSuccess, onEdit }: FormProps) {
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<{ error: boolean; text: string } | null>(null)
   const message = useRef<HTMLParagraphElement>(null)
@@ -79,7 +77,7 @@ export function ActionForm({ label, submit, automatic, id, children, action, res
     >
       {!submit && status}
       {children}
-      {submit && (!automatic || busy || result?.error) && <button type="submit" className="primary" disabled={busy}>{busy ? t('One moment…') : submit}</button>}
+      {submit && <button type="submit" className="primary" disabled={busy}>{busy ? t('One moment…') : submit}</button>}
       {submit && status}
     </form>
   )
