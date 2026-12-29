@@ -12,7 +12,7 @@ const data: Record<string, object[]> = {
   aero: [{ Nombre: 'La Ceiba', OACI: 'MHLC' }, { Nombre: 'Golosón', Departamento: 'La Ceiba' }, { Nombre: 'Aeródromo Ceiba Sur' }],
   zones: [{ radio: 5 }, { description: 'ceiba '.repeat(60) }],
 }
-const find = (query: string) => search(query, [layer('aero'), layer('zones')], (id) => data[id] as Record<string, unknown>[])
+const find = (query: string) => search(query, [layer('aero'), layer('zones')], (id) => data[id] as Record<string, unknown>[], {})
 
 test('search ignores accents and case and puts names first', () => {
   assert.deepEqual(find('  CEIBA ').results.map(({ title, where }) => [title, where?.field]),
@@ -24,9 +24,16 @@ test('search ignores accents and case and puts names first', () => {
   assert.equal(find('   ').total, 0)
 })
 
+test('search skips the values turned off in the legend', () => {
+  const classified = { ...layer('a'), style: { ...layer('a').style, by: { field: 'type', colors: [{ value: 'CTR', color: '#ff0000' }] } } }
+  const features = [{ name: 'Zone 1', type: 'CTR' }, { name: 'Zone 2', type: 'TMA' }]
+  const { results } = search('zone', [classified], () => features, { a: { field: 'type', values: new Set(['CTR']) } })
+  assert.deepEqual(results.map(({ title, feature }) => [title, feature.index]), [['Zone 2', 1]])
+})
+
 test('long result lists are cut but counted', () => {
   const many = Array.from({ length: 80 }, (_, index) => ({ name: `Point ${index}` }))
-  const { results, total } = search('point', [layer('a')], () => many)
+  const { results, total } = search('point', [layer('a')], () => many, {})
   assert.deepEqual([results.length, total], [maximumResults, 80])
 })
 

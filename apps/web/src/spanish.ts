@@ -287,6 +287,7 @@ export const spanish = {
   'Attribute': 'Atributo',
   '1 value': '1 valor',
   '{count} values': '{count} valores',
+  'Other values': 'Otros valores',
   'Only the {count} most frequent values have their own color. The others use the color for the rest.': 'Solo los {count} valores más frecuentes tienen color propio. Los demás usan el color del resto.',
   'Colors by {field}': 'Colores según {field}',
   'Legend text for {value}': 'Texto de la leyenda para {value}',

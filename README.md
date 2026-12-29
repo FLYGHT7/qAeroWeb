@@ -77,6 +77,12 @@ Admin and WebEditor import, order, edit and delete layers in **Layers**. A file 
 
 `apps/api/src/convert.py` does the conversion in a separate process, without the server's credentials.
 
+## Colors by attribute
+
+Whoever can edit a project picks **By attribute** in the settings of a layer, and each value gets its own color and its place in the legend.
+
+- **Turning values off:** whoever sees the project can hide the features of a value with its box in the legend, in **Layers**. Their labels go too, and the search skips them. It is not saved, and the others still see them.
+
 ## Labels
 
 Whoever can edit a project turns on **Show labels** in the settings of a layer, and picks the attribute to write next to each feature. The font, size, color and halo can be changed. Labels are drawn in 2D and 3D.

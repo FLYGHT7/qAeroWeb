@@ -11,6 +11,7 @@ import { LayerSymbol } from './LayerSymbol.tsx'
 import type { Feature, LayerReport, MapHandle } from './map-types.ts'
 import { maximumResults } from './search.ts'
 import type { search } from './search.ts'
+import type { HiddenValues } from './symbology.ts'
 import { formatNumber, t } from './language.ts'
 
 const oneDecimal = (value: number) => formatNumber(value, { maximumFractionDigits: 1 })
@@ -19,18 +20,29 @@ const seconds = (ms: number) => `${oneDecimal(ms / 1000)} s`
 /** The layer color or, if it depends on an attribute, a sample of the first ones. */
 const sampleColors = ({ color, by }: LayerStyle) => by?.colors.slice(0, 3).map((entry) => entry.color) ?? [color]
 
-function Legend({ slug, layer: { name, style, shapes }, others }: { slug: string; layer: LayerSummary; others: boolean }) {
+function Legend({ slug, layer: { name, style, shapes }, others, hidden, onToggle }: {
+  slug: string; layer: LayerSummary; others: boolean
+  hidden: HiddenValues | undefined; onToggle: (field: string, value: string | null, checked: boolean) => void
+}) {
   const { color, by } = style
   if (!by) return null
+  const off = hidden?.field === by.field ? hidden.values : undefined
+  /** `value` is `null` for the ones that are not in the list. */
+  const entry = (value: string | null, swatch: string, text: string) => (
+    <li key={value === null ? 'others' : `value:${value}`}>
+      <label>
+        <input type="checkbox" checked={!off?.has(value)} onChange={(event) => onToggle(by.field, value, event.currentTarget.checked)} />
+        <LayerSymbol slug={slug} colors={[swatch]} style={style} shapes={shapes} /><span>{text}</span>
+      </label>
+    </li>
+  )
   return (
     <div className="legend">
       {/* With custom texts, the attribute's technical name is not needed. */}
       {by.colors.some(({ label }) => !label) && <small>{by.field}</small>}
       <ul aria-label={t('Legend of {name}', { name })}>
-        {by.colors.map((entry) => (
-          <li key={entry.value}><LayerSymbol slug={slug} colors={[entry.color]} style={style} shapes={shapes} /><span>{entry.label ?? entry.value}</span></li>
-        ))}
-        {others && <li><LayerSymbol slug={slug} colors={[color]} style={style} shapes={shapes} /><span>Otros valores</span></li>}
+        {by.colors.map((item) => entry(item.value, item.color, item.label ?? item.value))}
+        {others && entry(null, color, t('Other values'))}
       </ul>
     </div>
   )
@@ -112,7 +124,7 @@ function withFold(current: ReadonlySet<string>, id: string, folded: boolean): Re
 /** The place of an entry among the `total` ones it can change places with: those of its group or, without one, the whole list. */
 interface Place { index: number; total: number; move: (step: -1 | 1) => void }
 
-export function LayersPanel({ project, editing, enabled, reports, showMetrics, find, folded, onFold, onToggle, onFound, onClose, removed, onRemove, saving }: {
+export function LayersPanel({ project, editing, enabled, reports, showMetrics, find, folded, onFold, onToggle, hidden, onToggleValue, onFound, onClose, removed, onRemove, saving }: {
   project: ViewerProject; editing?: LayerEditing; enabled: ReadonlySet<string>; reports: Readonly<Record<string, LayerReport>>
   /** Load sizes and times, for measuring the viewer. */
   showMetrics: boolean
@@ -121,6 +133,9 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
   /** The ids of the folded groups. */
   folded: ReadonlySet<string>; onFold: (folded: ReadonlySet<string>) => void
   onToggle: (ids: readonly string[], checked: boolean) => void; onClose: () => void
+  /** The values turned off in the legend, by layer. */
+  hidden: Readonly<Record<string, HiddenValues>>
+  onToggleValue: (layerId: string, field: string, value: string | null, checked: boolean) => void
   /** The layers that will be deleted on saving the project. */
   removed: ReadonlySet<string>; onRemove: (layerId: string, remove: boolean) => void; saving: boolean
 }) {
@@ -182,7 +197,8 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
           }} />
         ),
       }}>
-        {visible && <Legend slug={slug} layer={layer} others={report?.state === 'ready' && report.hasOthers} />}
+        {visible && <Legend slug={slug} layer={layer} others={report?.state === 'ready' && report.hasOthers}
+          hidden={hidden[layer.id]} onToggle={(field, value, checked) => onToggleValue(layer.id, field, value, checked)} />}
         {visible && report?.state === 'loading' && <small role="status">{t('Loading…')}</small>}
         {visible && report?.state === 'error' && (
           <small className="error" role="alert">{report.message} {t('Turn the layer off and on to try again.')}</small>
