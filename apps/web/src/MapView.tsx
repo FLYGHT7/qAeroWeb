@@ -17,6 +17,7 @@ import { loadMarkers, markerSize } from './markers.ts'
 import type { Markers } from './markers.ts'
 import type { Basemap, Feature, LayerReport, MapHandle, MapMode, Position } from './map-types.ts'
 import { drawRuler } from './ruler.ts'
+import { followTerrain, lookPoint } from './ground.ts'
 import { useIonToken } from './ion.ts'
 import { simplify } from './simplify.ts'
 import { colorizer, drawingOf, hasOthers } from './symbology.ts'
@@ -75,20 +76,9 @@ function goTo(viewer: CesiumWidget, [west, south, east, north]: Bounds) {
   viewer.scene.requestRender()
 }
 
-/** Ground point at the center of the 3D view. If only sky is visible there, the one under the camera. */
-function lookPoint(viewer: CesiumWidget) {
-  const { camera, canvas, globe } = viewer.scene
-  const middle = new Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2)
-  const ray = camera.getPickRay(middle)
-  // The globe sometimes finds no ground although it is in view. The ellipsoid gives almost the same place.
-  const ground = (ray && globe.pick(ray, viewer.scene)) ?? camera.pickEllipsoid(middle)
-  if (!ground) return { position: camera.positionCartographic, distance: camera.positionCartographic.height }
-  return { position: Cartographic.fromCartesian(ground), distance: Cartesian3.distance(camera.positionWC, ground) }
-}
-
 /** Camera position for seeing what is at the center from above, at the same distance. */
 function above(viewer: CesiumWidget) {
-  const { position, distance } = lookPoint(viewer)
+  const { position, distance } = lookPoint(viewer.scene)
   return Cartesian3.fromRadians(position.longitude, position.latitude, distance)
 }
 
@@ -116,7 +106,7 @@ function looksDown({ camera }: CesiumWidget) {
 function straighten(viewer: CesiumWidget, done: () => void) {
   const { scene, camera } = viewer
   const gestures = scene.screenSpaceCameraController
-  const { position, distance } = lookPoint(viewer)
+  const { position, distance } = lookPoint(viewer.scene)
   const center = Cartographic.toCartesian(position)
   const eye = camera.positionWC.clone()
   // With only sky at the center, the camera turns where it is.
@@ -205,7 +195,7 @@ function coverWithLastFrame(viewer: CesiumWidget) {
 
 function zoom(viewer: CesiumWidget, direction: 'in' | 'out') {
   const { camera, mode } = viewer.scene
-  const distance = mode === SceneMode.SCENE2D ? camera.getMagnitude() : lookPoint(viewer).distance
+  const distance = mode === SceneMode.SCENE2D ? camera.getMagnitude() : lookPoint(viewer.scene).distance
   if (direction === 'in') camera.zoomIn(distance / 2)
   else camera.zoomOut(distance)
   viewer.scene.requestRender()
@@ -593,10 +583,12 @@ export default function MapView({
     const viewer = activeViewer.current
     if (!viewer || !ionToken || sceneMode !== '3D') return
     let active = true
+    let stopFollowing: (() => void) | undefined
     Ion.defaultAccessToken = ionToken
     createWorldTerrainAsync().then((terrain) => {
       if (!active || viewer.isDestroyed()) return
       viewer.terrainProvider = terrain
+      stopFollowing = followTerrain(viewer.scene)
       renderUntilSettled(viewer)
     }, (error) => {
       console.error(error)
@@ -605,6 +597,7 @@ export default function MapView({
     return () => {
       active = false
       if (viewer.isDestroyed()) return
+      stopFollowing?.()
       viewer.terrainProvider = new EllipsoidTerrainProvider()
       viewer.scene.requestRender()
     }
