@@ -304,6 +304,6 @@ export const spanish = {
   'Energy': 'Energía',
   'Public: anyone can view it without an account': 'Público: cualquiera puede verlo sin cuenta',
   'They will see every layer and attribute in this project.': 'Verán todas las capas y los atributos de este proyecto.',
-  'No public maps yet. Sign in to see yours.': 'Aún no hay mapas públicos. Inicia sesión para ver los tuyos.',
+  'Open the link of a map, or sign in to see yours.': 'Abre el enlace de un mapa o inicia sesión para ver los tuyos.',
   'Back to the map': 'Volver al mapa',
 } as const

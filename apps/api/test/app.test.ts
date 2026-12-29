@@ -95,7 +95,6 @@ test('without an account only public projects can be read, and nothing can be ch
   assert.deepEqual((await anonymous.send('GET', '/api/projects')).body, [])
   assert.equal((await admin.send('PATCH', path, { public: true })).body.public, true)
 
-  assert.deepEqual((await anonymous.send('GET', '/api/projects')).body, [{ slug: 'shared', name: 'shared', access: 'view' }])
   const { body: project } = await anonymous.send('GET', path)
   assert.deepEqual([project.access, project.canManage, project.public, project.layers.length], ['view', false, true, 1])
   assert.equal((await anonymous.send('GET', `${path}/layers/area/geojson`)).status, 200)
@@ -113,13 +112,28 @@ test('without an account only public projects can be read, and nothing can be ch
   }
 
   // An account without its own access can see it too, but not edit it.
-  assert.deepEqual((await outsider.send('GET', '/api/projects')).body.map(({ slug, access }: any) => [slug, access]), [['shared', 'view']])
+  assert.equal((await outsider.send('GET', path)).body.access, 'view')
   assert.equal((await outsider.send('PATCH', path, { name: 'x' })).status, 403)
 
   await admin.send('PATCH', path, { public: false })
   assert.equal((await anonymous.send('GET', path)).status, 401)
   assert.equal((await anonymous.send('GET', `${path}/layers/area/geojson`)).status, 401)
   assert.equal((await outsider.send('GET', path)).status, 404)
+})
+
+test('a public project opens from its link, but only its people have it in their list', async () => {
+  const { admin, editor, viewer, outsider, anonymous } = await cast()
+  for (const slug of ['shared', 'other']) await admin.send('PATCH', `/api/projects/${slug}`, { public: true })
+  const list = async ({ send }: Pick<typeof admin, 'send'>) => (await send('GET', '/api/projects')).body.map(({ slug }: any) => slug)
+  assert.deepEqual(await list(anonymous), [])
+  assert.deepEqual(await list(outsider), [])
+  assert.deepEqual(await list(viewer), ['shared'])
+  assert.deepEqual(await list(editor), ['shared'])
+  assert.deepEqual(await list(admin), ['other', 'shared'])
+  for (const { send } of [anonymous, outsider, viewer, editor]) {
+    assert.equal((await send('GET', '/api/projects/other')).body.access, 'view')
+    assert.equal((await send('GET', '/api/projects/other/layers/area/geojson')).status, 200)
+  }
 })
 
 test('only Admin or its creator can publish a project', async () => {

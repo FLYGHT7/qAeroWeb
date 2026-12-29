@@ -55,6 +55,7 @@ h1, h2, h3 { font-size: .98rem; font-weight: 650; }
 .header h1 { margin-right: auto; white-space: nowrap; }
 .header-actions { display: flex; gap: 6px; flex: none; }
 .project-select { display: flex; align-items: center; gap: 8px; color: #d8d8db; min-width: 0; }
+.project-select strong { max-width: min(320px, 43vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 select { max-width: min(200px, 43vw); }
 select option { background: #24242a; }
 
@@ -353,6 +354,7 @@ code { font-family: ui-monospace, monospace; user-select: all; }
   .header-actions { margin-left: auto; gap: 4px; }
   .project-select { flex: 1; }
   .project-select select { width: 100%; max-width: none; }
+  .project-select strong { max-width: none; }
   #feature { top: auto; bottom: 40px; width: calc(100% - 16px); max-height: 50%; }
 }
 @media (max-width: 420px) {

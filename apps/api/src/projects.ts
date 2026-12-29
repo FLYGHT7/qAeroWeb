@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import type pg from 'pg'
 import type { Access, Bounds, LayerGroup, LayerSummary, ProjectIcon, ProjectMember, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
-import { accessColumn, requireAccess } from './access.ts'
+import { accessColumn, listedRule, requireAccess } from './access.ts'
 import { currentUser, optionalUser, requireRole } from './auth.ts'
 import { inTransaction } from './db.ts'
 import { asName, asRecord, asUuid, HttpError, normalizeEmail } from './http.ts'
@@ -57,8 +57,7 @@ export function createProjectsRouter(pool: pg.Pool) {
   router.get('/', async (_req, res) => {
     const user = optionalUser(res)
     const { rows } = await pool.query<ProjectSummary>(
-      `SELECT * FROM (SELECT p.slug, p.name, ${accessColumn} AS access FROM projects p) listed
-       WHERE access IS NOT NULL ORDER BY name, slug`,
+      `SELECT p.slug, p.name, ${accessColumn} AS access FROM projects p WHERE ${listedRule} ORDER BY p.name, p.slug`,
       [user?.id, user?.role],
     )
     res.json(rows)
