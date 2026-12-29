@@ -4,7 +4,7 @@ import type { Access, Bounds, LayerGroup, LayerSummary, ProjectIcon, ProjectMemb
 import { accessColumn, requireAccess } from './access.ts'
 import { currentUser, optionalUser, requireRole } from './auth.ts'
 import { inTransaction } from './db.ts'
-import { asName, asRecord, asUuid, HttpError, normalizeEmail } from './http.ts'
+import { asBasemap, asColor, asName, asRecord, asUuid, HttpError, normalizeEmail } from './http.ts'
 
 type Database = Pick<pg.Pool, 'query'>
 
@@ -40,7 +40,8 @@ const managerColumn = `($2 = 'admin' OR ($2 = 'web_editor' AND p.created_by = $1
 export async function readProject(db: Database, user: SessionUser | null, slug: string): Promise<ViewerProject> {
   const { rows: [project] } = await db.query<Omit<ViewerProject, 'layers' | 'groups' | 'icons'>>(
     `SELECT p.slug, p.name, ${accessColumn} AS access, ${managerColumn} AS "canManage", p.public, p.bounds,
-       CASE WHEN p.notice_shown OR ${accessColumn} = 'edit' THEN p.notice ELSE '' END AS notice, p.notice_shown AS "noticeShown"
+       CASE WHEN p.notice_shown OR ${accessColumn} = 'edit' THEN p.notice ELSE '' END AS notice, p.notice_shown AS "noticeShown",
+       p.basemap, p.background
      FROM projects p WHERE p.slug = $3`,
     [user?.id, user?.role, slug],
   )
@@ -106,12 +107,14 @@ export function createProjectsRouter(pool: pg.Pool) {
     if (noticeShown !== null && typeof noticeShown !== 'boolean') throw new HttpError(422, 'Say whether the notice is shown.')
     const open = body.public === undefined ? null : body.public
     if (open !== null && typeof open !== 'boolean') throw new HttpError(422, 'Say whether the project is public.')
-    if (!name && !bounds && notice === null && noticeShown === null && open === null) throw new HttpError(422, 'Say what you want to change.')
+    const basemap = body.basemap === undefined ? null : asBasemap(body.basemap)
+    const background = body.background === undefined ? null : asColor(body.background)
+    if ([name, bounds, notice, noticeShown, open, basemap, background].every((change) => change === null)) throw new HttpError(422, 'Say what you want to change.')
     const { rowCount } = await pool.query(
       `UPDATE projects p SET name = COALESCE($4, name), bounds = COALESCE($5, bounds), notice = COALESCE($6, notice), public = COALESCE($7, public),
-         notice_shown = COALESCE($8, notice_shown)
+         notice_shown = COALESCE($8, notice_shown), basemap = COALESCE($9, basemap), background = COALESCE($10, background)
        WHERE p.slug = $3 AND ($7::boolean IS NULL OR ${managerColumn})`,
-      [user.id, user.role, slug, name, bounds, notice, open, noticeShown],
+      [user.id, user.role, slug, name, bounds, notice, open, noticeShown, basemap, background],
     )
     if (!rowCount) throw new HttpError(403, 'Only an Admin or the project creator can change whether it is public.')
     res.json(await readProject(pool, user, slug))

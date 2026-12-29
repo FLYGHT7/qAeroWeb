@@ -31,7 +31,8 @@ type PanelName = 'layers' | 'project' | 'new' | 'account' | 'admin' | null
 
 /** What the map shows when there is no project to open. */
 const emptyMap: ViewerProject = {
-  slug: '', name: '', access: 'view', canManage: false, public: false, bounds: honduras, notice: '', noticeShown: true, layers: [], groups: [], icons: [],
+  slug: '', name: '', access: 'view', canManage: false, public: false, bounds: honduras, notice: '', noticeShown: true,
+  basemap: 'streets', background: '#ffffff', layers: [], groups: [], icons: [],
 }
 
 function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, setPicked, removed, onRemove, saving, setSaveState, onSaved, onDeleted }: {
@@ -42,10 +43,10 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   saving: boolean; setSaveState: Dispatch<SetStateAction<SaveState>>
   onSaved: (project: ViewerProject) => void; onDeleted: () => void
 }) {
-  // Saving another view must not move the open map.
+  // Saving another view or basemap must not change the open map.
   const [initialBounds] = useState(project.bounds)
   const [mode, setMode] = useState<MapMode>('2D')
-  const [basemap, setBasemap] = useState<Basemap>({ name: 'streets', opacity: 1, color: '#ffffff' })
+  const [basemap, setBasemap] = useState<Basemap>({ name: project.basemap, opacity: 1, color: project.background })
   const ionToken = useIonToken()
   const [buildings, setBuildings] = useState(false)
   const [basemapError, setBasemapError] = useState('')

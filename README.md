@@ -61,6 +61,7 @@ The English text is the key, and the Spanish is in `apps/web/src/spanish.ts` and
 
 Whoever can edit a project changes these in **Project**, and saves them with **Save**.
 
+- **Initial basemap.** Streets, satellite, or none with a background color. Each person can choose another one on the map, without changing the project.
 - **Notice.** A text that opens with the project, once per session. **Show the notice** hides it without deleting it: then only the people who edit the project can read it.
 
 ## Import layers

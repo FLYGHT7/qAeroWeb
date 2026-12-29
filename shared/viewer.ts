@@ -164,6 +164,10 @@ export interface ViewerProject extends ProjectSummary {
   notice: string
   /** Whether the notice is shown. Its text is kept when it is not. */
   noticeShown: boolean
+  /** The basemap it opens with. */
+  basemap: BasemapName
+  /** Color of the map when it opens without a basemap. */
+  background: string
   /** In drawing order: the first one is on top. */
   layers: LayerSummary[]
   groups: LayerGroup[]

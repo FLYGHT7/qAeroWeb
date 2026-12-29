@@ -55,6 +55,7 @@ export const spanish = {
   'That password is easy to guess. Use several words, not just the name or email.': 'Esa contraseña es fácil de adivinar. Usa varias palabras, que no sean solo el nombre o el correo.',
   'The map view is not valid.': 'El encuadre no es válido.',
   'The notice can have up to 2000 characters.': 'El aviso admite hasta 2000 caracteres.',
+  'Choose a valid basemap.': 'Elige un mapa base válido.',
   'Say whether the notice is shown.': 'Indica si el aviso se muestra.',
   'Say whether the project is public.': 'Indica si el proyecto es público.',
   'Only an Admin or the project creator can change whether it is public.': 'Solo Admin o quien creó el proyecto puede hacerlo público.',

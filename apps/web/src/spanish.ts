@@ -92,6 +92,8 @@ export const spanish = {
   'Save': 'Guardar',
   'Saved': 'Guardado',
   'Initial view': 'Vista inicial',
+  'Initial basemap': 'Mapa base inicial',
+  'The project opens with it. Each person can choose another one on the map.': 'El proyecto se abre con él. Cada persona puede elegir otro en el mapa.',
   'New project': 'Nuevo proyecto',
   'Create project': 'Crear proyecto',
   'Share': 'Compartir',
