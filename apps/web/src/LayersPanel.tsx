@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Tag } from 'lucide-react'
 import type { ImportResult, LayerGroup, LayerStyle, LayerSummary, ViewerProject } from '../../../shared/viewer.ts'
 import { orderLayers } from './api.ts'
 import { messageOf, Panel } from './forms.tsx'
@@ -56,8 +56,8 @@ export interface LayerEditing {
   onOpacity: (layerId: string, opacity?: number) => void
 }
 
-function LayerRow({ name, title, edit, choosing, removed, onRemove, saving, children }: {
-  name: string; title: ReactNode; edit?: { arrows: ReactNode; editor: ReactNode }; children: ReactNode
+function LayerRow({ name, title, labels, edit, choosing, removed, onRemove, saving, children }: {
+  name: string; title: ReactNode; labels: ReactNode; edit?: { arrows: ReactNode; editor: ReactNode }; children: ReactNode
   /** While choosing the layers to delete, there is only the title. */
   choosing: boolean
   /** It will be deleted on saving the project. */
@@ -71,6 +71,7 @@ function LayerRow({ name, title, edit, choosing, removed, onRemove, saving, chil
     <li>
       <div className="layer-title">
         {removed && !choosing ? <s>{name}</s> : title}
+        {!removed && !choosing && labels}
         {edit && !choosing && (removed ? (
           <button ref={button} type="button" className="restore-layer" aria-label={t('Undo deleting {name}', { name })} aria-describedby={`${id}-removed`}
             aria-disabled={saving} onClick={() => { if (!saving) onRemove(false) }}>{t('Undo')}</button>
@@ -124,7 +125,7 @@ function withFold(current: ReadonlySet<string>, id: string, folded: boolean): Re
 /** The place of an entry among the `total` ones it can change places with: those of its group or, without one, the whole list. */
 interface Place { index: number; total: number; move: (step: -1 | 1) => void }
 
-export function LayersPanel({ project, editing, enabled, reports, showMetrics, find, folded, onFold, onToggle, hidden, onToggleValue, onFound, onClose, removed, onRemove, saving }: {
+export function LayersPanel({ project, editing, enabled, reports, showMetrics, find, folded, onFold, onToggle, hidden, onToggleValue, unlabeled, onLabels, onFound, onClose, removed, onRemove, saving }: {
   project: ViewerProject; editing?: LayerEditing; enabled: ReadonlySet<string>; reports: Readonly<Record<string, LayerReport>>
   /** Load sizes and times, for measuring the viewer. */
   showMetrics: boolean
@@ -136,6 +137,8 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
   /** The values turned off in the legend, by layer. */
   hidden: Readonly<Record<string, HiddenValues>>
   onToggleValue: (layerId: string, field: string, value: string | null, checked: boolean) => void
+  /** The layers with their labels turned off on this screen. */
+  unlabeled: ReadonlySet<string>; onLabels: (layerId: string, shown: boolean) => void
   /** The layers that will be deleted on saving the project. */
   removed: ReadonlySet<string>; onRemove: (layerId: string, remove: boolean) => void; saving: boolean
 }) {
@@ -188,7 +191,10 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
           <LayerSymbol slug={slug} colors={sampleColors(layer.style)} style={layer.style} shapes={layer.shapes} />
           <span>{choosing && deleting ? <s>{name}</s> : name}</span>
         </label>
-      } edit={editing && {
+      } labels={visible && layer.style.label && (
+        <button type="button" aria-pressed={!unlabeled.has(layer.id)} aria-label={t('Show the labels of {name}', { name })} title={t('Show the labels of {name}', { name })}
+          onClick={() => onLabels(layer.id, unlabeled.has(layer.id))}><Tag aria-hidden size={14} /></button>
+      )} edit={editing && {
         arrows: arrows(t('Move {name} up', { name }), t('Move {name} down', { name }), place),
         editor: (
           <LayerEditor slug={slug} icons={icons} layer={layer} onOpacity={editing.onOpacity} onSaved={(next) => {

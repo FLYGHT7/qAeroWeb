@@ -38,6 +38,8 @@ interface Props {
   enabled: ReadonlySet<string>
   /** The values turned off in the legend, by layer. */
   hidden: Readonly<Record<string, HiddenValues>>
+  /** The layers with their labels turned off. */
+  unlabeled: ReadonlySet<string>
   mode: MapMode
   basemap: Basemap
   /** OpenStreetMap buildings, 3D only. */
@@ -423,7 +425,7 @@ function waitForFrame(viewer: CesiumWidget, signal: AbortSignal): Promise<void> 
 }
 
 export default function MapView({
-  slug, initialBounds, layers, opacities, map, enabled, hidden, mode, basemap, buildings, selected, ruler, onRulerPoint, onPick, onLayerReport, onBasemapError, onMapError,
+  slug, initialBounds, layers, opacities, map, enabled, hidden, unlabeled, mode, basemap, buildings, selected, ruler, onRulerPoint, onPick, onLayerReport, onBasemapError, onMapError,
 }: Props) {
   const ionToken = useIonToken()
   const host = useRef<HTMLDivElement>(null)
@@ -432,6 +434,7 @@ export default function MapView({
   const current = useRef({ layers, enabled })
   const trying = useRef(opacities)
   const turnedOff = useRef(hidden)
+  const withoutLabels = useRef(unlabeled)
   const pending = useRef<AbortController | null>(null)
   const selection = useRef<CustomDataSource | null>(null)
   const rulerMarks = useRef<CustomDataSource | null>(null)
@@ -758,7 +761,7 @@ export default function MapView({
         source.show = current.current.enabled.has(layer.id)
         entry.setOpacity = opacitySetter(source, layer.style.fillOpacity)
         showOpacity(layer.id)
-        showValues(layer.id)
+        showFeatures(layer.id)
         await dataSources.add(source)
         if (stale()) {
           if (!signal.aborted && entry.source) dataSources.remove(entry.source, true)
@@ -801,17 +804,18 @@ export default function MapView({
     renderUntilSettled(viewer)
   }, [layers, opacities])
 
-  /** Hides the features of the values that are turned off, with their outlines and labels. */
-  function showValues(id: string) {
+  /** Hides what is turned off: the features of a value, with their outlines and labels, or the labels of the layer. */
+  function showFeatures(id: string) {
     const style = current.current.layers.find((layer) => layer.id === id)?.style
     const { source, previous, properties } = loaded.current.get(id) ?? {}
     if (!style || !properties) return
     const drawn = drawnWith(style, turnedOff.current[id])
+    const labels = !withoutLabels.current.has(id)
     for (const entities of [source?.entities, previous?.entities]) {
       if (!entities) continue
       // Cesium hears about them all at once.
       entities.suspendEvents()
-      for (const entity of entities.values) entity.show = drawn(properties[featureIndex(entity)])
+      for (const entity of entities.values) entity.show = drawn(properties[featureIndex(entity)]) && (labels || !entity.label)
       entities.resumeEvents()
     }
   }
@@ -820,9 +824,10 @@ export default function MapView({
     const viewer = activeViewer.current
     if (!viewer) return
     turnedOff.current = hidden
-    for (const id of loaded.current.keys()) showValues(id)
+    withoutLabels.current = unlabeled
+    for (const id of loaded.current.keys()) showFeatures(id)
     renderUntilSettled(viewer)
-  }, [hidden])
+  }, [hidden, unlabeled])
 
   useEffect(() => {
     const viewer = activeViewer.current

@@ -89,6 +89,7 @@ Whoever can edit a project turns on **Show labels** in the settings of a layer, 
 
 - **One label per feature:** below its marker, halfway along its longest line, or inside its largest area. Features without a value have none.
 - **Fonts** are the ones of each device, so they can look a little different from one to another.
+- **Turning them off:** whoever sees the project can hide the labels of a layer with the button beside its name in **Layers**. It is not saved, and the others still see them.
 - **Limit:** 5,000 labels per layer. Labels that are close together can overlap.
 
 ## SVG icons
