@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { SessionUser } from '../../../shared/viewer.ts'
-import { changePassword, login, logout, register } from './api.ts'
+import { changeName, changePassword, login, logout, register } from './api.ts'
 import { ActionForm, EmailField, Field, messageOf, NewPasswordFields, Panel, roleNames } from './forms.tsx'
 import { CodeForm, TwoFactorForm, TwoFactorSection } from './TwoFactor.tsx'
 import { t } from './language.ts'
@@ -94,8 +94,8 @@ export function FinishLogin({ user, step, onVerified, onDone, onLogout }: {
   )
 }
 
-export function AccountPanel({ user, onClose, onLogout, onOpenAdmin }: {
-  user: SessionUser; onClose: () => void; onLogout: () => void; onOpenAdmin: () => void
+export function AccountPanel({ user, onClose, onLogout, onOpenAdmin, onOwnChange }: {
+  user: SessionUser; onClose: () => void; onLogout: () => void; onOpenAdmin: () => void; onOwnChange: () => void
 }) {
   const [error, setError] = useState('')
   return (
@@ -106,6 +106,16 @@ export function AccountPanel({ user, onClose, onLogout, onOpenAdmin }: {
         <button type="button" onClick={() => void logout().then(onLogout, (reason) => setError(messageOf(reason)))}>{t('Sign out')}</button>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
+      <section>
+        <h3>{t('Display name')}</h3>
+        <ActionForm label={t('Display name')} submit={t('Save name')} action={async (data) => {
+          await changeName(String(data.get('name')))
+          onOwnChange()
+          return t('Name saved.')
+        }}>
+          <Field label={t('Name')} name="name" maxLength={120} autoComplete="name" defaultValue={user.name} />
+        </ActionForm>
+      </section>
       <TwoFactorSection />
       <section>
         <h3>{t('Change password')}</h3>

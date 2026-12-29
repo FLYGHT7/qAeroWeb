@@ -412,6 +412,17 @@ test('generated passwords allow one sign-in and can be reissued', async () => {
   assert.equal((await second('POST', '/api/auth/login', { email, password: next })).body.user.pending, null)
 })
 
+test('people change their own name, and only theirs', async () => {
+  const { admin, viewer } = await cast()
+  const change = (name: unknown) => viewer.send('POST', '/api/auth/name', { name, id: admin.id })
+  assert.equal((await change('  Ana Mejía ')).status, 204)
+  for (const name of ['', '   ', 'a\nb', 'a'.repeat(121), 5]) assert.equal((await change(name)).status, 422, String(name))
+  assert.equal((await viewer.send('GET', '/api/auth/session')).body.user.name, 'Ana Mejía')
+  const names = new Map((await admin.send('GET', '/api/users')).body.map(({ id, name }: { id: string; name: string }) => [id, name]))
+  assert.deepEqual([names.get(viewer.id), names.get(admin.id)], ['Ana Mejía', admin.email])
+  assert.equal((await api.client()('POST', '/api/auth/name', { name: 'Ana' })).status, 401)
+})
+
 test('changing your own password closes your other sessions', async () => {
   const { viewer } = await cast()
   const other = api.client()
@@ -500,6 +511,7 @@ test('a temporary password only allows changing it', async () => {
     assert.equal((await send('GET', path)).status, 403, path)
   }
   assert.equal((await send('PATCH', `/api/users/${viewer.id}`, { active: false })).status, 403)
+  assert.equal((await send('POST', '/api/auth/name', { name: 'Ana' })).status, 403)
   const change = (next: string) => send('POST', '/api/auth/password', { current: temporary, password: next })
   assert.equal((await change(temporary)).status, 422)
   assert.equal((await change('a long passphrase of mine')).status, 204)

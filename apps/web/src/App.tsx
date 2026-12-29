@@ -321,10 +321,10 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
     if (covered) setPicked(null)
     setPanel(open === name ? null : name)
   }
-  const tool = (name: PanelName, label: string, Icon: LucideIcon, expanded = open === name) => (
+  const tool = (name: PanelName, label: string, Icon: LucideIcon, text = label) => (
     <button type="button" className={name === 'admin' ? 'tool admin-shortcut' : 'tool'}
-      aria-expanded={expanded} aria-label={label} title={label} onClick={() => toggle(name)}>
-      <Icon aria-hidden size={16} /><span>{label}</span>
+      aria-expanded={open === name} aria-label={label} title={label} onClick={() => toggle(name)}>
+      <Icon aria-hidden size={16} /><span>{text}</span>
     </button>
   )
   const saveLabel = edited ? t('Save') : saveState === 'saving' ? t('One moment…') : saveState === 'saved' ? t('Saved') : t('Save')
@@ -362,7 +362,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
               <SaveIcon aria-hidden size={16} /><span>{saveLabel}</span>
             </button>
           )}
-          {user && tool('account', t('Account'), CircleUser)}
+          {user && tool('account', t('Account: {name}', { name: user.name }), CircleUser, user.name)}
           {user?.role === 'admin' && tool('admin', t('Admin'), Shield)}
           {shown?.access === 'edit' && tool('project', t('Project'), SlidersHorizontal)}
           {shown && tool('layers', t('Layers'), Layers)}
@@ -400,7 +400,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
         <NewProjectPanel currentView={() => map.current?.readView() ?? null} onClose={() => setPanel(null)} onCreated={created} />
       )}
       {panel === 'account' && user && (
-        <AccountPanel user={user} onClose={() => setPanel(null)} onLogout={onLogout} onOpenAdmin={() => setPanel('admin')} />
+        <AccountPanel user={user} onClose={() => setPanel(null)} onLogout={onLogout} onOpenAdmin={() => setPanel('admin')} onOwnChange={onOwnChange} />
       )}
       {panel === 'admin' && user?.role === 'admin' && (
         <AdminPanel user={user} onClose={() => setPanel(null)} onOwnChange={onOwnChange} />
