@@ -55,6 +55,7 @@ h1, h2, h3 { font-size: .98rem; font-weight: 650; }
 .header h1 { margin-right: auto; white-space: nowrap; }
 .header-actions { display: flex; gap: 6px; flex: none; }
 .project-select { display: flex; align-items: center; gap: 8px; color: #d8d8db; min-width: 0; }
+.project-select strong { max-width: min(320px, 43vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 select { max-width: min(200px, 43vw); }
 select option { background: #24242a; }
 
@@ -121,9 +122,10 @@ select option { background: #24242a; }
 .symbol.uploaded { width: 22px; height: 22px; padding: 1px; border-radius: 5px; background: #f2f2f4; }
 .symbol.uploaded img { display: block; max-width: 100%; max-height: 100%; }
 .legend { padding-left: 21px; }
-.legend ul { display: grid; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; font-size: .86rem; }
-.legend li { display: flex; align-items: baseline; gap: 8px; overflow-wrap: anywhere; }
-.legend li:has(.uploaded) { align-items: center; }
+.legend ul { display: grid; margin: 4px 0 0; padding: 0; list-style: none; font-size: .86rem; }
+.legend label { display: flex; align-items: center; gap: 8px; min-height: 24px; cursor: pointer; }
+.legend label > span { min-width: 0; overflow-wrap: anywhere; }
+.legend input { accent-color: #0071e3; margin: 0; flex: none; }
 
 .notice { border-radius: 15px; padding: 12px; z-index: 2; }
 .status-center { position: absolute; top: 48%; left: 50%; transform: translate(-50%, -50%); width: max-content; max-width: calc(100% - 24px); }
@@ -355,6 +357,7 @@ code { font-family: ui-monospace, monospace; user-select: all; }
   .header-actions { margin-left: auto; gap: 4px; }
   .project-select { flex: 1; }
   .project-select select { width: 100%; max-width: none; }
+  .project-select strong { max-width: none; }
   #feature { top: auto; bottom: 40px; width: calc(100% - 16px); max-height: 50%; }
 }
 @media (max-width: 420px) {

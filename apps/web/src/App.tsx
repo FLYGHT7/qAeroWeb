@@ -20,6 +20,8 @@ import { useIonToken } from './ion.ts'
 import { BasemapControls } from './BasemapControls.tsx'
 import { RulerBar } from './RulerBar.tsx'
 import { search } from './search.ts'
+import { drawnWith } from './symbology.ts'
+import type { HiddenValues } from './symbology.ts'
 import { useMediaQuery } from './use-media-query.ts'
 import { getLanguage, subscribe, t } from './language.ts'
 import { LanguageButton } from './LanguageButton.tsx'
@@ -52,6 +54,8 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   const [mapError, setMapError] = useState('')
   const [enabled, setEnabled] = useState(() => new Set(project.layers.filter((layer) => layer.visible).map(({ id }) => id)))
   const [opacities, setOpacities] = useState<Readonly<Record<string, number>>>({})
+  const [hidden, setHidden] = useState<Readonly<Record<string, HiddenValues>>>({})
+  const [unlabeled, setUnlabeled] = useState<ReadonlySet<string>>(new Set())
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
   const [reports, setReports] = useState<Record<string, LayerReport>>({})
   const [noticeOpen, setNoticeOpen] = useState(() => project.notice !== '' && !wasRead(user?.id, project.slug, project.notice))
@@ -63,16 +67,17 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   const addPoint = useCallback((point: Position) => setRuler((current) => current && [...current, point]), [])
   const closeFeature = useCallback(() => setPicked(null), [setPicked])
 
-  // The feature panel only covers what is visible: hiding or deleting a layer removes its features.
+  // The feature panel only covers what is visible: hiding or deleting a layer, or hiding a value, removes its features.
   useEffect(() => {
     if (!picked) return
-    const shown = picked.features.filter(({ layerId }) => enabled.has(layerId) && project.layers.some(({ id }) => id === layerId))
+    const shown = picked.features.filter(({ layerId, properties }) => enabled.has(layerId)
+      && project.layers.some(({ id, style }) => id === layerId && drawnWith(style, hidden[id])(properties)))
     if (shown.length === picked.features.length) return
     setPicked(shown.length ? { features: shown, index: Math.max(0, shown.indexOf(picked.features[picked.index])) } : null)
-  }, [picked, enabled, project.layers, setPicked])
+  }, [picked, enabled, hidden, project.layers, setPicked])
 
   const find = (query: string) =>
-    search(query, project.layers.filter(({ id }) => enabled.has(id)), (id) => map.current?.propertiesOf(id) ?? [])
+    search(query, project.layers.filter(({ id }) => enabled.has(id)), (id) => map.current?.propertiesOf(id) ?? [], hidden)
 
   function toggle(ids: readonly string[], checked: boolean) {
     setEnabled((current) => {
@@ -83,6 +88,20 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
       }
       return next
     })
+  }
+
+  /** Turns a value of the legend on or off. `null` stands for the ones that are not in the list. */
+  function toggleValue(id: string, field: string, value: string | null, checked: boolean) {
+    setHidden((current) => {
+      const values = new Set(current[id]?.field === field ? current[id].values : [])
+      if (checked) values.delete(value)
+      else values.add(value)
+      return { ...current, [id]: { field, values } }
+    })
+  }
+
+  function showLabels(id: string, shown: boolean) {
+    setUnlabeled((current) => new Set(shown ? [...current].filter((other) => other !== id) : [...current, id]))
   }
 
   /** Shows an opacity that is not saved yet. Without it, the layer goes back to its own. */
@@ -111,7 +130,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
     <>
       <Suspense fallback={<p className="notice status-center" role="status">{t('Loading map…')}</p>}>
         <MapView
-          slug={project.slug} initialBounds={initialBounds} layers={project.layers} opacities={opacities} map={map} enabled={enabled} mode={mode} basemap={basemap}
+          slug={project.slug} initialBounds={initialBounds} layers={project.layers} opacities={opacities} map={map} enabled={enabled} hidden={hidden} unlabeled={unlabeled} mode={mode} basemap={basemap}
           buildings={buildings}
           selected={picked ? picked.features[picked.index] : null} onPick={onPick}
           ruler={ruler} onRulerPoint={addPoint}
@@ -170,7 +189,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
           project={project} editing={user && project.access === 'edit' ? { map, onSaved, onImported: imported, onOpacity: tryOpacity } : undefined}
           enabled={enabled} reports={reports} showMetrics={user?.role === 'admin'}
           find={find} onFound={(feature) => { setPicked({ features: [feature], index: 0 }); map.current?.goToFeature(feature) }}
-          folded={folded} onFold={setFolded} onToggle={toggle} onClose={() => setPanel(null)}
+          folded={folded} onFold={setFolded} onToggle={toggle} hidden={hidden} onToggleValue={toggleValue} unlabeled={unlabeled} onLabels={showLabels} onClose={() => setPanel(null)}
           removed={removed} onRemove={remove} saving={saving}
         />
       )}
@@ -194,7 +213,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   )
 }
 
-/** Without `user`, shows the public projects. */
+/** Without `user`, there is no list of projects: only the public one of the link opens. */
 function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
   user: SessionUser | null; onSignIn: () => void; onLogout: () => void; onOwnChange: () => void
 }) {
@@ -223,9 +242,8 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
       if (abort.signal.aborted) return
       setProjects(entries)
       setCatalogLoaded(true)
-      // A link to a project that cannot be seen says so, until the person asks for the rest with Refresh.
-      setSlug((current) => (reload === 0 && current) || entries.find((entry) => entry.slug === current)?.slug ||
-        entries.find((entry) => entry.slug === 'santa-rosa')?.slug || entries[0]?.slug || '')
+      // The project of the link stays even if it is not in the list: public ones are not.
+      setSlug((current) => current || entries.find((entry) => entry.slug === 'santa-rosa')?.slug || entries[0]?.slug || '')
     }).catch(() => {
       if (!abort.signal.aborted) setError(t('Projects could not be loaded. Try again in a moment.'))
     })
@@ -338,14 +356,16 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
     <main className={layout}>
       <header className="glass header">
         <h1>FLYGHT7 · {t('Web viewer')}</h1>
-        {projects.length > 0 && (
+        {projects.length > 0 ? (
           <label className="project-select">
             <span>{t('Project')}</span>
             <select value={slug} onChange={(event) => { if (mayLeave()) setSlug(event.currentTarget.value) }}>
-              {!projects.some((entry) => entry.slug === slug) && <option value={slug} disabled>{t('Choose a project')}</option>}
+              {!projects.some((entry) => entry.slug === slug) && <option value={slug} disabled>{shown?.name ?? t('Choose a project')}</option>}
               {projects.map((entry) => <option key={entry.slug} value={entry.slug}>{entry.name}</option>)}
             </select>
           </label>
+        ) : shown && (
+          <p className="project-select"><span>{t('Project')}</span> <strong>{shown.name}</strong></p>
         )}
         <div className="header-actions">
           {canCreate && tool('new', t('New'), FolderPlus)}
@@ -390,7 +410,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
         <ProjectMap
           key="" project={emptyMap} user={user} panel={null} setPanel={setPanel} map={map}
           picked={picked} setPicked={setPicked} removed={removed} onRemove={remove} saving={saveState === 'saving'} setSaveState={setSaveState} onSaved={saved} onDeleted={deleted}
-          hint={!user ? t('No public maps yet. Sign in to see yours.')
+          hint={!user ? t('Open the link of a map, or sign in to see yours.')
             : canCreate ? t('You have no projects yet. Create the first one with New.') : t('No projects have been shared with you yet.')}
         />
       ) : (

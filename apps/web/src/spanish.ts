@@ -307,6 +307,7 @@ export const spanish = {
   'Visible when the project opens': 'Visible al abrir el proyecto',
   'Undo deleting {name}': 'Deshacer la eliminación de {name}',
   '{name}: position {position} of {total}.': '{name}: posición {position} de {total}.',
+  'Show the labels of {name}': 'Mostrar las etiquetas de {name}',
   'Group {name}': 'Grupo {name}',
   'Delete {name}': 'Eliminar {name}',
   'Delete group {name}': 'Eliminar el grupo {name}',
@@ -321,6 +322,7 @@ export const spanish = {
   'Attribute': 'Atributo',
   '1 value': '1 valor',
   '{count} values': '{count} valores',
+  'Other values': 'Otros valores',
   'Only the {count} most frequent values have their own color. The others use the color for the rest.': 'Solo los {count} valores más frecuentes tienen color propio. Los demás usan el color del resto.',
   'Colors by {field}': 'Colores según {field}',
   'Legend text for {value}': 'Texto de la leyenda para {value}',
@@ -338,6 +340,6 @@ export const spanish = {
   'Energy': 'Energía',
   'Public: anyone can view it without an account': 'Público: cualquiera puede verlo sin cuenta',
   'They will see every layer and attribute in this project.': 'Verán todas las capas y los atributos de este proyecto.',
-  'No public maps yet. Sign in to see yours.': 'Aún no hay mapas públicos. Inicia sesión para ver los tuyos.',
+  'Open the link of a map, or sign in to see yours.': 'Abre el enlace de un mapa o inicia sesión para ver los tuyos.',
   'Back to the map': 'Volver al mapa',
 } as const

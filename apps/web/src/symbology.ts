@@ -12,11 +12,26 @@ const palette = [
 export const valueText = (value: unknown): string =>
   typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : ''
 
+const valueIn = (properties: Properties, field: string) => valueText(Object.hasOwn(properties, field) ? properties[field] : undefined)
+
+/** The values of an attribute that are turned off in the legend. `null` stands for the ones that are not in the list. */
+export interface HiddenValues { field: string; values: ReadonlySet<string | null> }
+
+/** Returns the function that says whether each feature of a layer is drawn. What was turned off for another attribute does not count. */
+export function drawnWith({ by }: LayerStyle, hidden: HiddenValues | undefined): (properties: Properties) => boolean {
+  if (!by || hidden?.field !== by.field) return () => true
+  const listed = new Set(by.colors.map(({ value }) => value))
+  return (properties) => {
+    const value = valueIn(properties, by.field)
+    return !hidden.values.has(listed.has(value) ? value : null)
+  }
+}
+
 /** Returns the function that colors each feature of a layer. */
 export function colorizer({ color, by }: LayerStyle): (properties: Properties) => string {
   if (!by) return () => color
   const colors = new Map(by.colors.map((entry) => [entry.value, entry.color]))
-  return (properties) => colors.get(valueText(Object.hasOwn(properties, by.field) ? properties[by.field] : undefined)) ?? color
+  return (properties) => colors.get(valueIn(properties, by.field)) ?? color
 }
 
 /** Changes when the layer has to be drawn again. The opacity changes on what is already drawn. */

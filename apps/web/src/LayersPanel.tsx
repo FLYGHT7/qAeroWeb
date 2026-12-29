@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Tag } from 'lucide-react'
 import type { ImportResult, LayerGroup, LayerStyle, LayerSummary, ViewerProject } from '../../../shared/viewer.ts'
 import { orderLayers } from './api.ts'
 import { messageOf, Panel } from './forms.tsx'
@@ -11,6 +11,7 @@ import { LayerSymbol } from './LayerSymbol.tsx'
 import type { Feature, LayerReport, MapHandle } from './map-types.ts'
 import { maximumResults } from './search.ts'
 import type { search } from './search.ts'
+import type { HiddenValues } from './symbology.ts'
 import { formatNumber, t } from './language.ts'
 
 const oneDecimal = (value: number) => formatNumber(value, { maximumFractionDigits: 1 })
@@ -19,18 +20,29 @@ const seconds = (ms: number) => `${oneDecimal(ms / 1000)} s`
 /** The layer color or, if it depends on an attribute, a sample of the first ones. */
 const sampleColors = ({ color, by }: LayerStyle) => by?.colors.slice(0, 3).map((entry) => entry.color) ?? [color]
 
-function Legend({ slug, layer: { name, style, shapes }, others }: { slug: string; layer: LayerSummary; others: boolean }) {
+function Legend({ slug, layer: { name, style, shapes }, others, hidden, onToggle }: {
+  slug: string; layer: LayerSummary; others: boolean
+  hidden: HiddenValues | undefined; onToggle: (field: string, value: string | null, checked: boolean) => void
+}) {
   const { color, by } = style
   if (!by) return null
+  const off = hidden?.field === by.field ? hidden.values : undefined
+  /** `value` is `null` for the ones that are not in the list. */
+  const entry = (value: string | null, swatch: string, text: string, icon = style.icon) => (
+    <li key={value === null ? 'others' : `value:${value}`}>
+      <label>
+        <input type="checkbox" checked={!off?.has(value)} onChange={(event) => onToggle(by.field, value, event.currentTarget.checked)} />
+        <LayerSymbol slug={slug} colors={[swatch]} style={{ ...style, icon }} shapes={shapes} /><span>{text}</span>
+      </label>
+    </li>
+  )
   return (
     <div className="legend">
       {/* With custom texts, the attribute's technical name is not needed. */}
       {by.colors.some(({ label }) => !label) && <small>{by.field}</small>}
       <ul aria-label={t('Legend of {name}', { name })}>
-        {by.colors.map((entry) => (
-          <li key={entry.value}><LayerSymbol slug={slug} colors={[entry.color]} style={{ ...style, icon: entry.icon ?? style.icon }} shapes={shapes} /><span>{entry.label ?? entry.value}</span></li>
-        ))}
-        {others && <li><LayerSymbol slug={slug} colors={[color]} style={style} shapes={shapes} /><span>Otros valores</span></li>}
+        {by.colors.map((item) => entry(item.value, item.color, item.label ?? item.value, item.icon))}
+        {others && entry(null, color, t('Other values'))}
       </ul>
     </div>
   )
@@ -44,8 +56,8 @@ export interface LayerEditing {
   onOpacity: (layerId: string, opacity?: number) => void
 }
 
-function LayerRow({ name, title, edit, choosing, removed, onRemove, saving, children }: {
-  name: string; title: ReactNode; edit?: { arrows: ReactNode; editor: ReactNode }; children: ReactNode
+function LayerRow({ name, title, labels, edit, choosing, removed, onRemove, saving, children }: {
+  name: string; title: ReactNode; labels: ReactNode; edit?: { arrows: ReactNode; editor: ReactNode }; children: ReactNode
   /** While choosing the layers to delete, there is only the title. */
   choosing: boolean
   /** It will be deleted on saving the project. */
@@ -59,6 +71,7 @@ function LayerRow({ name, title, edit, choosing, removed, onRemove, saving, chil
     <li>
       <div className="layer-title">
         {removed && !choosing ? <s>{name}</s> : title}
+        {!removed && !choosing && labels}
         {edit && !choosing && (removed ? (
           <button ref={button} type="button" className="restore-layer" aria-label={t('Undo deleting {name}', { name })} aria-describedby={`${id}-removed`}
             aria-disabled={saving} onClick={() => { if (!saving) onRemove(false) }}>{t('Undo')}</button>
@@ -112,7 +125,7 @@ function withFold(current: ReadonlySet<string>, id: string, folded: boolean): Re
 /** The place of an entry among the `total` ones it can change places with: those of its group or, without one, the whole list. */
 interface Place { index: number; total: number; move: (step: -1 | 1) => void }
 
-export function LayersPanel({ project, editing, enabled, reports, showMetrics, find, folded, onFold, onToggle, onFound, onClose, removed, onRemove, saving }: {
+export function LayersPanel({ project, editing, enabled, reports, showMetrics, find, folded, onFold, onToggle, hidden, onToggleValue, unlabeled, onLabels, onFound, onClose, removed, onRemove, saving }: {
   project: ViewerProject; editing?: LayerEditing; enabled: ReadonlySet<string>; reports: Readonly<Record<string, LayerReport>>
   /** Load sizes and times, for measuring the viewer. */
   showMetrics: boolean
@@ -121,6 +134,11 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
   /** The ids of the folded groups. */
   folded: ReadonlySet<string>; onFold: (folded: ReadonlySet<string>) => void
   onToggle: (ids: readonly string[], checked: boolean) => void; onClose: () => void
+  /** The values turned off in the legend, by layer. */
+  hidden: Readonly<Record<string, HiddenValues>>
+  onToggleValue: (layerId: string, field: string, value: string | null, checked: boolean) => void
+  /** The layers with their labels turned off on this screen. */
+  unlabeled: ReadonlySet<string>; onLabels: (layerId: string, shown: boolean) => void
   /** The layers that will be deleted on saving the project. */
   removed: ReadonlySet<string>; onRemove: (layerId: string, remove: boolean) => void; saving: boolean
 }) {
@@ -173,7 +191,10 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
           <LayerSymbol slug={slug} colors={sampleColors(layer.style)} style={layer.style} shapes={layer.shapes} />
           <span>{choosing && deleting ? <s>{name}</s> : name}</span>
         </label>
-      } edit={editing && {
+      } labels={visible && layer.style.label && (
+        <button type="button" aria-pressed={!unlabeled.has(layer.id)} aria-label={t('Show the labels of {name}', { name })} title={t('Show the labels of {name}', { name })}
+          onClick={() => onLabels(layer.id, unlabeled.has(layer.id))}><Tag aria-hidden size={14} /></button>
+      )} edit={editing && {
         arrows: arrows(t('Move {name} up', { name }), t('Move {name} down', { name }), place),
         editor: (
           <LayerEditor slug={slug} icons={icons} layer={layer} onOpacity={editing.onOpacity} onSaved={(next) => {
@@ -182,7 +203,8 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
           }} />
         ),
       }}>
-        {visible && <Legend slug={slug} layer={layer} others={report?.state === 'ready' && report.hasOthers} />}
+        {visible && <Legend slug={slug} layer={layer} others={report?.state === 'ready' && report.hasOthers}
+          hidden={hidden[layer.id]} onToggle={(field, value, checked) => onToggleValue(layer.id, field, value, checked)} />}
         {visible && report?.state === 'loading' && <small role="status">{t('Loading…')}</small>}
         {visible && report?.state === 'error' && (
           <small className="error" role="alert">{report.message} {t('Turn the layer off and on to try again.')}</small>
