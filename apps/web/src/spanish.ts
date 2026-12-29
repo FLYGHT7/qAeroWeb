@@ -273,6 +273,7 @@ export const spanish = {
   'Visible when the project opens': 'Visible al abrir el proyecto',
   'Undo deleting {name}': 'Deshacer la eliminación de {name}',
   '{name}: position {position} of {total}.': '{name}: posición {position} de {total}.',
+  'Show the labels of {name}': 'Mostrar las etiquetas de {name}',
   'Group {name}': 'Grupo {name}',
   'Delete {name}': 'Eliminar {name}',
   'Delete group {name}': 'Eliminar el grupo {name}',

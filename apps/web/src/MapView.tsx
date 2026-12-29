@@ -36,6 +36,8 @@ interface Props {
   opacities: Readonly<Record<string, number>>
   map: RefObject<MapHandle | null>
   enabled: ReadonlySet<string>
+  /** The layers with their labels turned off. */
+  unlabeled: ReadonlySet<string>
   mode: MapMode
   basemap: Basemap
   /** OpenStreetMap buildings, 3D only. */
@@ -421,7 +423,7 @@ function waitForFrame(viewer: CesiumWidget, signal: AbortSignal): Promise<void> 
 }
 
 export default function MapView({
-  slug, initialBounds, layers, opacities, map, enabled, mode, basemap, buildings, selected, ruler, onRulerPoint, onPick, onLayerReport, onBasemapError, onMapError,
+  slug, initialBounds, layers, opacities, map, enabled, unlabeled, mode, basemap, buildings, selected, ruler, onRulerPoint, onPick, onLayerReport, onBasemapError, onMapError,
 }: Props) {
   const ionToken = useIonToken()
   const host = useRef<HTMLDivElement>(null)
@@ -429,6 +431,7 @@ export default function MapView({
   const loaded = useRef(new Map<string, LoadedLayer>())
   const current = useRef({ layers, enabled })
   const trying = useRef(opacities)
+  const withoutLabels = useRef(unlabeled)
   const pending = useRef<AbortController | null>(null)
   const selection = useRef<CustomDataSource | null>(null)
   const rulerMarks = useRef<CustomDataSource | null>(null)
@@ -755,6 +758,7 @@ export default function MapView({
         source.show = current.current.enabled.has(layer.id)
         entry.setOpacity = opacitySetter(source, layer.style.fillOpacity)
         showOpacity(layer.id)
+        showLabels(layer.id)
         await dataSources.add(source)
         if (stale()) {
           if (!signal.aborted && entry.source) dataSources.remove(entry.source, true)
@@ -796,6 +800,25 @@ export default function MapView({
     for (const { id } of layers) showOpacity(id)
     renderUntilSettled(viewer)
   }, [layers, opacities])
+
+  function showLabels(id: string) {
+    const entry = loaded.current.get(id)
+    for (const source of [entry?.source, entry?.previous]) {
+      if (!source) continue
+      // Cesium hears about them all at once.
+      source.entities.suspendEvents()
+      for (const entity of source.entities.values) if (entity.label) entity.show = !withoutLabels.current.has(id)
+      source.entities.resumeEvents()
+    }
+  }
+
+  useEffect(() => {
+    const viewer = activeViewer.current
+    if (!viewer) return
+    withoutLabels.current = unlabeled
+    for (const id of loaded.current.keys()) showLabels(id)
+    renderUntilSettled(viewer)
+  }, [unlabeled])
 
   useEffect(() => {
     const viewer = activeViewer.current
