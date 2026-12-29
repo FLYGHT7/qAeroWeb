@@ -280,6 +280,8 @@ test('layers can be renamed, styled, hidden, reordered and deleted', async () =>
   const style = { color: '#FF8800', fillOpacity: 0.5, outline: 'dashed', lineWidth: 4.5, icon: 'plane' }
   const changed = await send('PATCH', `${path}/demo`, { name: 'Pistas', style, visible: false })
   assert.deepEqual(changed.body.layers[2], { id: 'demo', name: 'Pistas', visible: false, group: null, shapes: ['point', 'polygon'], style: { ...style, color: '#ff8800' } })
+  const chart = { ...changed.body.layers[2].style, icon: 'vor-dme', iconOutline: '#abcdef' }
+  assert.deepEqual((await send('PATCH', `${path}/demo`, { style: chart })).body.layers[2].style, chart)
   for (const bad of [{}, { name: '' }, { visible: 1 }, { style: { ...style, color: 'red' } }, { style: { ...style, fillOpacity: 2 } }, { style: { color: '#ffffff' } }, { style: { ...style, outline: 'dotted' } }, { style: { ...style, lineWidth: 0 } }, { style: { ...style, lineWidth: 21 } }, { style: { ...style, lineWidth: '4' } }, { style: { ...style, icon: 'toString' } }]) {
     assert.equal((await send('PATCH', `${path}/demo`, bad)).status, 422, JSON.stringify(bad))
   }

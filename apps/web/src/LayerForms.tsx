@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import type { RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { customIconId, layerIcons, lineWidth } from '../../../shared/viewer.ts'
+import { chartIcons, isChartIcon, isCustomIcon, layerIcons, lineWidth } from '../../../shared/viewer.ts'
 import type { ImportedLayer, ImportResult, LayerStyle, LayerSummary, Outline, ProjectIcon, ViewerProject } from '../../../shared/viewer.ts'
 import { ApiError, importFile, updateLayer } from './api.ts'
 import { ColorFields } from './ColorFields.tsx'
 import { ActionForm, Field } from './forms.tsx'
-import { iconChoices } from './icons.tsx'
+import { chartIconLabels, iconChoices } from './icons.tsx'
 import { LayerSymbol, useIcon } from './LayerSymbol.tsx'
 import { LabelFields } from './LabelFields.tsx'
 import type { MapHandle } from './map-types.ts'
@@ -84,12 +84,11 @@ export function ImportForm({ project, map, onImported }: {
 
 type IconStyle = Pick<LayerStyle, 'icon' | 'iconOutline'>
 
-/** One of the viewer's icons or of the project's. Only some of the uploaded ones can change their outline. */
+/** One of the viewer's icons or of the project's. Only some of the ones drawn whole can change their outline. */
 function IconFields({ slug, icons, color, style, onChange }: {
   slug: string; icons: readonly ProjectIcon[]; color: string; style: IconStyle; onChange: (style: IconStyle) => void
 }) {
-  const id = customIconId(style.icon)
-  const svg = useIcon(slug, id)
+  const svg = useIcon(slug, isCustomIcon(style.icon) || isChartIcon(style.icon) ? style.icon : undefined)
   const parameters = svg ? parametersOf(svg) : undefined
 
   return (
@@ -100,6 +99,9 @@ function IconFields({ slug, icons, color, style, onChange }: {
             <option value="">{t('No icon')}</option>
             <optgroup label={t('Included')}>
               {layerIcons.map((icon) => <option key={icon} value={icon}>{t(iconChoices[icon].label)}</option>)}
+            </optgroup>
+            <optgroup label={t('Aeronautical charts')}>
+              {chartIcons.map((icon) => <option key={icon} value={icon}>{t(chartIconLabels[icon])}</option>)}
             </optgroup>
             {icons.length > 0 && (
               <optgroup label={t('This project')}>

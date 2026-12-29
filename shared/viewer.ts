@@ -61,9 +61,21 @@ export const lineWidth = { minimum: 0.5, maximum: 20, line: 1.5, outline: 2 }
 export const layerIcons = ['plane', 'helicopter', 'tower', 'water', 'plant', 'wind', 'energy'] as const
 export type LayerIcon = typeof layerIcons[number]
 
+/** Symbols for aeronautical charts. Each one is an SVG with its name in `apps/web/src/chart-icons`. */
+export const chartIcons = [
+  'civil-aerodrome', 'military-aerodrome', 'emergency-aerodrome', 'heliport', 'rvr-site', 'windsock', 'ndb', 'vor', 'dme',
+  'vor-dme', 'tacan', 'vortac', 'marker-beacon', 'compulsory-intersection', 'request-intersection', 'compulsory-fly-by',
+  'request-fly-by', 'request-fly-over', 'compulsory-met-report', 'request-met-report', 'faf', 'vdp', 'mapt', 'obstacle',
+  'lighted-obstacle', 'obstacle-group', 'lighted-obstacle-group', 'wind-turbine', 'tree',
+] as const
+export type ChartIcon = typeof chartIcons[number]
+export const isChartIcon = (icon: unknown): icon is ChartIcon => (chartIcons as readonly unknown[]).includes(icon)
+
 /** An SVG uploaded to the project, by its id. */
 export type CustomIcon = `svg:${string}`
-export const customIconId = (icon: LayerIcon | CustomIcon | undefined) => icon?.startsWith('svg:') ? icon.slice(4) : undefined
+/** What a marker can show. */
+export type MarkerIcon = LayerIcon | ChartIcon | CustomIcon
+export const customIconId = (icon: MarkerIcon | undefined) => icon?.startsWith('svg:') ? icon.slice(4) : undefined
 export const isCustomIcon = (icon: unknown): icon is CustomIcon =>
   typeof icon === 'string' && /^svg:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(icon)
 
@@ -113,9 +125,9 @@ export interface LayerStyle {
   outline: Outline
   /** Thickness of the lines and of the polygon borders, in pixels. */
   lineWidth?: number
-  /** Symbol inside the markers, or an uploaded SVG that is drawn whole. */
-  icon?: LayerIcon | CustomIcon
-  /** Color for `param(outline)` in an uploaded SVG. Without it, each part keeps its own. */
+  /** Symbol inside the markers, or an SVG that is drawn whole. */
+  icon?: MarkerIcon
+  /** Color for `param(outline)` in an SVG. Without it, each part keeps its own. */
   iconOutline?: string
   by?: { field: string; colors: ValueColor[] }
   /** Without it, the layer has no labels. */

@@ -87,7 +87,7 @@ Whoever can edit a project turns on **Show labels** in the settings of a layer, 
 
 ## SVG icons
 
-Whoever can edit a project uploads its icons in **Project → Icons** and picks one for each layer in **Marker icon**. Each project has its own icons, and whoever sees the project sees them.
+Whoever can edit a project picks an icon for each layer in **Marker icon**. Every project has 29 symbols for aeronautical charts, from [aeronautical_charting](https://github.com/antoniolocandro/aeronautical_charting) (MIT license), and can add its own in **Project → Icons**. Each project has its own icons, and whoever sees the project sees them.
 
 - **QGIS parameters.** `param(fill)` takes the color of the layer, or the one of each attribute value. `param(outline)` keeps the color written in the icon until **Icon outline** is chosen. Other parameters use the value written in the icon.
 - **Icons without parameters** keep their own colors.
