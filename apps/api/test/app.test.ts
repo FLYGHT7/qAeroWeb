@@ -167,7 +167,7 @@ test('the catalog lists only accessible projects and says which can be edited', 
 test('an editor creates, configures and shares a project', async () => {
   const { editor, outsider } = await cast()
   const created = await editor.send('POST', '/api/projects', { name: ' Aviación Ñandú ', bounds: [-88, 15, -87, 16] })
-  assert.deepEqual(created.body, { slug: 'aviacion-nandu', name: 'Aviación Ñandú', access: 'edit', canManage: true, public: false, bounds: [-88, 15, -87, 16], notice: '', layers: [], groups: [], icons: [] })
+  assert.deepEqual(created.body, { slug: 'aviacion-nandu', name: 'Aviación Ñandú', access: 'edit', canManage: true, public: false, hasPassword: false, bounds: [-88, 15, -87, 16], notice: '', layers: [], groups: [], icons: [] })
   assert.equal((await editor.send('POST', '/api/projects', { name: 'Aviación Ñandú', bounds: [-88, 15, -87, 16] })).body.slug, 'aviacion-nandu-2')
   assert.equal((await editor.send('POST', '/api/projects', { name: '東京', bounds: [139, 35, 140, 36] })).body.slug, 'proyecto')
 

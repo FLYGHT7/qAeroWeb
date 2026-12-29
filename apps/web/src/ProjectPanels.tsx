@@ -8,6 +8,7 @@ import { addMember, createProject, listMembers, removeMember, updateProject } fr
 import { ActionForm, EmailField, Field, messageOf, Panel } from './forms.tsx'
 import { formatNumber, t } from './language.ts'
 import { projectLink } from './project-link.ts'
+import { minimumMapPassword } from '../../../shared/viewer.ts'
 
 /** The state of the project settings. The button that saves them is in the toolbar. */
 export type SaveState = 'clean' | 'edited' | 'saving' | 'saved'
@@ -51,7 +52,8 @@ function ProjectLink({ project }: { project: ViewerProject }) {
         <input ref={input} readOnly value={projectLink(project.slug)} onFocus={(event) => event.currentTarget.select()} />
         <small>{project.public
           ? t('Anyone with the link can open it, without an account.')
-          : t('Only accounts with access can open it. Make the project public to share it with people who have no account.')}</small>
+          : project.hasPassword ? t('Anyone with the link and the password can open it, without an account.')
+            : t('Only accounts with access can open it. To share it with people who have no account, give it a password or make it public.')}</small>
       </label>
       <button type="button" onClick={() => void copy()}>{t('Copy link')}</button>
       <small role="status">{note}</small>
@@ -120,6 +122,8 @@ export function ProjectPanel({ project, user, map, setSaveState, onClose, onSave
   setSaveState: Dispatch<SetStateAction<SaveState>>
   onClose: () => void; onSaved: (project: ViewerProject) => void; onDeleted: () => void
 }) {
+  const [link, setLink] = useState<'accounts' | 'password' | 'public'>(project.public ? 'public' : project.hasPassword ? 'password' : 'accounts')
+  const [password, setPassword] = useState('')
   const [bounds, setBounds] = useState(project.bounds)
   const [viewNote, setViewNote] = useState('')
   const [west, south, east, north] = bounds.map((value) => formatNumber(value, { minimumFractionDigits: 3, maximumFractionDigits: 3 }))
@@ -138,8 +142,14 @@ export function ProjectPanel({ project, user, map, setSaveState, onClose, onSave
             name: String(data.get('name')),
             bounds,
             notice: String(data.get('notice')),
-            ...(project.canManage && { public: data.has('public') }),
+            ...(project.canManage && {
+              public: link === 'public',
+              // An empty one keeps the current password.
+              ...(link !== 'password' ? { password: null } : password && { password }),
+            }),
           }))
+          // One that was written while saving is still to be saved.
+          setPassword((current) => current === password ? '' : current)
           setViewNote('')
           finish('saved')
         } catch (error) {
@@ -166,13 +176,22 @@ export function ProjectPanel({ project, user, map, setSaveState, onClose, onSave
           <small>{t('Each person sees it once per session and can read it again from the map. Leave it empty if you do not need one.')}</small>
         </label>
         {project.canManage && (
-          <div>
-            <label className="check">
-              <input type="checkbox" name="public" defaultChecked={project.public} aria-describedby="public-hint" />
-              {t('Public: anyone can view it without an account')}
-            </label>
-            <small id="public-hint">{t('They will see every layer and attribute in this project.')}</small>
-          </div>
+          <fieldset>
+            <legend>{t('Who can open the link')}</legend>
+            {([['accounts', t('Only accounts with access')], ['password', t('Anyone with the password')], ['public', t('Public: anyone, without an account')]] as const).map(([value, label]) => (
+              <label key={value} className="check">
+                <input type="radio" name="link" value={value} checked={link === value} onChange={() => setLink(value)} /> {label}
+              </label>
+            ))}
+            {link === 'password' && (
+              // It is meant to be sent to others, so it is shown while it is written.
+              <Field label={project.hasPassword ? t('New project password') : t('Project password')} name="map-password" autoComplete="off" autoCapitalize="none" spellCheck={false}
+                minLength={minimumMapPassword} maxLength={128} required={!project.hasPassword} value={password} onChange={(event) => setPassword(event.currentTarget.value)}
+                hint={project.hasPassword ? t('Leave it empty to keep the current one. A new one closes the map to everyone who used the old one.')
+                  : t('At least {minimum} characters. Copy it before saving: it is not shown again.', { minimum: minimumMapPassword })} />
+            )}
+            {link !== 'accounts' && <small>{t('They will see every layer and attribute in this project.')}</small>}
+          </fieldset>
         )}
       </ActionForm>
       <IconsSection project={project} onSaved={onSaved} />

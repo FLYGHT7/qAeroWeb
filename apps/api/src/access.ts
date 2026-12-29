@@ -17,11 +17,33 @@ export const accessColumn = `CASE WHEN $2 = 'admin' THEN 'edit' ELSE COALESCE((
  */
 export const listedRule = `($2 = 'admin' OR EXISTS (SELECT 1 FROM project_access a WHERE a.project_slug = p.slug AND a.user_id = $1))`
 
+export const isSlug = (slug: unknown): slug is string => typeof slug === 'string' && /^[a-z0-9-]{1,80}$/.test(slug)
+
+/** Says whether whoever asks already entered the password of a project, given the one that is saved. */
+export type OpensWithPassword = (slug: string, saved: string) => boolean
+
+/** For viewing, the password of a project is enough. Gives what the account can do, or 'view' with the password. */
+export async function requireView(
+  db: Pick<pg.Pool, 'query'>, user: SessionUser | null, slug: unknown, entered: OpensWithPassword,
+): Promise<{ slug: string; access: Access }> {
+  const { rows: [project] } = isSlug(slug)
+    ? await db.query<{ access: Access | null; saved: string | null }>(
+      `SELECT ${accessColumn} AS access, p.view_password AS saved FROM projects p WHERE p.slug = $3`, [user?.id, user?.role, slug],
+    )
+    : { rows: [] }
+  if (isSlug(slug) && project?.access) return { slug, access: project.access }
+  if (isSlug(slug) && project?.saved) {
+    if (entered(slug, project.saved)) return { slug, access: 'view' }
+    throw new HttpError(403, 'Enter the password of this project.', { needsPassword: true })
+  }
+  throw user ? new HttpError(404, 'Project not found.') : new HttpError(401, 'Sign in to continue.')
+}
+
 /** Without access, answers as if the project did not exist: 404, or 401 to people who are signed out. */
 export async function requireAccess(
   db: Pick<pg.Pool, 'query'>, user: SessionUser | null, slug: unknown, needed: Access,
 ): Promise<string> {
-  const valid = typeof slug === 'string' && /^[a-z0-9-]{1,80}$/.test(slug)
+  const valid = isSlug(slug)
   const { rows: [project] } = valid
     ? await db.query<{ access: Access | null }>(
       `SELECT ${accessColumn} AS access FROM projects p WHERE p.slug = $3`, [user?.id, user?.role, slug],

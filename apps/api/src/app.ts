@@ -6,6 +6,7 @@ import type { AppConfig } from './auth.ts'
 import { HttpError, sendError } from './http.ts'
 import { createIconsRouter } from './icons.ts'
 import { createLayersRouter } from './layers.ts'
+import { createProjectPasswords } from './project-password.ts'
 import { createProjectsRouter } from './projects.ts'
 import { createTwoFactorRouter } from './two-factor.ts'
 import { createUsersRouter } from './users.ts'
@@ -61,6 +62,8 @@ export function createApp(pool: pg.Pool, config: AppConfig) {
   app.use('/api', protectWrites(config.origins), express.json({ limit: '32kb' }), auth.loadSession)
   app.use('/api/auth', auth.router)
   app.use('/api/auth/two-factor', createTwoFactorRouter(pool, auth.vault))
+  const passwords = createProjectPasswords(pool, config)
+  app.use('/api/projects', passwords.router)
   // Signed-out people can only read projects. Each route also checks which ones.
   app.use('/api', (req, res, next) => {
     const reading = ['GET', 'HEAD'].includes(req.method) && /^\/projects(\/|$)/.test(req.path)
@@ -68,7 +71,7 @@ export function createApp(pool: pg.Pool, config: AppConfig) {
     if (pending) throw new HttpError(403, pendingMessages[pending])
     next()
   })
-  app.use('/api/projects', createProjectsRouter(pool), createLayersRouter(pool), createIconsRouter(pool))
+  app.use('/api/projects', createProjectsRouter(pool, passwords.enteredBy), createLayersRouter(pool), createIconsRouter(pool, passwords.enteredBy))
   app.use('/api/users', requireRole('admin'), createUsersRouter(pool))
   app.use('/api', () => {
     throw new HttpError(404, 'Route not found.')

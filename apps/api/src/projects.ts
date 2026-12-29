@@ -1,7 +1,11 @@
 import { Router } from 'express'
+import type { Request } from 'express'
 import type pg from 'pg'
 import type { Access, Bounds, LayerGroup, LayerSummary, ProjectIcon, ProjectMember, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
-import { accessColumn, listedRule, requireAccess } from './access.ts'
+import { accessColumn, listedRule, requireAccess, requireView } from './access.ts'
+import type { OpensWithPassword } from './access.ts'
+import { passwordHash } from './password.ts'
+import { asMapPassword } from './project-password.ts'
 import { currentUser, optionalUser, requireRole } from './auth.ts'
 import { inTransaction } from './db.ts'
 import { asName, asRecord, asUuid, HttpError, normalizeEmail } from './http.ts'
@@ -32,26 +36,29 @@ export function slugFor(name: string, fallback: string): string {
   return slug || fallback
 }
 
-/** Only an Admin and the project creator can delete it or make it public. Other editors had it shared with them. $1 is the account and $2 its role. */
+/** Only an Admin and the project creator can delete it, make it public or give it a password. Other editors had it shared with them. $1 is the account and $2 its role. */
 const managerColumn = `($2 = 'admin' OR ($2 = 'web_editor' AND p.created_by = $1 AND EXISTS (
   SELECT 1 FROM project_access a WHERE a.project_slug = p.slug AND a.user_id = $1 AND a.access = 'edit'
 ))) IS TRUE`
 
-export async function readProject(db: Database, user: SessionUser | null, slug: string): Promise<ViewerProject> {
+/** `opened` is the access of whoever has none in their account but entered the password. */
+export async function readProject(db: Database, user: SessionUser | null, slug: string, opened: Access | null = null): Promise<ViewerProject> {
   const { rows: [project] } = await db.query<Omit<ViewerProject, 'layers' | 'groups' | 'icons'>>(
-    `SELECT p.slug, p.name, ${accessColumn} AS access, ${managerColumn} AS "canManage", p.public, p.bounds, p.notice FROM projects p WHERE p.slug = $3`,
+    `SELECT p.slug, p.name, ${accessColumn} AS access, ${managerColumn} AS "canManage", p.public,
+       p.view_password IS NOT NULL AS "hasPassword", p.bounds, p.notice FROM projects p WHERE p.slug = $3`,
     [user?.id, user?.role, slug],
   )
-  if (!project?.access) throw new HttpError(404, 'Project not found.')
+  const access = project?.access ?? opened
+  if (!project || !access) throw new HttpError(404, 'Project not found.')
   const { rows: layers } = await db.query<LayerSummary>(
     'SELECT id, name, visible, style, shapes, group_id AS "group" FROM layers WHERE project_slug = $1 ORDER BY position, id', [slug],
   )
   const { rows: groups } = await db.query<LayerGroup>('SELECT id, name FROM layer_groups WHERE project_slug = $1 ORDER BY name, id', [slug])
   const { rows: icons } = await db.query<ProjectIcon>('SELECT id, name FROM icons WHERE project_slug = $1 ORDER BY name, id', [slug])
-  return { ...project, layers, groups, icons }
+  return { ...project, access, layers, groups, icons }
 }
 
-export function createProjectsRouter(pool: pg.Pool) {
+export function createProjectsRouter(pool: pg.Pool, enteredBy: (req: Request) => OpensWithPassword) {
   const router = Router()
 
   router.get('/', async (_req, res) => {
@@ -89,7 +96,8 @@ export function createProjectsRouter(pool: pg.Pool) {
 
   router.get('/:slug', async (req, res) => {
     const user = optionalUser(res)
-    res.json(await readProject(pool, user, await requireAccess(pool, user, req.params.slug, 'view')))
+    const { slug, access } = await requireView(pool, user, req.params.slug, enteredBy(req))
+    res.json(await readProject(pool, user, slug, access))
   })
 
   router.patch('/:slug', async (req, res) => {
@@ -101,13 +109,19 @@ export function createProjectsRouter(pool: pg.Pool) {
     const notice = body.notice === undefined ? null : asNotice(body.notice)
     const open = body.public === undefined ? null : body.public
     if (open !== null && typeof open !== 'boolean') throw new HttpError(422, 'Say whether the project is public.')
-    if (!name && !bounds && notice === null && open === null) throw new HttpError(422, 'Say what you want to change.')
+    // Null removes it. With a password the project is not public, and a public one has no password.
+    const password = body.password === undefined || body.password === null ? null : asMapPassword(body.password)
+    if (open && password) throw new HttpError(422, 'A public project does not need a password.')
+    const sharing = open !== null || body.password !== undefined
+    if (!name && !bounds && notice === null && !sharing) throw new HttpError(422, 'Say what you want to change.')
     const { rowCount } = await pool.query(
-      `UPDATE projects p SET name = COALESCE($4, name), bounds = COALESCE($5, bounds), notice = COALESCE($6, notice), public = COALESCE($7, public)
-       WHERE p.slug = $3 AND ($7::boolean IS NULL OR ${managerColumn})`,
-      [user.id, user.role, slug, name, bounds, notice, open],
+      `UPDATE projects p SET name = COALESCE($4, name), bounds = COALESCE($5, bounds), notice = COALESCE($6, notice),
+         public = COALESCE($7, public) AND $8::text IS NULL,
+         view_password = CASE WHEN $7 THEN NULL WHEN $9 THEN $8 ELSE view_password END
+       WHERE p.slug = $3 AND (NOT $10 OR ${managerColumn})`,
+      [user.id, user.role, slug, name, bounds, notice, open, password && await passwordHash(password), body.password !== undefined, sharing],
     )
-    if (!rowCount) throw new HttpError(403, 'Only an Admin or the project creator can change whether it is public.')
+    if (!rowCount) throw new HttpError(403, 'Only an Admin or the project creator can change who can open the link.')
     res.json(await readProject(pool, user, slug))
   })
 
@@ -121,7 +135,7 @@ export function createProjectsRouter(pool: pg.Pool) {
   })
 
   router.get('/:slug/layers/:id/geojson', async (req, res) => {
-    const slug = await requireAccess(pool, optionalUser(res), req.params.slug, 'view')
+    const { slug } = await requireView(pool, optionalUser(res), req.params.slug, enteredBy(req))
     const { rows: [layer] } = req.params.id.includes('\0') ? { rows: [] } : await pool.query<{ geojson: string }>(
       'SELECT geojson::text AS geojson FROM layers WHERE project_slug = $1 AND id = $2', [slug, req.params.id],
     )

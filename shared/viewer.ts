@@ -150,10 +150,15 @@ export interface ProjectSummary {
   access: Access
 }
 
+/** Characters of the password that opens a project. */
+export const minimumMapPassword = 8
+
 export interface ViewerProject extends ProjectSummary {
   bounds: Bounds
   /** Admin, or the WebEditor account that created it: can delete it and make it public. */
   canManage: boolean
+  /** It can be viewed without an account by whoever knows its password. Never together with `public`. */
+  hasPassword: boolean
   /** Anyone can view it without an account. */
   public: boolean
   /** Shown when the project opens. Empty if there is none. */

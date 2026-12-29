@@ -37,13 +37,14 @@ npm run admin:create
 
 | Who | Projects | Sharing |
 | --- | --- | --- |
-| No account | Opens public projects from their link. | No. |
+| No account | Opens public projects from their link, and the ones with a password. | No. |
 | Viewer | Views the projects shared with them, and opens public projects from their link. | No. |
 | WebEditor | Also creates projects, and edits their own and the ones an Admin assigns. | Gives and removes view access by email. |
 | Admin | Views and edits all of them. | Gives view access to any account and edit access to WebEditor accounts. |
 
-- **Public projects.** Projects start private. An Admin or the project's creator makes one public in **Project → Public**. Anyone with its link can then see all its layers and attributes.
-- **Project links.** **Project → Link** copies the address of a project. A link opens only that project, and gives no access: without an account it has to be public. Public projects are not listed to anyone else, so without a link and without an account the map is empty.
+- **Public projects.** Projects start private. An Admin or the project's creator makes one public in **Project → Who can open the link**. Anyone with its link can then see all its layers and attributes.
+- **Projects with a password.** Instead, they can choose **Anyone with the password** in the same place. Whoever has the link and the password can view the project without an account, but not edit it. The browser remembers it for 30 days, or until the password changes. The viewer never shows a saved password again.
+- **Project links.** **Project → Link** copies the address of a project. A link opens only that project, and gives no access: without an account the project has to be public or have a password. These projects are not listed to anyone else, so without a link and without an account the map is empty.
 - **One rule.** Permissions live in `apps/api/src/access.ts`, and every route uses them, including the GeoJSON. A project you cannot see answers the same as one that does not exist.
 - **Admin dashboard.** Open **Admin** in the toolbar or **Account → Admin dashboard**. The dashboard shows account and project counts, lets you search users, and lets you change their roles.
 - **New accounts.** People who use **Create account** become active WebEditors and set up two-step verification at their first sign-in. Admins can also create an account by email and share the generated password. It works for one sign-in, and the user must replace it before continuing.
