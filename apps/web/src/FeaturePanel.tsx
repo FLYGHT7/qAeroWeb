@@ -15,6 +15,8 @@ export interface Picked {
   index: number
   /** Where the map was clicked. Missing if the feature was chosen in a list. */
   at?: Position
+  /** The focus stays where it was: in the attribute table. */
+  keepFocus?: boolean
 }
 
 /** KML files keep HTML in their description. It is parsed in an inert document and only its text is used. */
@@ -24,16 +26,17 @@ function plainText(html: string): string {
   return (page.body.textContent ?? '').replace(/[^\S\n]+/g, ' ').replace(/ ?\n\s*/g, '\n').trim()
 }
 
-function display(name: string, value: unknown): string {
+/** The text of an attribute. Empty without a value. */
+export function display(name: string, value: unknown): string {
   if (value === null || value === undefined || value === '') return ''
   if (typeof value === 'object') return JSON.stringify(value)
   return name.toLowerCase() === 'description' ? plainText(String(value)) : String(value)
 }
 
 /** What is known of the chosen feature. With `popup`, it follows the feature inside the element that contains it. */
-export function FeaturePanel({ picked: { features, index, at }, layers, map, popup, onPopup, onSelect, onClose }: {
+export function FeaturePanel({ picked: { features, index, at, keepFocus }, layers, map, popup, onPopup, onGo, onSelect, onClose }: {
   picked: Picked; layers: readonly LayerSummary[]; map: RefObject<MapHandle | null>
-  popup: boolean; onPopup: (popup: boolean) => void; onSelect: (index: number) => void; onClose: () => void
+  popup: boolean; onPopup: (popup: boolean) => void; onGo: (feature: Feature) => void; onSelect: (index: number) => void; onClose: () => void
 }) {
   const layerName = ({ layerId }: Feature) => layers.find(({ id }) => id === layerId)?.name ?? ''
   const feature = features[index]
@@ -43,8 +46,8 @@ export function FeaturePanel({ picked: { features, index, at }, layers, map, pop
 
   useEffect(() => {
     // After clicking another point, the keyboard and screen readers move to the feature panel.
-    document.getElementById('feature')?.focus({ preventScroll: true })
-  }, [features])
+    if (!keepFocus) document.getElementById('feature')?.focus({ preventScroll: true })
+  }, [features, keepFocus])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
@@ -83,7 +86,7 @@ export function FeaturePanel({ picked: { features, index, at }, layers, map, pop
   const PlaceIcon = popup ? PanelLeft : PictureInPicture2
   const actions = (
     <>
-      <button type="button" className="icon" aria-label={t('Go to the feature')} title={t('Go to the feature')} onClick={() => map.current?.goToFeature(feature)}>
+      <button type="button" className="icon" aria-label={t('Go to the feature')} title={t('Go to the feature')} onClick={() => onGo(feature)}>
         <ScanSearch aria-hidden size={16} />
       </button>
       <button type="button" className="icon" aria-label={placeLabel} title={placeLabel} onClick={() => onPopup(!popup)}>

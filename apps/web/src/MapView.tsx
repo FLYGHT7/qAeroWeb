@@ -71,11 +71,12 @@ interface LoadedLayer {
   failed?: boolean
 }
 
-function goTo(viewer: CesiumWidget, [west, south, east, north]: Bounds) {
+function goTo(viewer: CesiumWidget, [west, south, east, north]: Bounds, covered = 0) {
   // A point has no extent: leave a minimum margin around it.
   const margin = Math.max((east - west) * 0.15, (north - south) * 0.15, 0.005)
+  const below = (north - south + 2 * margin) * covered / (1 - covered)
   viewer.camera.setView({ destination: Rectangle.fromDegrees(
-    Math.max(west - margin, -180), Math.max(south - margin, -90), Math.min(east + margin, 180), Math.min(north + margin, 90),
+    Math.max(west - margin, -180), Math.max(south - margin - below, -90), Math.min(east + margin, 180), Math.min(north + margin, 90),
   ) })
   viewer.scene.requestRender()
 }
@@ -530,11 +531,11 @@ export default function MapView({
       },
       topView: () => topView(viewer),
       propertiesOf: (layerId) => entries.get(layerId)?.source ? entries.get(layerId)?.properties ?? [] : [],
-      goToFeature: ({ layerId, index }) => {
+      goToFeature: ({ layerId, index }, covered) => {
         const bounds = boundsOf(entries.get(layerId)?.source, index)
         if (!bounds) return
         finishChange.current?.()
-        goTo(viewer, bounds)
+        goTo(viewer, bounds, covered)
       },
       follow: ({ layerId, index }, place, onMove) => {
         const bounds = place ? null : boundsOf(entries.get(layerId)?.source, index)

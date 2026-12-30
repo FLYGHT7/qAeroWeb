@@ -259,7 +259,9 @@ export function createLayersRouter(pool: pg.Pool) {
     const visible = body.visible === undefined ? null : body.visible
     if (visible !== null && typeof visible !== 'boolean') throw new HttpError(422, 'The visibility is not valid.')
     const hiddenFields = body.hiddenFields === undefined ? null : asFields(body.hiddenFields)
-    if (name === null && style === null && visible === null && hiddenFields === null) throw new HttpError(422, 'Say what you want to change.')
+    const table = body.table === undefined ? null : body.table
+    if (table !== null && typeof table !== 'boolean') throw new HttpError(422, 'Say whether the attribute table is shown.')
+    if ([name, style, visible, hiddenFields, table].every((change) => change === null)) throw new HttpError(422, 'Say what you want to change.')
     const icon = customIconId(style?.icon)
     const project = await inTransaction(pool, async (db) => {
       if (icon) {
@@ -270,9 +272,9 @@ export function createLayersRouter(pool: pg.Pool) {
       }
       const { rowCount } = await db.query(
         `UPDATE layers SET name = COALESCE($3, name), style = COALESCE($4, style), visible = COALESCE($5, visible),
-           hidden_fields = COALESCE($6, hidden_fields)
+           hidden_fields = COALESCE($6, hidden_fields), table_shown = COALESCE($7, table_shown)
          WHERE project_slug = $1 AND id = $2`,
-        [slug, layerId(req.params.id), name, style, visible, hiddenFields],
+        [slug, layerId(req.params.id), name, style, visible, hiddenFields, table],
       )
       if (!rowCount) throw new HttpError(404, 'This layer no longer exists in the project.')
       return readProject(db, currentUser(res), slug)

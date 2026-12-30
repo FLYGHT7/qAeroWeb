@@ -97,7 +97,15 @@ Whoever can edit a project turns on **Show labels** in the settings of a layer, 
 Clicking a feature shows its attributes and draws it in the selection color. Whoever can edit a project changes that color in **Project → Selection color**.
 
 - **Panel or popup:** the button beside **Close** changes between a panel at the side and a popup beside the feature, which follows it when the map moves. The browser remembers the choice.
-- **Which attributes are shown:** all of them, unless whoever can edit the project picks some in the settings of the layer. The search skips the hidden ones, but they are still in the GeoJSON that the browser downloads: this is not a way to protect them.
+- **Which attributes are shown:** all of them, unless whoever can edit the project picks some in the settings of the layer. The attribute table and the search skip the hidden ones, but they are still in the GeoJSON that the browser downloads: this is not a way to protect them.
+
+## Attribute table
+
+Whoever can edit a project turns on **Let people open the attribute table** in the settings of a layer. Whoever sees the project then opens it with the button beside the layer, in **Layers**.
+
+- **It lists what is drawn:** the features of a value turned off in the legend are not there.
+- **Choosing a row** goes to its feature, and choosing a feature on the map marks its row. The columns can be sorted, and the rows filtered by any text.
+- **100 rows at a time.** The filter and the order apply to all of them.
 
 ## SVG icons
 

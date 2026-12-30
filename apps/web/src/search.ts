@@ -17,6 +17,15 @@ const maximumLength = 200
 
 const simple = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
 
+/** Whether one of the values has the text, ignoring accents and case. Without text, they all match. */
+export function matches(query: string, values: readonly unknown[]): boolean {
+  const wanted = simple(query)
+  return !wanted || values.some((value) => {
+    const text = valueText(value)
+    return text.length <= maximumLength && simple(text).includes(wanted)
+  })
+}
+
 /** Searches the attributes shown of what is drawn, ignoring accents and case. Name matches come first. */
 export function search(
   query: string, layers: readonly LayerSummary[], propertiesOf: (layerId: string) => readonly Properties[],
@@ -37,11 +46,7 @@ export function search(
         ranks[place === 0 ? 0 : 1].push({ feature, title })
         continue
       }
-      const entry = Object.entries(properties).find(([field, value]) => {
-        if (hiddenFields.includes(field)) return false
-        const text = valueText(value)
-        return text.length <= maximumLength && simple(text).includes(wanted)
-      })
+      const entry = Object.entries(properties).find(([field, value]) => !hiddenFields.includes(field) && matches(wanted, [value]))
       if (entry) ranks[2].push({ feature, title, where: { field: entry[0], value: valueText(entry[1]) } })
     }
   }

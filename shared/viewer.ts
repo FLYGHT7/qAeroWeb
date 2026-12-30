@@ -137,6 +137,8 @@ export interface LayerSummary {
   shapes: Shape[]
   /** The attributes that are not shown. They are still in its data. */
   hiddenFields: string[]
+  /** Whoever sees the layer can open its attribute table. */
+  table: boolean
   /** The id of its group. The layers of a group are always next to each other. */
   group: string | null
 }

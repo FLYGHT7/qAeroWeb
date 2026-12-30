@@ -150,6 +150,7 @@ export function LayerEditor({ slug, icons, layer, onOpacity, onSaved }: {
           name: String(data.get('name')),
           visible: data.has('visible'),
           hiddenFields: hiddenFields ?? [],
+          table: data.has('table'),
           style: {
             color, fillOpacity: opacity / 100, by: choice, label,
             outline: data.get('outline') as Outline, ...icon,
@@ -174,6 +175,7 @@ export function LayerEditor({ slug, icons, layer, onOpacity, onSaved }: {
         <IconFields slug={slug} icons={icons} color={choice?.colors[0]?.color ?? color} style={icon} onChange={setIcon} />
         <LabelFields saved={layer.style.label} label={label} list={list} onChange={setLabel} />
         <ShownFields slug={slug} layerId={layer.id} hidden={hiddenFields} onChange={setHiddenFields} />
+        <label className="check"><input type="checkbox" name="table" defaultChecked={layer.table} />{t('Let people open the attribute table')}</label>
         <label className="check"><input type="checkbox" name="visible" defaultChecked={layer.visible} />{t('Visible when the project opens')}</label>
       </ActionForm>
     </div>

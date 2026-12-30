@@ -37,7 +37,8 @@ export interface MapHandle {
   topView: () => void
   /** Attributes of the features of a layer that is already drawn. */
   propertiesOf: (layerId: string) => readonly Properties[]
-  goToFeature: (feature: Feature) => void
+  /** `covered` is the part of the map under the attribute table, from 0 to 1. */
+  goToFeature: (feature: Feature, covered: number) => void
   /** Says where a place is in the map area each time the map moves, or the middle of the feature without one. Returns how to stop. */
   follow: (feature: Feature, place: Position | undefined, onMove: (point: { x: number; y: number }) => void) => () => void
 }

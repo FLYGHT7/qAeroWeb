@@ -279,7 +279,7 @@ test('layers can be renamed, styled, hidden, reordered and deleted', async () =>
 
   const style = { color: '#FF8800', fillOpacity: 0.5, outline: 'dashed', icon: 'plane' }
   const changed = await send('PATCH', `${path}/demo`, { name: 'Pistas', style, visible: false })
-  assert.deepEqual(changed.body.layers[2], { id: 'demo', name: 'Pistas', visible: false, group: null, shapes: ['point', 'polygon'], hiddenFields: [], style: { ...style, color: '#ff8800' } })
+  assert.deepEqual(changed.body.layers[2], { id: 'demo', name: 'Pistas', visible: false, group: null, shapes: ['point', 'polygon'], hiddenFields: [], table: false, style: { ...style, color: '#ff8800' } })
   for (const bad of [{}, { name: '' }, { visible: 1 }, { style: { ...style, color: 'red' } }, { style: { ...style, fillOpacity: 2 } }, { style: { color: '#ffffff' } }, { style: { ...style, outline: 'dotted' } }, { style: { ...style, icon: 'toString' } }]) {
     assert.equal((await send('PATCH', `${path}/demo`, bad)).status, 422, JSON.stringify(bad))
   }
@@ -375,6 +375,15 @@ test('a layer hides the attributes that its editors choose', async () => {
     assert.equal((await send('PATCH', path, { hiddenFields })).status, 422, JSON.stringify(hiddenFields).slice(0, 40))
   }
   assert.deepEqual((await send('PATCH', path, { hiddenFields: [] })).body.layers[0].hiddenFields, [])
+})
+
+test('the editors of a layer decide whether its attribute table can be opened', async () => {
+  await upload('radios.geojson', collection(point([-87, 15], { name: 'Uno' })))
+  const path = '/api/projects/map/layers/radios'
+  assert.equal((await send('PATCH', path, { table: true })).body.layers[0].table, true)
+  assert.equal((await send('PATCH', path, { visible: false })).body.layers[0].table, true)
+  for (const table of [null, 1, 'true']) assert.equal((await send('PATCH', path, { table })).status, 422, String(table))
+  assert.equal((await send('PATCH', path, { table: false })).body.layers[0].table, false)
 })
 
 test('the original file is kept until its last layer is deleted', async () => {

@@ -6,6 +6,7 @@ import { ArrowDownToDot, Building2, Check, CircleUser, FolderPlus, Info, Layers,
 import type { LucideIcon } from 'lucide-react'
 import { AccountPanel, FinishLogin, Login } from './AccountPanels.tsx'
 import { AdminPanel } from './AdminPanel.tsx'
+import { AttributeTable } from './AttributeTable.tsx'
 import { ApiError, deleteLayers, getProject, getSession, listProjects, watchSession } from './api.ts'
 import { forgetNotices, markRead, NoticeDialog, wasRead } from './NoticeDialog.tsx'
 import { savedPopup, savePopup } from './feature-place.ts'
@@ -28,6 +29,11 @@ import { getLanguage, subscribe, t } from './language.ts'
 import { LanguageButton } from './LanguageButton.tsx'
 
 const MapView = lazy(() => import('./MapView.tsx'))
+
+/** The panels go over the map, one at a time. */
+const narrowScreen = '(max-width: 1099px)'
+/** The part of the map that the attribute table covers. The same as `--map-bottom` in the styles. */
+const tableHeight = 0.4
 
 /** Only one panel is open at a time. */
 type PanelName = 'layers' | 'project' | 'new' | 'account' | 'admin' | null
@@ -68,6 +74,9 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   const onPick = useCallback((features: Feature[], at?: Position) => setPicked(features.length ? { features, index: 0, at } : null), [setPicked])
   const [ruler, setRuler] = useState<Position[] | null>(null)
   const addPoint = useCallback((point: Position) => setRuler((current) => current && [...current, point]), [])
+  const narrow = useMediaQuery(narrowScreen)
+  const [table, setTable] = useState<string | null>(null)
+  const tableLayer = project.layers.find((layer) => layer.id === table && layer.table && enabled.has(layer.id))
   const closeFeature = useCallback(() => setPicked(null), [setPicked])
 
   // The feature panel only covers what is visible: hiding or deleting a layer, or hiding a value, removes its features.
@@ -121,6 +130,19 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   function remove(id: string, removing: boolean) {
     toggle([id], !removing)
     onRemove(id, removing)
+  }
+
+  const goTo = (feature: Feature) => map.current?.goToFeature(feature, tableLayer ? tableHeight : 0)
+
+  function openTable(id: string | null) {
+    setTable(id)
+    // The panel would cover it.
+    if (id && narrow) setPanel(null)
+  }
+
+  function closeTable() {
+    setTable(null)
+    document.getElementById(`table-of-${table}`)?.focus()
   }
 
   const states = project.layers.filter(({ id }) => enabled.has(id)).map(({ id }) => reports[id]?.state)
@@ -191,15 +213,22 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
         <LayersPanel
           project={project} editing={user && project.access === 'edit' ? { map, onSaved, onImported: imported, onOpacity: tryOpacity } : undefined}
           enabled={enabled} reports={reports} showMetrics={user?.role === 'admin'}
-          find={find} onFound={(feature) => { setPicked({ features: [feature], index: 0 }); map.current?.goToFeature(feature) }}
-          folded={folded} onFold={setFolded} onToggle={toggle} hidden={hidden} onToggleValue={toggleValue} unlabeled={unlabeled} onLabels={showLabels} onClose={() => setPanel(null)}
+          find={find} onFound={(feature) => { setPicked({ features: [feature], index: 0 }); goTo(feature) }}
+          folded={folded} onFold={setFolded} onToggle={toggle} hidden={hidden} onToggleValue={toggleValue} unlabeled={unlabeled} onLabels={showLabels} table={tableLayer?.id ?? null} onTable={openTable} onClose={() => setPanel(null)}
           removed={removed} onRemove={remove} saving={saving}
+        />
+      )}
+      {tableLayer && (
+        <AttributeTable
+          key={tableLayer.id} layer={tableLayer} features={map.current?.propertiesOf(tableLayer.id) ?? []} loading={reports[tableLayer.id]?.state === 'loading'}
+          hidden={hidden[tableLayer.id]} selected={picked?.features[picked.index].layerId === tableLayer.id ? picked.features[picked.index].index : undefined}
+          onSelect={(feature) => { setPicked({ features: [feature], index: 0, keepFocus: !narrow }); goTo(feature) }} onClose={closeTable}
         />
       )}
       {picked && (
         <div className={popup ? 'popup-area' : undefined}>
           <FeaturePanel
-            picked={picked} layers={project.layers} map={map} popup={popup} onPopup={onPopup} onClose={closeFeature}
+            picked={picked} layers={project.layers} map={map} popup={popup} onPopup={onPopup} onGo={goTo} onClose={closeFeature}
             onSelect={(index) => setPicked({ ...picked, index })}
           />
         </div>
@@ -225,7 +254,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
   const [projects, setProjects] = useState<ProjectSummary[]>([])
   const [slug, setSlug] = useState(linkedProject)
   const [project, setProject] = useState<ViewerProject | null>(null)
-  const narrow = useMediaQuery('(max-width: 1099px)')
+  const narrow = useMediaQuery(narrowScreen)
   // On narrow screens the panel covers the map: it only opens on request.
   const [panel, setPanel] = useState<PanelName>(() => narrow ? null : 'layers')
   const [picked, setPicked] = useState<Picked | null>(null)

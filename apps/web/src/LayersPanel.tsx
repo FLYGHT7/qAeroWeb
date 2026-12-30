@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { ChevronDown, Tag } from 'lucide-react'
+import { ChevronDown, Table2, Tag } from 'lucide-react'
 import type { ImportResult, LayerGroup, LayerStyle, LayerSummary, ViewerProject } from '../../../shared/viewer.ts'
 import { orderLayers } from './api.ts'
 import { messageOf, Panel } from './forms.tsx'
@@ -125,7 +125,7 @@ function withFold(current: ReadonlySet<string>, id: string, folded: boolean): Re
 /** The place of an entry among the `total` ones it can change places with: those of its group or, without one, the whole list. */
 interface Place { index: number; total: number; move: (step: -1 | 1) => void }
 
-export function LayersPanel({ project, editing, enabled, reports, showMetrics, find, folded, onFold, onToggle, hidden, onToggleValue, unlabeled, onLabels, onFound, onClose, removed, onRemove, saving }: {
+export function LayersPanel({ project, editing, enabled, reports, showMetrics, find, folded, onFold, onToggle, hidden, onToggleValue, unlabeled, onLabels, table, onTable, onFound, onClose, removed, onRemove, saving }: {
   project: ViewerProject; editing?: LayerEditing; enabled: ReadonlySet<string>; reports: Readonly<Record<string, LayerReport>>
   /** Load sizes and times, for measuring the viewer. */
   showMetrics: boolean
@@ -139,6 +139,8 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
   onToggleValue: (layerId: string, field: string, value: string | null, checked: boolean) => void
   /** The layers with their labels turned off on this screen. */
   unlabeled: ReadonlySet<string>; onLabels: (layerId: string, shown: boolean) => void
+  /** The layer whose attribute table is open. */
+  table: string | null; onTable: (layerId: string | null) => void
   /** The layers that will be deleted on saving the project. */
   removed: ReadonlySet<string>; onRemove: (layerId: string, remove: boolean) => void; saving: boolean
 }) {
@@ -191,9 +193,17 @@ export function LayersPanel({ project, editing, enabled, reports, showMetrics, f
           <LayerSymbol slug={slug} colors={sampleColors(layer.style)} style={layer.style} shapes={layer.shapes} />
           <span>{choosing && deleting ? <s>{name}</s> : name}</span>
         </label>
-      } labels={visible && layer.style.label && (
-        <button type="button" aria-pressed={!unlabeled.has(layer.id)} aria-label={t('Show the labels of {name}', { name })} title={t('Show the labels of {name}', { name })}
-          onClick={() => onLabels(layer.id, unlabeled.has(layer.id))}><Tag aria-hidden size={14} /></button>
+      } labels={visible && (
+        <>
+          {layer.style.label && (
+            <button type="button" aria-pressed={!unlabeled.has(layer.id)} aria-label={t('Show the labels of {name}', { name })} title={t('Show the labels of {name}', { name })}
+              onClick={() => onLabels(layer.id, unlabeled.has(layer.id))}><Tag aria-hidden size={14} /></button>
+          )}
+          {layer.table && (
+            <button type="button" id={`table-of-${layer.id}`} aria-pressed={table === layer.id} aria-label={t('Attribute table of {name}', { name })} title={t('Attribute table of {name}', { name })}
+              onClick={() => onTable(table === layer.id ? null : layer.id)}><Table2 aria-hidden size={14} /></button>
+          )}
+        </>
       )} edit={editing && {
         arrows: arrows(t('Move {name} up', { name }), t('Move {name} down', { name }), place),
         editor: (
