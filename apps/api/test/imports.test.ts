@@ -279,7 +279,7 @@ test('layers can be renamed, styled, hidden, reordered and deleted', async () =>
 
   const style = { color: '#FF8800', fillOpacity: 0.5, outline: 'dashed', icon: 'plane' }
   const changed = await send('PATCH', `${path}/demo`, { name: 'Pistas', style, visible: false })
-  assert.deepEqual(changed.body.layers[2], { id: 'demo', name: 'Pistas', visible: false, group: null, shapes: ['point', 'polygon'], style: { ...style, color: '#ff8800' } })
+  assert.deepEqual(changed.body.layers[2], { id: 'demo', name: 'Pistas', visible: false, group: null, shapes: ['point', 'polygon'], hiddenFields: [], style: { ...style, color: '#ff8800' } })
   for (const bad of [{}, { name: '' }, { visible: 1 }, { style: { ...style, color: 'red' } }, { style: { ...style, fillOpacity: 2 } }, { style: { color: '#ffffff' } }, { style: { ...style, outline: 'dotted' } }, { style: { ...style, icon: 'toString' } }]) {
     assert.equal((await send('PATCH', `${path}/demo`, bad)).status, 422, JSON.stringify(bad))
   }
@@ -358,6 +358,23 @@ test('the fields of a layer list their most frequent values', async () => {
   const [many] = (await send('GET', '/api/projects/map/layers/many/fields')).body
   assert.deepEqual([many.total, many.values.length], [25, 20])
   assert.equal((await send('GET', '/api/projects/map/layers/other/fields')).status, 404)
+})
+
+test('a layer hides the attributes that its editors choose', async () => {
+  await upload('radios.geojson', collection(point([-87, 15], { name: 'Uno', nota: 'x'.repeat(201), gml_id: null }), point([-87, 15], { tipo: 'VOR' })))
+  const path = '/api/projects/map/layers/radios'
+  // All of them, also the ones that are too long to classify, in the order of the map.
+  assert.deepEqual((await send('GET', `${path}/attributes`)).body, ['name', 'nota', 'tipo', 'gml_id'])
+  assert.equal((await send('GET', '/api/projects/map/layers/other/attributes')).status, 404)
+
+  const hidden = (await send('PATCH', path, { hiddenFields: ['nota', 'gml_id', 'nota'] })).body.layers[0]
+  assert.deepEqual(hidden.hiddenFields, ['nota', 'gml_id'])
+  assert.deepEqual((await send('PATCH', path, { name: 'Radios 2' })).body.layers[0].hiddenFields, ['nota', 'gml_id'])
+  assert.ok('nota' in (await geojson('radios')).features[0].properties)
+  for (const hiddenFields of ['nota', [5], ['a\0b'], ['\ud800'], Array.from({ length: 501 }, (_, index) => `${index}`)]) {
+    assert.equal((await send('PATCH', path, { hiddenFields })).status, 422, JSON.stringify(hiddenFields).slice(0, 40))
+  }
+  assert.deepEqual((await send('PATCH', path, { hiddenFields: [] })).body.layers[0].hiddenFields, [])
 })
 
 test('the original file is kept until its last layer is deleted', async () => {

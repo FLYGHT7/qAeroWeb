@@ -30,7 +30,9 @@ export function FeaturePanel({ picked: { features, index }, layers, onSelect, on
 }) {
   const layerName = ({ layerId }: Feature) => layers.find(({ id }) => id === layerId)?.name ?? ''
   const feature = features[index]
-  const entries = Object.entries(feature.properties)
+  const hidden = layers.find(({ id }) => id === feature.layerId)?.hiddenFields ?? []
+  const all = Object.entries(feature.properties)
+  const entries = all.filter(([name]) => !hidden.includes(name))
 
   useEffect(() => {
     // After clicking another point, the keyboard and screen readers move to the feature panel.
@@ -59,7 +61,7 @@ export function FeaturePanel({ picked: { features, index }, layers, onSelect, on
         </div>
       )}
       <p className="hint">{t('Layer: {name}', { name: layerName(feature) })}</p>
-      {entries.length === 0 ? <p>{t('This feature has no attributes.')}</p> : (
+      {entries.length === 0 ? <p>{all.length ? t('The attributes of this layer are hidden.') : t('This feature has no attributes.')}</p> : (
         <dl>
           {entries.map(([name, value]) => (
             <div key={name}><dt>{name}</dt><dd>{display(name, value) || <span className="hint">{t('No data')}</span>}</dd></div>

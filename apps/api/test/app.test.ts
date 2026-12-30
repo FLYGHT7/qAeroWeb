@@ -59,6 +59,8 @@ test('every project route applies the same permission', async () => {
     ['PUT', '/api/projects/other/layers/order', { ids: ['area'] }, [401, 200, 404, 404, 404]],
     ['GET', '/api/projects/shared/layers/area/fields', undefined, [401, 200, 200, 403, 404]],
     ['GET', '/api/projects/other/layers/area/fields', undefined,  [401, 200, 404, 404, 404]],
+    ['GET', '/api/projects/shared/layers/area/attributes', undefined, [401, 200, 200, 403, 404]],
+    ['GET', '/api/projects/other/layers/area/attributes', undefined, [401, 200, 404, 404, 404]],
     ['DELETE', '/api/projects/shared/layers/missing', undefined, [401, 404, 404, 403, 404]],
     ['DELETE', '/api/projects/other/layers/area', undefined,      [401, 200, 404, 404, 404]],
     ['POST', '/api/projects/shared/imports?name=a.txt', undefined, [401, 422, 422, 403, 404]],
@@ -161,7 +163,7 @@ test('the catalog lists only accessible projects and says which can be edited', 
   assert.deepEqual(await list(outsider), [])
   const detail = (await viewer.send('GET', '/api/projects/shared')).body
   assert.equal(detail.access, 'view')
-  assert.deepEqual(detail.layers, [{ id: 'area', name: 'Área', visible: true, group: null, shapes: [], style: { color: '#00a2ff', fillOpacity: 0.2, outline: 'none' } }])
+  assert.deepEqual(detail.layers, [{ id: 'area', name: 'Área', visible: true, group: null, shapes: [], hiddenFields: [], style: { color: '#00a2ff', fillOpacity: 0.2, outline: 'none' } }])
 })
 
 test('an editor creates, configures and shares a project', async () => {

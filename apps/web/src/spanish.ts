@@ -309,5 +309,10 @@ export const spanish = {
   'Open the link of a map, or sign in to see yours.': 'Abre el enlace de un mapa o inicia sesión para ver los tuyos.',
   'Selection color': 'Color de selección',
   'Color of the chosen feature on the map.': 'Color del elemento elegido en el mapa.',
+  'Attributes': 'Atributos',
+  'Choose which ones are shown': 'Elegir cuáles se muestran',
+  'This layer has no attributes.': 'Esta capa no tiene atributos.',
+  'The others are not shown or searched, but they are still in the data of the layer.': 'Los demás no se muestran ni se buscan, pero siguen en los datos de la capa.',
+  'The attributes of this layer are hidden.': 'Los atributos de esta capa están ocultos.',
   'Back to the map': 'Volver al mapa',
 } as const

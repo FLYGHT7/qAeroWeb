@@ -96,6 +96,8 @@ Whoever can edit a project turns on **Show labels** in the settings of a layer, 
 
 Clicking a feature shows its attributes and draws it in the selection color. Whoever can edit a project changes that color in **Project → Selection color**.
 
+- **Which attributes are shown:** all of them, unless whoever can edit the project picks some in the settings of the layer. The search skips the hidden ones, but they are still in the GeoJSON that the browser downloads: this is not a way to protect them.
+
 ## SVG icons
 
 Whoever can edit a project uploads its icons in **Project → Icons** and picks one for each layer in **Marker icon**. Each project has its own icons, and whoever sees the project sees them.

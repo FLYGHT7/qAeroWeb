@@ -135,6 +135,8 @@ export interface LayerSummary {
   style: LayerStyle
   /** What its features are drawn as, in this order. Empty if it has none. */
   shapes: Shape[]
+  /** The attributes that are not shown. They are still in its data. */
+  hiddenFields: string[]
   /** The id of its group. The layers of a group are always next to each other. */
   group: string | null
 }

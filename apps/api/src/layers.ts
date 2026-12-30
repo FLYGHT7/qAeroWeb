@@ -75,6 +75,16 @@ function asLabel(value: unknown): LayerLabel {
   return { field, font, size, color: asColor(color), halo, haloColor: asColor(haloColor) }
 }
 
+const maximumFields = 500
+
+function asFields(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length > maximumFields
+    || !value.every((name) => typeof name === 'string' && !name.includes('\0') && name.isWellFormed())) {
+    throw new HttpError(422, 'The list of attributes is not valid.')
+  }
+  return [...new Set<string>(value)]
+}
+
 function asStyle(value: unknown): LayerStyle {
   const { color: input, fillOpacity, outline: border, icon: symbol, iconOutline, by, label } = asRecord(value)
   const color = asColor(input)
@@ -226,6 +236,21 @@ export function createLayersRouter(pool: pg.Pool) {
     res.json(rows)
   })
 
+  /** The names of all its attributes, in the order they are shown. */
+  router.get('/:slug/layers/:id/attributes', editing, async (req, res) => {
+    const { rows: [layer] } = await pool.query<{ names: string[] }>(
+      `SELECT ARRAY(
+         SELECT name FROM jsonb_array_elements(l.geojson->'features') AS f (feature)
+         CROSS JOIN LATERAL jsonb_object_keys(CASE jsonb_typeof(f.feature->'properties')
+           WHEN 'object' THEN f.feature->'properties' ELSE '{}' END) AS name
+         GROUP BY name ORDER BY octet_length(name), name COLLATE "C"
+       ) AS names FROM layers l WHERE l.project_slug = $1 AND l.id = $2`,
+      [res.locals.slug, layerId(req.params.id)],
+    )
+    if (!layer) throw new HttpError(404, 'This layer no longer exists in the project.')
+    res.json(layer.names)
+  })
+
   router.patch('/:slug/layers/:id', editing, async (req, res) => {
     const slug: string = res.locals.slug
     const body = asRecord(req.body)
@@ -233,7 +258,8 @@ export function createLayersRouter(pool: pg.Pool) {
     const style = body.style === undefined ? null : asStyle(body.style)
     const visible = body.visible === undefined ? null : body.visible
     if (visible !== null && typeof visible !== 'boolean') throw new HttpError(422, 'The visibility is not valid.')
-    if (name === null && style === null && visible === null) throw new HttpError(422, 'Say what you want to change.')
+    const hiddenFields = body.hiddenFields === undefined ? null : asFields(body.hiddenFields)
+    if (name === null && style === null && visible === null && hiddenFields === null) throw new HttpError(422, 'Say what you want to change.')
     const icon = customIconId(style?.icon)
     const project = await inTransaction(pool, async (db) => {
       if (icon) {
@@ -243,9 +269,10 @@ export function createLayersRouter(pool: pg.Pool) {
         if (!rowCount) throw new HttpError(422, 'This icon no longer exists in the project.')
       }
       const { rowCount } = await db.query(
-        `UPDATE layers SET name = COALESCE($3, name), style = COALESCE($4, style), visible = COALESCE($5, visible)
+        `UPDATE layers SET name = COALESCE($3, name), style = COALESCE($4, style), visible = COALESCE($5, visible),
+           hidden_fields = COALESCE($6, hidden_fields)
          WHERE project_slug = $1 AND id = $2`,
-        [slug, layerId(req.params.id), name, style, visible],
+        [slug, layerId(req.params.id), name, style, visible, hiddenFields],
       )
       if (!rowCount) throw new HttpError(404, 'This layer no longer exists in the project.')
       return readProject(db, currentUser(res), slug)

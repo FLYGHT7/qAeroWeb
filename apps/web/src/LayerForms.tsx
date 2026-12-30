@@ -10,6 +10,7 @@ import { iconChoices } from './icons.tsx'
 import { LayerSymbol, useIcon } from './LayerSymbol.tsx'
 import { LabelFields } from './LabelFields.tsx'
 import type { MapHandle } from './map-types.ts'
+import { ShownFields } from './ShownFields.tsx'
 import { parametersOf } from './svg-icon.ts'
 import { useFields } from './use-fields.ts'
 import { featureCount, formatNumber, t } from './language.ts'
@@ -132,6 +133,7 @@ export function LayerEditor({ slug, icons, layer, onOpacity, onSaved }: {
 }) {
   const [choice, setChoice] = useState(layer.style.by)
   const [label, setLabel] = useState(layer.style.label)
+  const [hiddenFields, setHiddenFields] = useState(layer.hiddenFields.length ? layer.hiddenFields : undefined)
   const list = useFields(slug, layer.id, choice !== undefined || label !== undefined)
   const [icon, setIcon] = useState<IconStyle>({ icon: layer.style.icon, iconOutline: layer.style.iconOutline })
   const [color, setColor] = useState(layer.style.color)
@@ -147,6 +149,7 @@ export function LayerEditor({ slug, icons, layer, onOpacity, onSaved }: {
         onSaved(await updateLayer(slug, layer.id, {
           name: String(data.get('name')),
           visible: data.has('visible'),
+          hiddenFields: hiddenFields ?? [],
           style: {
             color, fillOpacity: opacity / 100, by: choice, label,
             outline: data.get('outline') as Outline, ...icon,
@@ -170,6 +173,7 @@ export function LayerEditor({ slug, icons, layer, onOpacity, onSaved }: {
         </label>
         <IconFields slug={slug} icons={icons} color={choice?.colors[0]?.color ?? color} style={icon} onChange={setIcon} />
         <LabelFields saved={layer.style.label} label={label} list={list} onChange={setLabel} />
+        <ShownFields slug={slug} layerId={layer.id} hidden={hiddenFields} onChange={setHiddenFields} />
         <label className="check"><input type="checkbox" name="visible" defaultChecked={layer.visible} />{t('Visible when the project opens')}</label>
       </ActionForm>
     </div>

@@ -7,7 +7,7 @@ import { maximumResults, search } from '../src/search.ts'
 import { spanish } from '../src/spanish.ts'
 import { spanish as apiSpanish } from '../../api/src/spanish.ts'
 
-const layer = (id: string): LayerSummary => ({ id, name: id, visible: true, group: null, shapes: ['point'], style: { color: '#ffffff', fillOpacity: 1, outline: 'none' } })
+const layer = (id: string): LayerSummary => ({ id, name: id, visible: true, group: null, shapes: ['point'], hiddenFields: [], style: { color: '#ffffff', fillOpacity: 1, outline: 'none' } })
 const data: Record<string, object[]> = {
   aero: [{ Nombre: 'La Ceiba', OACI: 'MHLC' }, { Nombre: 'Golosón', Departamento: 'La Ceiba' }, { Nombre: 'Aeródromo Ceiba Sur' }],
   zones: [{ radio: 5 }, { description: 'ceiba '.repeat(60) }],
@@ -29,6 +29,14 @@ test('search skips the values turned off in the legend', () => {
   const features = [{ name: 'Zone 1', type: 'CTR' }, { name: 'Zone 2', type: 'TMA' }]
   const { results } = search('zone', [classified], () => features, { a: { field: 'type', values: new Set(['CTR']) } })
   assert.deepEqual(results.map(({ title, feature }) => [title, feature.index]), [['Zone 2', 1]])
+})
+
+test('search skips the attributes that are not shown', () => {
+  const aero = { ...layer('aero'), hiddenFields: ['OACI', 'Nombre'] }
+  const { results } = search('mhlc', [aero], () => data.aero as Record<string, unknown>[], {})
+  assert.deepEqual(results, [])
+  // The name is still the title of the feature.
+  assert.equal(search('golosón', [aero], () => data.aero as Record<string, unknown>[], {}).total, 1)
 })
 
 test('long result lists are cut but counted', () => {

@@ -286,6 +286,10 @@ legend { padding: 0 0 6px; font-weight: 600; }
 
 .layer-editor { display: grid; gap: 14px; justify-items: start; padding-top: 10px; }
 .layer-editor form { width: 100%; }
+.shown-fields { display: grid; width: 100%; max-height: 230px; overflow-y: auto; }
+.shown-fields span { min-width: 0; overflow-wrap: anywhere; }
+.shown-fields input { flex: none; }
+.shown-fields input:focus-visible { outline-offset: -1px; }
 .icon-choice { display: flex; align-items: center; gap: 10px; }
 .icon-choice .symbol { width: 28px; height: 28px; }
 .icon-outline { display: grid; gap: 8px; justify-items: start; }
