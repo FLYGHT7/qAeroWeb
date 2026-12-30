@@ -13,6 +13,7 @@ import { getLayer } from './api.ts'
 import { maximumPicks } from './map-types.ts'
 import type { Geometry } from './label-place.ts'
 import { addLabels } from './labels.ts'
+import { FlatColor } from './flat-color.ts'
 import { loadMarkers, markerSize } from './markers.ts'
 import type { Markers } from './markers.ts'
 import type { Basemap, Feature, LayerReport, MapHandle, MapMode, Position } from './map-types.ts'
@@ -256,13 +257,14 @@ function styleSource(
 ) {
   const colorOf = colorizer(style)
   const pins = new PinBuilder()
-  const styles = new Map<string, { fill: ColorMaterialProperty; line: MaterialProperty; marker: ConstantProperty }>()
+  const styles = new Map<string, { fill: ColorMaterialProperty; flat: FlatColor; line: MaterialProperty; marker: ConstantProperty }>()
   function styleOf(css: string) {
     let entry = styles.get(css)
     if (!entry) {
       const color = Color.fromCssColorString(css)
+      const fill = new ColorMaterialProperty(color.withAlpha(style.fillOpacity))
       entry = {
-        fill: new ColorMaterialProperty(color.withAlpha(style.fillOpacity)),
+        fill, flat: new FlatColor(fill),
         line: style.outline === 'dashed' ? new PolylineDashMaterialProperty({ color, dashLength: 12 }) : new ColorMaterialProperty(color),
         marker: constant(markers ? markers.draw(css) : pins.fromColor(color, 28)),
       }
@@ -276,7 +278,7 @@ function styleSource(
   const heavy = style.outline !== 'none' && entities.reduce((total, entity) => total + positionsOf(entity).length, 0) > heavyOutline
 
   for (const entity of entities) {
-    const { fill, line, marker } = styleOf(colorOf(properties[featureIndex(entity)]))
+    const { fill, flat, line, marker } = styleOf(colorOf(properties[featureIndex(entity)]))
     if (entity.billboard) {
       entity.billboard.image = marker
       if (markers) {
@@ -287,7 +289,8 @@ function styleSource(
     }
     if (entity.polyline) entity.polyline.material = line
     if (!entity.polygon) continue
-    entity.polygon.material = fill
+    // With heights in the file, the area is not on the ground, and Cesium would shade it.
+    entity.polygon.material = entity.polygon.perPositionHeight ? flat : fill
     // Cesium does not draw the outline of a polygon clamped to the ground: it is added as a line.
     entity.polygon.outline = constant(false)
     const positions = positionsOf(entity)
@@ -305,7 +308,10 @@ function styleSource(
 
 /** Prepares how to change the opacity of the areas of a layer, once they have their colors. */
 function opacitySetter(source: GeoJsonDataSource, initial: number): SetOpacity {
-  const fills = new Set(source.entities.values.flatMap(({ polygon }) => polygon?.material instanceof ColorMaterialProperty ? [polygon.material] : []))
+  const fills = new Set(source.entities.values.flatMap(({ polygon }) => {
+    const fill = polygon?.material instanceof FlatColor ? polygon.material.fill : polygon?.material
+    return fill instanceof ColorMaterialProperty ? [fill] : []
+  }))
   const colors = [...fills].map((fill) => ({ fill, color: fill.color?.getValue(now) as Color }))
   let shown = initial
   let live = false
@@ -465,6 +471,9 @@ export default function MapView({
       viewer.camera.setView({ destination: Rectangle.fromDegrees(...initialBounds) })
       // What shows through the basemap. Cesium's own color is blue.
       viewer.scene.globe.baseColor = Color.WHITE
+      // From far away, Cesium draws the 2D map in slices of this depth, and the last two overlap: an area in both
+      // gets its color twice. With one slice deeper than any view, that cannot happen.
+      viewer.scene.nearToFarDistance2D = 1e8
     } catch (error) {
       console.error(error)
       onMapError(t('The map could not start. Check that WebGL is available.'))
