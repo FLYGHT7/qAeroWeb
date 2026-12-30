@@ -33,7 +33,7 @@ type PanelName = 'layers' | 'project' | 'new' | 'account' | 'admin' | null
 
 /** What the map shows when there is no project to open. */
 const emptyMap: ViewerProject = {
-  slug: '', name: '', access: 'view', canManage: false, public: false, bounds: honduras, notice: '', layers: [], groups: [], icons: [],
+  slug: '', name: '', access: 'view', canManage: false, public: false, bounds: honduras, notice: '', selectionColor: '#00fafe', layers: [], groups: [], icons: [],
 }
 
 function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, setPicked, removed, onRemove, saving, setSaveState, onSaved, onDeleted }: {
@@ -132,7 +132,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
         <MapView
           slug={project.slug} initialBounds={initialBounds} layers={project.layers} opacities={opacities} map={map} enabled={enabled} hidden={hidden} unlabeled={unlabeled} mode={mode} basemap={basemap}
           buildings={buildings}
-          selected={picked ? picked.features[picked.index] : null} onPick={onPick}
+          selected={picked ? picked.features[picked.index] : null} selectionColor={project.selectionColor} onPick={onPick}
           ruler={ruler} onRulerPoint={addPoint}
           onLayerReport={onLayerReport} onBasemapError={setBasemapError} onMapError={setMapError}
         />

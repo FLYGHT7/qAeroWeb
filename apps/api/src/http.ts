@@ -57,6 +57,11 @@ export function asUuid(value: unknown): string {
   return value
 }
 
+export function asColor(value: unknown): string {
+  if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value)) throw new HttpError(422, 'The color is not valid.')
+  return value.toLowerCase()
+}
+
 export function asName(value: unknown): string {
   const name = typeof value === 'string' ? value.trim() : ''
   if (!name || name.length > 120 || /\p{Cc}/u.test(name)) {

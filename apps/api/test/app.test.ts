@@ -167,7 +167,7 @@ test('the catalog lists only accessible projects and says which can be edited', 
 test('an editor creates, configures and shares a project', async () => {
   const { editor, outsider } = await cast()
   const created = await editor.send('POST', '/api/projects', { name: ' Aviación Ñandú ', bounds: [-88, 15, -87, 16] })
-  assert.deepEqual(created.body, { slug: 'aviacion-nandu', name: 'Aviación Ñandú', access: 'edit', canManage: true, public: false, bounds: [-88, 15, -87, 16], notice: '', layers: [], groups: [], icons: [] })
+  assert.deepEqual(created.body, { slug: 'aviacion-nandu', name: 'Aviación Ñandú', access: 'edit', canManage: true, public: false, bounds: [-88, 15, -87, 16], notice: '', selectionColor: '#00fafe', layers: [], groups: [], icons: [] })
   assert.equal((await editor.send('POST', '/api/projects', { name: 'Aviación Ñandú', bounds: [-88, 15, -87, 16] })).body.slug, 'aviacion-nandu-2')
   assert.equal((await editor.send('POST', '/api/projects', { name: '東京', bounds: [139, 35, 140, 36] })).body.slug, 'proyecto')
 
@@ -196,6 +196,18 @@ test('a project shows its notice and can remove it', async () => {
     assert.equal((await editor.send('PATCH', path, { notice })).status, 422, JSON.stringify(notice))
   }
   assert.equal((await editor.send('PATCH', path, { notice: ' ' })).body.notice, '')
+})
+
+test('a project keeps the color of the chosen feature', async () => {
+  const { editor, viewer } = await cast()
+  const path = '/api/projects/shared'
+  assert.equal((await viewer.send('GET', path)).body.selectionColor, '#00fafe')
+  assert.equal((await editor.send('PATCH', path, { selectionColor: '#FFCC00' })).body.selectionColor, '#ffcc00')
+  assert.equal((await editor.send('PATCH', path, { name: 'Another' })).body.selectionColor, '#ffcc00')
+  for (const selectionColor of [null, 5, 'red', '#fff', '#00fafe80']) {
+    assert.equal((await editor.send('PATCH', path, { selectionColor })).status, 422, JSON.stringify(selectionColor))
+  }
+  assert.equal((await viewer.send('GET', path)).body.selectionColor, '#ffcc00')
 })
 
 test('styles saved before this version keep their outline', async () => {

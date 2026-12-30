@@ -92,6 +92,10 @@ Whoever can edit a project turns on **Show labels** in the settings of a layer, 
 - **Turning them off:** whoever sees the project can hide the labels of a layer with the button beside its name in **Layers**. It is not saved, and the others still see them.
 - **Limit:** 5,000 labels per layer. Labels that are close together can overlap.
 
+## Choosing a feature
+
+Clicking a feature shows its attributes and draws it in the selection color. Whoever can edit a project changes that color in **Project → Selection color**.
+
 ## SVG icons
 
 Whoever can edit a project uploads its icons in **Project → Icons** and picks one for each layer in **Marker icon**. Each project has its own icons, and whoever sees the project sees them.

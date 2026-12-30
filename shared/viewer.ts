@@ -158,6 +158,8 @@ export interface ViewerProject extends ProjectSummary {
   public: boolean
   /** Shown when the project opens. Empty if there is none. */
   notice: string
+  /** Color of the chosen feature on the map. */
+  selectionColor: string
   /** In drawing order: the first one is on top. */
   layers: LayerSummary[]
   groups: LayerGroup[]

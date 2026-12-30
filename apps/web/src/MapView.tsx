@@ -45,6 +45,7 @@ interface Props {
   /** OpenStreetMap buildings, 3D only. */
   buildings: boolean
   selected: Feature | null
+  selectionColor: string
   /** Ruler points, or null when not measuring. While measuring, a click adds a point. */
   ruler: readonly Position[] | null
   onRulerPoint: (point: Position) => void
@@ -344,16 +345,19 @@ function boundsOf(source: GeoJsonDataSource | undefined, index: number): Bounds 
 
 const ringsOf = ({ positions, holes }: PolygonHierarchy): Cartesian3[][] => [positions, ...holes.flatMap(ringsOf)]
 
-/** Draws the chosen feature in white, above every layer. */
-function highlight(target: CustomDataSource, source: GeoJsonDataSource | undefined, index: number) {
+/** Draws the chosen feature in the selection color, above every layer. */
+function highlight(target: CustomDataSource, source: GeoJsonDataSource | undefined, index: number, css: string) {
   const { entities } = target
+  const color = Color.fromCssColorString(css)
   entities.suspendEvents()
   entities.removeAll()
   const line = (positions: Cartesian3[], width: number) =>
-    entities.add({ polyline: { positions, clampToGround: true, width, material: Color.WHITE } })
+    entities.add({ polyline: { positions, clampToGround: true, width, material: color } })
   for (const entity of source?.entities.values ?? []) {
     if (featureIndex(entity) !== index || entity.id.endsWith(outlineSuffix)) continue
     const hierarchy: PolygonHierarchy | undefined = entity.polygon?.hierarchy?.getValue(now)
+    // An area with heights is drawn in the air, where Cesium shades it: it only gets its border.
+    if (hierarchy && !entity.polygon?.perPositionHeight?.getValue(now)) entities.add({ polygon: { hierarchy, material: color.withAlpha(0.2) } })
     for (const ring of hierarchy ? ringsOf(hierarchy) : []) if (ring.length) line([...ring, ring[0]], 4)
     const positions: Cartesian3[] | undefined = entity.polyline?.positions?.getValue(now)
     if (positions) line(positions, 5)
@@ -361,7 +365,7 @@ function highlight(target: CustomDataSource, source: GeoJsonDataSource | undefin
       entities.add({
         position: entity.position,
         point: {
-          pixelSize: entity.billboard.width?.getValue(now) ?? markerSize, color: Color.TRANSPARENT, outlineColor: Color.WHITE, outlineWidth: 6,
+          pixelSize: entity.billboard.width?.getValue(now) ?? markerSize, color: Color.TRANSPARENT, outlineColor: color, outlineWidth: 6,
           heightReference: HeightReference.CLAMP_TO_GROUND,
         },
       })
@@ -369,7 +373,7 @@ function highlight(target: CustomDataSource, source: GeoJsonDataSource | undefin
       entities.add({
         position: entity.position,
         billboard: {
-          image: new PinBuilder().fromColor(Color.WHITE, 42), verticalOrigin: VerticalOrigin.BOTTOM,
+          image: new PinBuilder().fromColor(color, 42), verticalOrigin: VerticalOrigin.BOTTOM,
           heightReference: HeightReference.CLAMP_TO_GROUND,
         },
       })
@@ -425,7 +429,7 @@ function waitForFrame(viewer: CesiumWidget, signal: AbortSignal): Promise<void> 
 }
 
 export default function MapView({
-  slug, initialBounds, layers, opacities, map, enabled, hidden, unlabeled, mode, basemap, buildings, selected, ruler, onRulerPoint, onPick, onLayerReport, onBasemapError, onMapError,
+  slug, initialBounds, layers, opacities, map, enabled, hidden, unlabeled, mode, basemap, buildings, selected, selectionColor, ruler, onRulerPoint, onPick, onLayerReport, onBasemapError, onMapError,
 }: Props) {
   const ionToken = useIonToken()
   const host = useRef<HTMLDivElement>(null)
@@ -833,9 +837,9 @@ export default function MapView({
     const viewer = activeViewer.current
     if (!viewer || !selection.current) return
     const entry = selected ? loaded.current.get(selected.layerId) : undefined
-    highlight(selection.current, entry?.source ?? entry?.previous, selected?.index ?? -1)
+    highlight(selection.current, entry?.source ?? entry?.previous, selected?.index ?? -1, selectionColor)
     renderUntilSettled(viewer)
-  }, [selected, slug, initialBounds])
+  }, [selected, selectionColor, slug, initialBounds])
 
   useEffect(() => {
     const viewer = activeViewer.current

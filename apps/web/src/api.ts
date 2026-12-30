@@ -64,7 +64,7 @@ export const disableTwoFactor = (password: string) => write<void>('POST', '/api/
 export const listProjects = (signal: AbortSignal) => read<ProjectSummary[]>('/api/projects', signal)
 export const getProject = (slug: string, signal?: AbortSignal) => read<ViewerProject>(projectPath(slug), signal)
 export const createProject = (name: string, bounds: Bounds) => write<ViewerProject>('POST', '/api/projects', { name, bounds })
-export const updateProject = (slug: string, changes: { name: string; bounds: Bounds; notice: string; public?: boolean }) =>
+export const updateProject = (slug: string, changes: { name: string; bounds: Bounds; notice: string; selectionColor: string; public?: boolean }) =>
   write<ViewerProject>('PATCH', projectPath(slug), changes)
 
 export const deleteProject = (slug: string) => write<void>('DELETE', projectPath(slug))

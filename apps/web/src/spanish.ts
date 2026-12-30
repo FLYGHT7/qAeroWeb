@@ -307,5 +307,7 @@ export const spanish = {
   'Public: anyone can view it without an account': 'Público: cualquiera puede verlo sin cuenta',
   'They will see every layer and attribute in this project.': 'Verán todas las capas y los atributos de este proyecto.',
   'Open the link of a map, or sign in to see yours.': 'Abre el enlace de un mapa o inicia sesión para ver los tuyos.',
+  'Selection color': 'Color de selección',
+  'Color of the chosen feature on the map.': 'Color del elemento elegido en el mapa.',
   'Back to the map': 'Volver al mapa',
 } as const

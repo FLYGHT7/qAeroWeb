@@ -138,6 +138,7 @@ export function ProjectPanel({ project, user, map, setSaveState, onClose, onSave
             name: String(data.get('name')),
             bounds,
             notice: String(data.get('notice')),
+            selectionColor: String(data.get('selectionColor')),
             ...(project.canManage && { public: data.has('public') }),
           }))
           setViewNote('')
@@ -165,6 +166,8 @@ export function ProjectPanel({ project, user, map, setSaveState, onClose, onSave
           <textarea name="notice" rows={4} maxLength={2000} defaultValue={project.notice} />
           <small>{t('Each person sees it once per session and can read it again from the map. Leave it empty if you do not need one.')}</small>
         </label>
+        <Field label={t('Selection color')} name="selectionColor" type="color" defaultValue={project.selectionColor}
+          hint={t('Color of the chosen feature on the map.')} />
         {project.canManage && (
           <div>
             <label className="check">

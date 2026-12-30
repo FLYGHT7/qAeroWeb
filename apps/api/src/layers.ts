@@ -8,7 +8,7 @@ import { currentUser } from './auth.ts'
 import { convert } from './convert.ts'
 import type { ImportFormat } from './convert.ts'
 import { inTransaction } from './db.ts'
-import { asName, asRecord, HttpError } from './http.ts'
+import { asColor, asName, asRecord, HttpError } from './http.ts'
 import { languageOf, translate } from './messages.ts'
 import { readProject, slugFor } from './projects.ts'
 
@@ -34,11 +34,6 @@ function asEpsg(value: unknown): number | undefined {
 
 const maximumColors = 20
 const maximumText = 200
-
-function asColor(value: unknown): string {
-  if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value)) throw new HttpError(422, 'The color is not valid.')
-  return value.toLowerCase()
-}
 
 /** Text that jsonb can store. */
 const isText = (value: unknown): value is string =>
