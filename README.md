@@ -96,6 +96,7 @@ Whoever can edit a project turns on **Show labels** in the settings of a layer, 
 
 Clicking a feature shows its attributes and draws it in the selection color. Whoever can edit a project changes that color in **Project → Selection color**.
 
+- **Panel or popup:** the button beside **Close** changes between a panel at the side and a popup beside the feature, which follows it when the map moves. The browser remembers the choice.
 - **Which attributes are shown:** all of them, unless whoever can edit the project picks some in the settings of the layer. The search skips the hidden ones, but they are still in the GeoJSON that the browser downloads: this is not a way to protect them.
 
 ## SVG icons

@@ -85,12 +85,12 @@ export function ActionForm({ label, submit, automatic, id, children, action, res
   )
 }
 
-export function Panel({ id, title, onClose, children }: {
-  id: string; title: string; onClose: () => void; children: ReactNode
+export function Panel({ id, title, action, onClose, children }: {
+  id: string; title: string; /** A button beside Close. */ action?: ReactNode; onClose: () => void; children: ReactNode
 }) {
   return (
     <aside className="glass panel" id={id} aria-label={title} tabIndex={-1}>
-      <header><h2>{title}</h2><button type="button" onClick={onClose}>{t('Close')}</button></header>
+      <header><h2>{title}</h2>{action}<button type="button" onClick={onClose}>{t('Close')}</button></header>
       <div className="panel-body">{children}</div>
     </aside>
   )

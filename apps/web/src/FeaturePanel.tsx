@@ -1,8 +1,11 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
+import type { RefObject } from 'react'
+import { PanelLeft, PictureInPicture2, ScanSearch } from 'lucide-react'
 import type { LayerSummary } from '../../../shared/viewer.ts'
+import { popupPlace } from './feature-place.ts'
 import { Panel } from './forms.tsx'
 import { maximumPicks } from './map-types.ts'
-import type { Feature } from './map-types.ts'
+import type { Feature, MapHandle, Position } from './map-types.ts'
 import { titleOf } from './symbology.ts'
 import { t } from './language.ts'
 
@@ -10,6 +13,8 @@ import { t } from './language.ts'
 export interface Picked {
   features: Feature[]
   index: number
+  /** Where the map was clicked. Missing if the feature was chosen in a list. */
+  at?: Position
 }
 
 /** KML files keep HTML in their description. It is parsed in an inert document and only its text is used. */
@@ -25,8 +30,10 @@ function display(name: string, value: unknown): string {
   return name.toLowerCase() === 'description' ? plainText(String(value)) : String(value)
 }
 
-export function FeaturePanel({ picked: { features, index }, layers, onSelect, onClose }: {
-  picked: Picked; layers: readonly LayerSummary[]; onSelect: (index: number) => void; onClose: () => void
+/** What is known of the chosen feature. With `popup`, it follows the feature inside the element that contains it. */
+export function FeaturePanel({ picked: { features, index, at }, layers, map, popup, onPopup, onSelect, onClose }: {
+  picked: Picked; layers: readonly LayerSummary[]; map: RefObject<MapHandle | null>
+  popup: boolean; onPopup: (popup: boolean) => void; onSelect: (index: number) => void; onClose: () => void
 }) {
   const layerName = ({ layerId }: Feature) => layers.find(({ id }) => id === layerId)?.name ?? ''
   const feature = features[index]
@@ -45,8 +52,48 @@ export function FeaturePanel({ picked: { features, index }, layers, onSelect, on
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  useLayoutEffect(() => {
+    const box = document.getElementById('feature')
+    const room = box?.parentElement
+    if (!popup || !room) return
+    let point = { x: 0, y: 0 }
+    function place() {
+      if (!box || !room) return
+      const { left, top } = popupPlace(
+        { x: point.x - room.offsetLeft, y: point.y - room.offsetTop },
+        { width: box.offsetWidth, height: box.offsetHeight }, { width: room.clientWidth, height: room.clientHeight },
+      )
+      box.style.translate = `${left}px ${top}px`
+    }
+    const stop = map.current?.follow(feature, at, (next) => {
+      point = { x: next.x, y: next.y }
+      place()
+    })
+    const sizes = new ResizeObserver(place)
+    sizes.observe(room)
+    sizes.observe(box)
+    return () => {
+      stop?.()
+      sizes.disconnect()
+      box.style.translate = ''
+    }
+  }, [popup, feature, at, map])
+
+  const placeLabel = popup ? t('Show in a panel') : t('Show in a popup')
+  const PlaceIcon = popup ? PanelLeft : PictureInPicture2
+  const actions = (
+    <>
+      <button type="button" className="icon" aria-label={t('Go to the feature')} title={t('Go to the feature')} onClick={() => map.current?.goToFeature(feature)}>
+        <ScanSearch aria-hidden size={16} />
+      </button>
+      <button type="button" className="icon" aria-label={placeLabel} title={placeLabel} onClick={() => onPopup(!popup)}>
+        <PlaceIcon aria-hidden size={16} />
+      </button>
+    </>
+  )
+
   return (
-    <Panel id="feature" title={titleOf(feature.properties) || layerName(feature)} onClose={onClose}>
+    <Panel id="feature" title={titleOf(feature.properties) || layerName(feature)} action={actions} onClose={onClose}>
       {features.length > 1 && (
         <div className="picks" role="group" aria-label={t('Features at this point')}>
           <small>{features.length < maximumPicks ? t('{count} features at this point', { count: features.length })

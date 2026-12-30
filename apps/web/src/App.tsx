@@ -8,6 +8,7 @@ import { AccountPanel, FinishLogin, Login } from './AccountPanels.tsx'
 import { AdminPanel } from './AdminPanel.tsx'
 import { ApiError, deleteLayers, getProject, getSession, listProjects, watchSession } from './api.ts'
 import { forgetNotices, markRead, NoticeDialog, wasRead } from './NoticeDialog.tsx'
+import { savedPopup, savePopup } from './feature-place.ts'
 import { FeaturePanel } from './FeaturePanel.tsx'
 import type { Picked } from './FeaturePanel.tsx'
 import { messageOf } from './forms.tsx'
@@ -36,9 +37,11 @@ const emptyMap: ViewerProject = {
   slug: '', name: '', access: 'view', canManage: false, public: false, bounds: honduras, notice: '', selectionColor: '#00fafe', layers: [], groups: [], icons: [],
 }
 
-function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, setPicked, removed, onRemove, saving, setSaveState, onSaved, onDeleted }: {
+function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, setPicked, popup, onPopup, removed, onRemove, saving, setSaveState, onSaved, onDeleted }: {
   project: ViewerProject; hint?: string; user: SessionUser | null; panel: PanelName; setPanel: (panel: PanelName) => void
   map: RefObject<MapHandle | null>; picked: Picked | null; setPicked: (picked: Picked | null) => void
+  /** The chosen feature goes in a popup beside it. */
+  popup: boolean; onPopup: (popup: boolean) => void
   /** The layers that will be deleted on saving the project. */
   removed: ReadonlySet<string>; onRemove: (layerId: string, remove: boolean) => void
   saving: boolean; setSaveState: Dispatch<SetStateAction<SaveState>>
@@ -62,7 +65,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   const onLayerReport = useCallback((id: string, report: LayerReport) => {
     setReports((current) => ({ ...current, [id]: report }))
   }, [])
-  const onPick = useCallback((features: Feature[]) => setPicked(features.length ? { features, index: 0 } : null), [setPicked])
+  const onPick = useCallback((features: Feature[], at?: Position) => setPicked(features.length ? { features, index: 0, at } : null), [setPicked])
   const [ruler, setRuler] = useState<Position[] | null>(null)
   const addPoint = useCallback((point: Position) => setRuler((current) => current && [...current, point]), [])
   const closeFeature = useCallback(() => setPicked(null), [setPicked])
@@ -73,7 +76,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
     const shown = picked.features.filter(({ layerId, properties }) => enabled.has(layerId)
       && project.layers.some(({ id, style }) => id === layerId && drawnWith(style, hidden[id])(properties)))
     if (shown.length === picked.features.length) return
-    setPicked(shown.length ? { features: shown, index: Math.max(0, shown.indexOf(picked.features[picked.index])) } : null)
+    setPicked(shown.length ? { ...picked, features: shown, index: Math.max(0, shown.indexOf(picked.features[picked.index])) } : null)
   }, [picked, enabled, hidden, project.layers, setPicked])
 
   const find = (query: string) =>
@@ -194,10 +197,12 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
         />
       )}
       {picked && (
-        <FeaturePanel
-          picked={picked} layers={project.layers} onClose={closeFeature}
-          onSelect={(index) => setPicked({ ...picked, index })}
-        />
+        <div className={popup ? 'popup-area' : undefined}>
+          <FeaturePanel
+            picked={picked} layers={project.layers} map={map} popup={popup} onPopup={onPopup} onClose={closeFeature}
+            onSelect={(index) => setPicked({ ...picked, index })}
+          />
+        </div>
       )}
       {noticeOpen && project.notice && (
         <NoticeDialog project={project.name} notice={project.notice} onClose={() => {
@@ -224,6 +229,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
   // On narrow screens the panel covers the map: it only opens on request.
   const [panel, setPanel] = useState<PanelName>(() => narrow ? null : 'layers')
   const [picked, setPicked] = useState<Picked | null>(null)
+  const [popup, setPopup] = useState(savedPopup)
   const [saveState, setSaveState] = useState<SaveState>('clean')
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
   const [saveError, setSaveError] = useState('')
@@ -332,6 +338,11 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
     setPanel(null)
   }
 
+  function movePicked(next: boolean) {
+    setPopup(next)
+    savePopup(next)
+  }
+
   // On narrow screens the feature takes the panel's place, and the panel returns when it closes.
   const covered = narrow && picked !== null
   const open = covered ? null : panel
@@ -350,7 +361,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
   const shown = project?.slug === slug && !error ? project : null
   const empty = nothingToOpen && !error
   const dock = panel === 'admin' ? 'with-admin' : panel && !(empty && panel === 'layers') && 'with-panel'
-  const layout = ['viewer', dock, picked && 'with-feature'].filter(Boolean).join(' ')
+  const layout = ['viewer', dock, picked && (narrow || !popup) && 'with-feature'].filter(Boolean).join(' ')
 
   return (
     <main className={layout}>
@@ -404,12 +415,12 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
       ) : shown ? (
         <ProjectMap
           key={shown.slug} project={shown} user={user} panel={panel} setPanel={setPanel} map={map}
-          picked={picked} setPicked={setPicked} removed={removed} onRemove={remove} saving={saveState === 'saving'} setSaveState={setSaveState} onSaved={saved} onDeleted={deleted}
+          picked={picked} setPicked={setPicked} popup={popup} onPopup={movePicked} removed={removed} onRemove={remove} saving={saveState === 'saving'} setSaveState={setSaveState} onSaved={saved} onDeleted={deleted}
         />
       ) : empty ? (
         <ProjectMap
           key="" project={emptyMap} user={user} panel={null} setPanel={setPanel} map={map}
-          picked={picked} setPicked={setPicked} removed={removed} onRemove={remove} saving={saveState === 'saving'} setSaveState={setSaveState} onSaved={saved} onDeleted={deleted}
+          picked={picked} setPicked={setPicked} popup={popup} onPopup={movePicked} removed={removed} onRemove={remove} saving={saveState === 'saving'} setSaveState={setSaveState} onSaved={saved} onDeleted={deleted}
           hint={!user ? t('Open the link of a map, or sign in to see yours.')
             : canCreate ? t('You have no projects yet. Create the first one with New.') : t('No projects have been shared with you yet.')}
         />

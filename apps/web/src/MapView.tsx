@@ -3,7 +3,7 @@ import type { RefObject } from 'react'
 import {
   CallbackProperty, CameraEventType, Cartesian2, Cartesian3, Cartographic, CesiumWidget, Color, ColorMaterialProperty, ConstantProperty, Credit, CustomDataSource,
   EllipsoidTerrainProvider, GeoJsonDataSource, HeightReference, ImageryLayer, Ion, JulianDate, KeyboardEventModifier, Math as CesiumMath,
-  OpenStreetMapImageryProvider, PinBuilder, PolylineDashMaterialProperty, Rectangle, SceneMode, ScreenSpaceEventType,
+  OpenStreetMapImageryProvider, PinBuilder, PolylineDashMaterialProperty, Rectangle, SceneMode, ScreenSpaceEventType, SceneTransforms,
   HeadingPitchRange, Matrix4, Transforms, UrlTemplateImageryProvider, VerticalOrigin,
   createOsmBuildingsAsync, createWorldTerrainAsync,
 } from 'cesium'
@@ -49,8 +49,8 @@ interface Props {
   /** Ruler points, or null when not measuring. While measuring, a click adds a point. */
   ruler: readonly Position[] | null
   onRulerPoint: (point: Position) => void
-  /** Features under the clicked point, from top to bottom. Empty if there are none. */
-  onPick: (features: Feature[]) => void
+  /** Features under the clicked point, from top to bottom, and where it is. Empty if there are none. */
+  onPick: (features: Feature[], at?: Position) => void
   onLayerReport: (id: string, report: LayerReport) => void
   onBasemapError: (error: string) => void
   onMapError: (error: string) => void
@@ -510,7 +510,7 @@ export default function MapView({
           features.set(`${index}:${layerId}`, { feature: { layerId, index, properties: properties[index] }, place })
         }
       }
-      pick.current([...features.values()].sort((a, b) => a.place - b.place).slice(0, maximumPicks).map(({ feature }) => feature))
+      pick.current([...features.values()].sort((a, b) => a.place - b.place).slice(0, maximumPicks).map(({ feature }) => feature), groundAt(viewer, position) ?? undefined)
     }, ScreenSpaceEventType.LEFT_CLICK)
     const handle: MapHandle = {
       readView: () => readView(viewer),
@@ -535,6 +535,20 @@ export default function MapView({
         if (!bounds) return
         finishChange.current?.()
         goTo(viewer, bounds)
+      },
+      follow: ({ layerId, index }, place, onMove) => {
+        const bounds = place ? null : boundsOf(entries.get(layerId)?.source, index)
+        const [longitude, latitude] = place ?? (bounds ? [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2] : [])
+        if (longitude === undefined || latitude === undefined) return () => {}
+        const { scene } = viewer
+        const ground = Cartographic.fromDegrees(longitude, latitude)
+        function tell() {
+          ground.height = scene.mode === SceneMode.SCENE3D ? scene.globe.getHeight(ground) ?? ground.height : 0
+          const point = SceneTransforms.worldToWindowCoordinates(scene, Cartographic.toCartesian(ground))
+          if (point) onMove(point)
+        }
+        tell()
+        return scene.postRender.addEventListener(tell)
       },
     }
     map.current = handle

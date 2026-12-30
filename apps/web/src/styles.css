@@ -163,6 +163,9 @@ select option { background: #24242a; }
   overflow: hidden;
 }
 #feature { left: 8px; right: auto; }
+/* The room for the popup: the map without the docked panels, its controls and its credits. */
+.popup-area { position: absolute; z-index: 3; top: 120px; bottom: 40px; left: var(--map-left); right: var(--map-right); pointer-events: none; }
+.popup-area > #feature { inset: 0 auto auto 0; width: min(320px, 100%); max-height: min(400px, 100%); pointer-events: auto; }
 #admin { width: min(620px, calc(100% - 16px)); }
 /* It gets the focus when a feature is clicked, but it is not a control. */
 .panel:focus { outline: none; }
@@ -174,7 +177,7 @@ select option { background: #24242a; }
   padding: 8px 8px 8px 15px;
   border-bottom: 1px solid #ffffff22;
 }
-.panel > header h2 { min-width: 0; overflow-wrap: anywhere; }
+.panel > header h2 { min-width: 0; margin-right: auto; overflow-wrap: anywhere; }
 .panel > header button { flex: none; }
 .panel-body { display: grid; gap: 16px; padding: 15px; overflow-y: auto; line-height: 1.45; }
 .panel section { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid #ffffff22; }
@@ -360,6 +363,9 @@ code { font-family: ui-monospace, monospace; user-select: all; }
   .project-select { flex: 1; }
   .project-select select { width: 100%; max-width: none; }
   .project-select strong { max-width: none; }
+  /* Its controls take two rows. */
+  .popup-area { top: 164px; }
+  .popup-area > #feature { max-height: 65%; }
   #feature { top: auto; bottom: 40px; width: calc(100% - 16px); max-height: 50%; }
 }
 @media (max-width: 420px) {

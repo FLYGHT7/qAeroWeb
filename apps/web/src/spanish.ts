@@ -314,5 +314,8 @@ export const spanish = {
   'This layer has no attributes.': 'Esta capa no tiene atributos.',
   'The others are not shown or searched, but they are still in the data of the layer.': 'Los demás no se muestran ni se buscan, pero siguen en los datos de la capa.',
   'The attributes of this layer are hidden.': 'Los atributos de esta capa están ocultos.',
+  'Show in a panel': 'Mostrar en un panel',
+  'Show in a popup': 'Mostrar en una ventana junto al elemento',
+  'Go to the feature': 'Ir al elemento',
   'Back to the map': 'Volver al mapa',
 } as const
