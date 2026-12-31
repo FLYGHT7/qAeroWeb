@@ -271,10 +271,25 @@ def read_kml(path, name, epsg, warnings):
         style = styles.get(maps.get(reference, reference))
         return kml_color(style) if style is not None else None
 
-    for folder in folders:
-        placemarks = children(folder, "Placemark")
+    layers = [(text_of(folder, "name") or name, children(folder, "Placemark")) for folder in folders]
+    drawable = sum(any(children(placemark, *KML_GEOMETRIES) for placemark in placemarks) for _, placemarks in layers)
+    if drawable > MAX_LAYERS:
+        # Too many for a layer each: one layer, where every feature says its folder.
+        taken = {data.get("name") for data in root.iter() if local(data) in ("Data", "SimpleData")}
+        field = "folder"
+        while field in taken:
+            field += "_"
+        warnings.append(message(
+            "The file has {count} folders, and at most {maximum} can be separate layers. They are together in one, and the attribute {field} says the folder of each feature.",
+            count=drawable, maximum=MAX_LAYERS, field=field))
+        color = next(filter(None, (color_of(placemark) for _, placemarks in layers for placemark in placemarks)), None)
+        yield name, spatial_reference(4326), color, (
+            ({**properties, field: title}, geometry)
+            for title, placemarks in layers for properties, geometry in map(kml_row, placemarks))
+        return
+    for title, placemarks in layers:
         color = next(filter(None, map(color_of, placemarks)), None)
-        yield text_of(folder, "name") or name, spatial_reference(4326), color, map(kml_row, placemarks)
+        yield title, spatial_reference(4326), color, map(kml_row, placemarks)
 
 
 def unpack_shapefiles(path, folder):
@@ -407,6 +422,14 @@ def normalize(geometry, transform):
     return geometry, repaired, vertical
 
 
+def is_wall(geometry):
+    """Whether an area without a surface has different heights: it is vertical."""
+    if geometry is None or geometry.GetDimension() != 2:
+        return False
+    *_, bottom, top = geometry.GetEnvelope3D()
+    return bottom < top
+
+
 def convert_layer(name, reference, rows, output, asked_epsg):
     target = spatial_reference(4326)
     for system in (reference, target):
@@ -420,7 +443,7 @@ def convert_layer(name, reference, rows, output, asked_epsg):
     except RuntimeError:
         raise ImportProblem("The coordinate system of {name} cannot be converted. Enter its EPSG code.", needs_epsg=True, name=name)
 
-    count = repaired = skipped = 0
+    count = repaired = skipped = walls = 0
     has_heights = has_vertical = False
     west = south = math.inf
     east = north = -math.inf
@@ -434,6 +457,7 @@ def convert_layer(name, reference, rows, output, asked_epsg):
                 raise out_of_range
             if geometry is None:
                 skipped += 1
+                walls += is_wall(source)
                 continue
             left, right, bottom, top = geometry.GetEnvelope()
             if not (-180 <= left <= right <= 180 and -90 <= bottom <= top <= 90):
@@ -451,7 +475,7 @@ def convert_layer(name, reference, rows, output, asked_epsg):
             count += 1
             repaired += fixed
         file.write("]}")
-    return {"features": count, "repaired": repaired, "skipped": skipped, "heights": has_heights,
+    return {"features": count, "repaired": repaired, "skipped": skipped, "walls": walls, "heights": has_heights,
             "vertical": has_vertical, "bounds": [west, south, east, north]}
 
 
@@ -459,12 +483,14 @@ def convert(kind, path, name, folder, epsg):
     warnings = []
     layers = []
     systems = []
+    walls = 0
     read = {"geojson": read_geojson, "kml": read_kml, "shapefile": read_shapefile}[kind]
     for title, reference, color, rows in read(path, name, epsg, warnings):
         title = re.sub(r"[\x00-\x1f\x7f-\x9f]+", " ", title).strip()[:120].strip() or name
         label = crs_label(reference)
         file = f"layer-{len(layers)}.json"
         result = convert_layer(title, reference, rows, folder / file, epsg)
+        walls += result["walls"]
         if not result["features"]:
             warnings.append(message("{title} has no features that can be drawn and was not created.", title=title))
             continue
@@ -479,6 +505,8 @@ def convert(kind, path, name, folder, epsg):
         warnings.append(message("Heights were kept with the data. The map draws the layers on the ground."))
     if any(layer["vertical"] for layer in layers):
         warnings.append(message("Vertical lines were kept with the data, but they cannot be seen on the map."))
+    if walls:
+        warnings.append(message("Vertical walls were not imported: {count}. The map draws the layers on the ground, where they have no surface.", count=walls))
     return {"crs": ", ".join(systems), "warnings": warnings, "layers": layers}
 
 

@@ -1,11 +1,13 @@
-import type { Bounds } from '../../../shared/viewer.ts'
+import type { BasemapName, Bounds } from '../../../shared/viewer.ts'
 import type { Properties } from './symbology.ts'
 
 export type MapMode = '2D' | '3D'
 export interface Basemap {
-  name: 'satellite' | 'streets'
+  name: BasemapName
   /** From 0 to 1. What shows through is white. */
   opacity: number
+  /** Fills the map when there is no basemap. */
+  color: string
 }
 
 export type LayerReport =
