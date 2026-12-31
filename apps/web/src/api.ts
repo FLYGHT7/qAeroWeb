@@ -1,5 +1,5 @@
 import type {
-  Access, Account, AdminOverview, BasemapName, Bounds, DeletedProject, ImportResult, LayerField, LayerSummary, ProjectIcon, ProjectMember, ProjectSummary, Role,
+  Access, Account, AdminOverview, BasemapName, Bounds, DeletedProject, ImportResult, LayerField, LayerSummary, ProjectIcon, ProjectMember, ProjectSummary, Regroup, Role,
   SessionUser, TemporaryAccount, TwoFactorSetup, TwoFactorStatus, ViewerProject,
 } from '../../../shared/viewer.ts'
 import { getLanguage, t } from './language.ts'
@@ -96,8 +96,11 @@ export async function deleteLayers(slug: string, ids: Iterable<string>, onDelete
   }
 }
 
-export const orderLayers = (slug: string, ids: string[]) =>
-  write<ViewerProject>('PUT', `${projectPath(slug)}/layers/order`, { ids })
+/** `ids` is the order with the layers of `group` already in their place. */
+export const orderLayers = (slug: string, ids: string[], group?: Regroup) =>
+  write<ViewerProject>('PUT', `${projectPath(slug)}/layers/order`, { ids, group })
+export const renameGroup = (slug: string, id: string, name: string) =>
+  write<ViewerProject>('PATCH', `${projectPath(slug)}/groups/${id}`, { name })
 export async function importFile(slug: string, file: File, epsg: string): Promise<ImportResult> {
   const query = new URLSearchParams({ name: file.name, ...(epsg && { epsg }) })
   const res = await call(`${projectPath(slug)}/imports?${query}`, {

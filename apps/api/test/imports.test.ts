@@ -497,6 +497,36 @@ test('a group stays together and goes away with its last layer', async () => {
   assert.equal((await pool.query('SELECT 1 FROM layer_groups')).rowCount, 0)
 })
 
+test('layers can be grouped, moved between groups and ungrouped', async () => {
+  await upload('pair.kml', folders('A', 'B'))
+  const path = '/api/projects/map/layers/order'
+  const order = (ids: string[], group: unknown) => send('PUT', path, { ids, group })
+  const created = await order(['area', 'b', 'a'], { layers: ['area', 'b'], name: ' Aeronautical Data ' })
+  assert.deepEqual(grouped(created.body), [['area', 'Aeronautical Data'], ['b', 'Aeronautical Data'], ['a', 'pair']])
+
+  const named = (name: string) => created.body.groups.find((entry: any) => entry.name === name).id
+  const [data, pair] = [named('Aeronautical Data'), named('pair')]
+  assert.deepEqual(grouped((await send('PATCH', `/api/projects/map/groups/${data}`, { name: 'AIP' })).body), [['area', 'AIP'], ['b', 'AIP'], ['a', 'pair']])
+  assert.equal((await send('PATCH', `/api/projects/map/groups/${data}`, { name: ' ' })).status, 422)
+  assert.equal((await send('PATCH', '/api/projects/map/groups/missing', { name: 'AIP' })).status, 404)
+
+  // Nothing changes if a group would be split, or a layer or group is gone.
+  for (const [ids, group] of [
+    [['area', 'b', 'a'], { layers: ['area'], to: pair }], [['area', 'b', 'a'], { layers: ['missing'], to: data }],
+    [['area', 'b', 'a'], { layers: ['a'], to: 'missing' }], [['area', 'a'], { layers: ['area', 'a'], name: 'Lost' }],
+  ] as [string[], unknown][]) assert.equal((await order(ids, group)).status, 409)
+  for (const group of [{ layers: [], to: null }, { layers: ['a'] }, { layers: 'a', to: null }, { layers: ['a'], name: '' }]) {
+    assert.equal((await order(['area', 'b', 'a'], group)).status, 422, JSON.stringify(group))
+  }
+  assert.deepEqual(grouped((await send('GET', '/api/projects/map')).body), [['area', 'AIP'], ['b', 'AIP'], ['a', 'pair']])
+
+  // The last layer to leave takes its group away.
+  const moved = await order(['area', 'b', 'a'], { layers: ['a'], to: data })
+  assert.deepEqual([grouped(moved.body), moved.body.groups], [[['area', 'AIP'], ['b', 'AIP'], ['a', 'AIP']], [{ id: data, name: 'AIP' }]])
+  const loose = await order(['b', 'area', 'a'], { layers: ['area', 'b', 'a'], to: null })
+  assert.deepEqual([grouped(loose.body), loose.body.groups], [[['b', null], ['area', null], ['a', null]], []])
+})
+
 test('layers imported before the groups are grouped if they are still together', async () => {
   await addProject(pool, 'another')
   await upload('together.kml', folders('A', 'B', 'C'))

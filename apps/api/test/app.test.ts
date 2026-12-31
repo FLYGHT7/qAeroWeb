@@ -57,6 +57,8 @@ test('every project route applies the same permission', async () => {
     ['PATCH', '/api/projects/other/layers/area', { name: 'Área' }, [401, 200, 404, 404, 404]],
     ['PUT', '/api/projects/shared/layers/order', { ids: ['area'] }, [401, 200, 200, 403, 404]],
     ['PUT', '/api/projects/other/layers/order', { ids: ['area'] }, [401, 200, 404, 404, 404]],
+    ['PATCH', `/api/projects/shared/groups/${unknown}`, { name: 'x' }, [401, 404, 404, 403, 404]],
+    ['PATCH', `/api/projects/other/groups/${unknown}`, { name: 'x' }, [401, 404, 404, 404, 404]],
     ['GET', '/api/projects/shared/layers/area/fields', undefined, [401, 200, 200, 403, 404]],
     ['GET', '/api/projects/other/layers/area/fields', undefined,  [401, 200, 404, 404, 404]],
     ['DELETE', '/api/projects/shared/layers/missing', undefined, [401, 404, 404, 403, 404]],

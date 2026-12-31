@@ -55,6 +55,10 @@ npm run admin:create
 - **`VIEWER_SECRET_KEY`** encrypts the two-step secrets. Keep it apart from the backups: if it is lost, every account has to set up verification again.
 - **Sessions** last 8 hours. Deactivating an account or resetting its password ends them.
 
+## Panels
+
+**Layers** opens on the left. The button beside **Close** moves it to the other side, and the browser remembers the choice. The other panels and the chosen feature open on the opposite side, so the layers stay in view. On narrow screens there is one panel at a time.
+
 ## Language
 
 The viewer opens in English. The **ES** button changes it to Spanish, and the browser remembers the choice. Project names, layer names, attributes and notices are data and are shown as they were written.
@@ -70,7 +74,7 @@ Whoever can edit a project changes these in **Project**, and saves them with **S
 
 ## Import layers
 
-Admin and WebEditor import, order, edit and delete layers in **Layers**. A file is saved completely or not at all. **Delete several layers** marks many at once, or a whole group. A deleted layer can be brought back with **Undo** until the project is saved with **Save**.
+Admin and WebEditor import, order, edit and delete layers in **Layers**. They can choose several files, or drop them anywhere on the page. Each file is saved completely or not at all. **Delete several layers** marks many at once, or a whole group. A deleted layer can be brought back with **Undo** until the project is saved with **Save**.
 
 | Format | Kept | Not imported |
 | --- | --- | --- |
@@ -83,7 +87,8 @@ Admin and WebEditor import, order, edit and delete layers in **Layers**. A file 
 - **Heights** are kept as they come, but the map draws the layers on the ground, where a vertical line cannot be seen. Their vertical reference is neither checked nor converted. Vertical walls have no surface there: they are not imported, and the result says how many.
 - **Invalid geometries** are repaired. The ones that cannot be repaired are skipped, and the result says how many.
 - **Limits:** 25 MB per file, 100 MB unpacked, 50 layers and 60 seconds.
-- **Groups.** A file with several layers keeps them in a group with the name of the file. The group moves as one, and goes away with its last layer.
+- **Order.** Drag a layer or a group by its handle, or use its arrows. A layer can be dropped in a group or out of it. The first one in the list is drawn on top.
+- **Groups.** **Group layers** puts the chosen ones in a new group, in another one or in none, and the pencil beside a group renames it or takes it apart. A file with several layers keeps them in a group with its name. A group moves as one, and goes away with its last layer.
 - **The original file** is kept until the last of its layers is deleted.
 
 `apps/api/src/convert.py` does the conversion in a separate process, without the server's credentials.
