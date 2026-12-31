@@ -1,4 +1,6 @@
 import type { ErrorRequestHandler } from 'express'
+import { basemaps } from '../../../shared/viewer.ts'
+import type { BasemapName } from '../../../shared/viewer.ts'
 import { languageOf, translate } from './messages.ts'
 import type { Message, MessageKey } from './messages.ts'
 
@@ -55,6 +57,17 @@ export function asUuid(value: unknown): string {
     throw new HttpError(400, 'The identifier is not valid.')
   }
   return value
+}
+
+export function asColor(value: unknown): string {
+  if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value)) throw new HttpError(422, 'The color is not valid.')
+  return value.toLowerCase()
+}
+
+export function asBasemap(value: unknown): BasemapName {
+  const basemap = basemaps.find((name) => name === value)
+  if (!basemap) throw new HttpError(422, 'Choose a valid basemap.')
+  return basemap
 }
 
 export function asName(value: unknown): string {

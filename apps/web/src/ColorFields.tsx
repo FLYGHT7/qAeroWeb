@@ -1,4 +1,6 @@
-import type { LayerStyle, LayerSummary, ValueColor } from '../../../shared/viewer.ts'
+import type { LayerStyle, LayerSummary, ProjectIcon, ValueColor } from '../../../shared/viewer.ts'
+import { IconSelect } from './IconSelect.tsx'
+import type { IconStyle } from './IconSelect.tsx'
 import { proposeColors } from './symbology.ts'
 import type { FieldList } from './use-fields.ts'
 import { featureCount, formatNumber, t } from './language.ts'
@@ -9,17 +11,20 @@ const byValue = new Intl.Collator('es', { numeric: true })
 export type ColorChoice = LayerStyle['by']
 
 /** Chooses between one color for the whole layer and one for each value of an attribute. */
-export function ColorFields({ layer, list: { fields, error }, choice, onChange }: {
+export function ColorFields({ layer, list: { fields, error }, choice, onChange, slug, icons, icon }: {
   layer: LayerSummary; list: FieldList; choice: ColorChoice; onChange: (choice: ColorChoice) => void
+  slug: string; icons: readonly ProjectIcon[]
+  /** The icon of the layer, for the values without their own. */
+  icon: IconStyle
 }) {
   const active = choice !== undefined
 
   function select(name: string) {
     const values = (fields?.find((field) => field.name === name)?.values ?? []).map(({ value }) => value).sort(byValue.compare)
     const saved = layer.style.by?.field === name ? layer.style.by.colors : []
-    const labels = new Map(saved.map(({ value, label }) => [value, label]))
+    const chosen = new Map(saved.map(({ value, label, icon }) => [value, { label, icon }]))
     const colors = proposeColors(values, Object.fromEntries(saved.map(({ value, color }) => [value, color])))
-    onChange({ field: name, colors: values.map((value) => ({ value, color: colors[value], label: labels.get(value) })) })
+    onChange({ field: name, colors: values.map((value) => ({ value, color: colors[value], ...chosen.get(value) })) })
   }
 
   const change = (value: string, changes: Partial<ValueColor>) => choice && onChange({
@@ -59,7 +64,7 @@ export function ColorFields({ layer, list: { fields, error }, choice, onChange }
       )}
       {active && choice.colors.length > 0 && (
         <ul className="value-colors" aria-label={t('Colors by {field}', { field: choice.field })}>
-          {choice.colors.map(({ value, color, label = '' }) => {
+          {choice.colors.map(({ value, color, label = '', icon: own }) => {
             const features = field?.values.find((entry) => entry.value === value)?.features
             return (
               <li key={value}>
@@ -68,6 +73,10 @@ export function ColorFields({ layer, list: { fields, error }, choice, onChange }
                   <span>{value}</span>
                 </label>
                 {features !== undefined && <small>{featureCount(features)}</small>}
+                {layer.shapes.includes('point') && (
+                  <IconSelect slug={slug} icons={icons} value={own} none={t('Same icon as the layer')} aria-label={t('Icon for {value}', { value })}
+                    shown={{ ...icon, icon: own ?? icon.icon }} color={color} onChange={(next) => change(value, { icon: next })} />
+                )}
                 <input type="text" className="value-label" aria-label={t('Legend text for {value}', { value })} placeholder={t('Legend text')}
                   maxLength={200} autoComplete="off" value={label} onChange={(event) => change(value, { label: event.target.value })} />
               </li>

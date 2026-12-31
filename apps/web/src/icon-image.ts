@@ -1,22 +1,31 @@
+import { customIconId } from '../../../shared/viewer.ts'
+import type { ChartIcon, CustomIcon } from '../../../shared/viewer.ts'
 import { getIcon } from './api.ts'
 import { fillParameters } from './svg-icon.ts'
 import type { IconColors } from './svg-icon.ts'
 
-/** An uploaded icon never changes, so it is downloaded once. */
+/** The icons drawn whole: the uploaded ones and the ones for charts. */
+export type SvgIcon = ChartIcon | CustomIcon
+
+/** Each one is downloaded when it is first used. */
+const chartFiles = import.meta.glob<string>('./chart-icons/*.svg', { query: '?raw', import: 'default' })
+
+/** An icon never changes, so it is downloaded once. */
 const downloads = new Map<string, Promise<string>>()
 
-export function loadIcon(slug: string, id: string): Promise<string> {
-  let download = downloads.get(id)
+export function loadIcon(slug: string, icon: SvgIcon): Promise<string> {
+  let download = downloads.get(icon)
   if (!download) {
-    download = getIcon(slug, id).then(({ svg }) => svg)
-    downloads.set(id, download)
-    download.catch(() => downloads.delete(id))
+    const id = customIconId(icon)
+    download = id ? getIcon(slug, id).then(({ svg }) => svg) : chartFiles[`./chart-icons/${icon}.svg`]()
+    downloads.set(icon, download)
+    download.catch(() => downloads.delete(icon))
   }
   return download
 }
 
 export function rememberIcons(icons: readonly { id: string; svg: string }[]) {
-  for (const { id, svg } of icons) downloads.set(id, Promise.resolve(svg))
+  for (const { id, svg } of icons) downloads.set(`svg:${id}`, Promise.resolve(svg))
 }
 
 /**

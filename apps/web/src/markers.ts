@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { customIconId } from '../../../shared/viewer.ts'
-import type { LayerIcon, LayerStyle } from '../../../shared/viewer.ts'
+import { isChartIcon, isCustomIcon } from '../../../shared/viewer.ts'
+import type { LayerIcon, LayerStyle, MarkerIcon } from '../../../shared/viewer.ts'
 import { drawIcon, loadIcon } from './icon-image.ts'
 import { iconChoices } from './icons.tsx'
 import { parametersOf } from './svg-icon.ts'
@@ -10,8 +10,8 @@ import { isLight } from './symbology.ts'
 /** Size on screen. The drawing has twice the resolution. */
 export const markerSize = 28
 const glyphSize = 16
-/** Uploaded icons have no circle, and their lines need more room. */
-const uploadedSize = 32
+/** Icons drawn whole have no circle, and their lines need more room. */
+const wholeSize = 32
 
 type Glyphs = Record<'light' | 'dark', HTMLImageElement>
 
@@ -50,23 +50,34 @@ export interface Markers {
   draw: (color: string) => HTMLCanvasElement
 }
 
-/** Prepares the markers of a layer in all its colors. Without an icon, or if it cannot be read, the map uses pins. */
-export async function loadMarkers(slug: string, { icon, iconOutline, color, by }: LayerStyle): Promise<Markers | undefined> {
-  if (!icon) return undefined
-  const id = customIconId(icon)
-  if (!id) {
-    const glyphs = await loadGlyphs(icon as LayerIcon)
+/** Prepares the markers of one icon in the colors it is drawn in. */
+async function loadIconMarkers(slug: string, icon: MarkerIcon, colors: readonly string[], outline: string | undefined): Promise<Markers> {
+  if (!isCustomIcon(icon) && !isChartIcon(icon)) {
+    const glyphs = await loadGlyphs(icon)
     return { size: markerSize, draw: (css) => drawMarker(glyphs, css) }
   }
-  try {
-    const svg = await loadIcon(slug, id)
-    // An icon with fixed colors looks the same in all of them.
-    const colors = parametersOf(svg).fill ? [...new Set([color, ...(by?.colors ?? []).map((entry) => entry.color)])] : [color]
-    const drawings = new Map(await Promise.all(colors.map(async (fill) =>
-      [fill, await drawIcon(svg, { fill, outline: iconOutline }, uploadedSize * 2)] as const)))
-    return { size: uploadedSize, draw: (css) => drawings.get(css) ?? drawings.get(color)! }
-  } catch (error) {
-    console.error(error)
-    return undefined
+  const svg = await loadIcon(slug, icon)
+  // An icon with fixed colors looks the same in all of them.
+  const fills = parametersOf(svg).fill ? [...new Set(colors)] : colors.slice(0, 1)
+  const drawings = new Map(await Promise.all(fills.map(async (fill) =>
+    [fill, await drawIcon(svg, { fill, outline }, wholeSize * 2)] as const)))
+  return { size: wholeSize, draw: (css) => drawings.get(css) ?? drawings.get(fills[0])! }
+}
+
+/** Prepares the markers of a layer, by icon. Without an icon, or if it cannot be read, the map uses pins. */
+export async function loadMarkers(slug: string, { icon, iconOutline, color, by }: LayerStyle): Promise<ReadonlyMap<LayerStyle['icon'], Markers>> {
+  const colors = new Map<MarkerIcon, string[]>()
+  for (const entry of [{ color, icon }, ...by?.colors ?? []]) {
+    const drawn = entry.icon ?? icon
+    if (drawn) colors.set(drawn, [...colors.get(drawn) ?? [], entry.color])
   }
+  const markers = new Map<MarkerIcon, Markers>()
+  await Promise.all([...colors].map(async ([drawn, used]) => {
+    try {
+      markers.set(drawn, await loadIconMarkers(slug, drawn, used, iconOutline))
+    } catch (error) {
+      console.error(error)
+    }
+  }))
+  return markers
 }

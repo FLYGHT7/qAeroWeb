@@ -37,7 +37,8 @@ type PanelName = 'project' | 'new' | 'account' | 'admin' | null
 
 /** What the map shows when there is no project to open. */
 const emptyMap: ViewerProject = {
-  slug: '', name: '', access: 'view', canManage: false, public: false, bounds: honduras, notice: '', layers: [], groups: [], icons: [],
+  slug: '', name: '', access: 'view', canManage: false, public: false, bounds: honduras, notice: '', noticeShown: true,
+  basemap: 'streets', background: '#ffffff', layers: [], groups: [], icons: [],
 }
 
 function ProjectMap({ project, hint = '', user, panel, setPanel, layersOpen, layersShown, setLayersOpen, side, onSide, map, picked, setPicked, removed, onRemove, saving, setSaveState, onSaved, onDeleted }: {
@@ -50,10 +51,10 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, layersOpen, lay
   saving: boolean; setSaveState: Dispatch<SetStateAction<SaveState>>
   onSaved: (project: ViewerProject) => void; onDeleted: () => void
 }) {
-  // Saving another view must not move the open map.
+  // Saving another view or basemap must not change the open map.
   const [initialBounds] = useState(project.bounds)
   const [mode, setMode] = useState<MapMode>('2D')
-  const [basemap, setBasemap] = useState<Basemap>({ name: 'streets', opacity: 1 })
+  const [basemap, setBasemap] = useState<Basemap>({ name: project.basemap, opacity: 1, color: project.background })
   const ionToken = useIonToken()
   const [buildings, setBuildings] = useState(false)
   const [basemapError, setBasemapError] = useState('')
@@ -64,7 +65,8 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, layersOpen, lay
   const [unlabeled, setUnlabeled] = useState<ReadonlySet<string>>(new Set())
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
   const [reports, setReports] = useState<Record<string, LayerReport>>({})
-  const [noticeOpen, setNoticeOpen] = useState(() => project.notice !== '' && !wasRead(user?.id, project.slug, project.notice))
+  const noticeText = project.noticeShown ? project.notice : ''
+  const [noticeOpen, setNoticeOpen] = useState(() => noticeText !== '' && !wasRead(user?.id, project.slug, noticeText))
   const onLayerReport = useCallback((id: string, report: LayerReport) => {
     setReports((current) => ({ ...current, [id]: report }))
   }, [])
@@ -189,7 +191,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, layersOpen, lay
             </button>
           )}
         </div>
-        {project.notice && (
+        {noticeText && (
           <div className="glass control-group">
             <button type="button" className="icon" aria-label={t('Read the notice')} title={t('Read the notice')} onClick={() => setNoticeOpen(true)}>
               <Info aria-hidden size={16} />
@@ -217,9 +219,9 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, layersOpen, lay
           onSelect={(index) => setPicked({ ...picked, index })}
         />
       )}
-      {noticeOpen && project.notice && (
-        <NoticeDialog project={project.name} notice={project.notice} onClose={() => {
-          markRead(user?.id, project.slug, project.notice)
+      {noticeOpen && noticeText && (
+        <NoticeDialog project={project.name} notice={noticeText} onClose={() => {
+          markRead(user?.id, project.slug, noticeText)
           setNoticeOpen(false)
         }} />
       )}
@@ -375,10 +377,10 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
     if (narrow || panel === 'admin') setPanel(null)
     setLayersWanted(!layersShown)
   }
-  const tool = (name: PanelName | 'layers', label: string, Icon: LucideIcon) => (
+  const tool = (name: PanelName | 'layers', label: string, Icon: LucideIcon, text = label) => (
     <button type="button" className={name === 'admin' ? 'tool admin-shortcut' : 'tool'}
       aria-expanded={name === 'layers' ? layersShown : open === name} aria-label={label} title={label} onClick={() => name === 'layers' ? toggleLayers() : toggle(name)}>
-      <Icon aria-hidden size={16} /><span>{label}</span>
+      <Icon aria-hidden size={16} /><span>{text}</span>
     </button>
   )
   const saveLabel = edited ? t('Save') : saveState === 'saving' ? t('One moment…') : saveState === 'saved' ? t('Saved') : t('Save')
@@ -421,7 +423,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
               <SaveIcon aria-hidden size={16} /><span>{saveLabel}</span>
             </button>
           )}
-          {user && tool('account', t('Account'), CircleUser)}
+          {user && tool('account', t('Account: {name}', { name: user.name }), CircleUser, user.name)}
           {user?.role === 'admin' && tool('admin', t('Admin'), Shield)}
           {shown?.access === 'edit' && tool('project', t('Project'), SlidersHorizontal)}
           {shown && tool('layers', t('Layers'), Layers)}
@@ -459,7 +461,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
         <NewProjectPanel currentView={() => map.current?.readView() ?? null} onClose={() => setPanel(null)} onCreated={created} />
       )}
       {panel === 'account' && user && (
-        <AccountPanel user={user} onClose={() => setPanel(null)} onLogout={onLogout} onOpenAdmin={() => setPanel('admin')} />
+        <AccountPanel user={user} onClose={() => setPanel(null)} onLogout={onLogout} onOpenAdmin={() => setPanel('admin')} onOwnChange={onOwnChange} />
       )}
       {panel === 'admin' && user?.role === 'admin' && (
         <AdminPanel user={user} onClose={() => setPanel(null)} onOwnChange={onOwnChange} />

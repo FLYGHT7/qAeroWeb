@@ -169,7 +169,7 @@ test('the catalog lists only accessible projects and says which can be edited', 
 test('an editor creates, configures and shares a project', async () => {
   const { editor, outsider } = await cast()
   const created = await editor.send('POST', '/api/projects', { name: ' Aviación Ñandú ', bounds: [-88, 15, -87, 16] })
-  assert.deepEqual(created.body, { slug: 'aviacion-nandu', name: 'Aviación Ñandú', access: 'edit', canManage: true, public: false, bounds: [-88, 15, -87, 16], notice: '', layers: [], groups: [], icons: [] })
+  assert.deepEqual(created.body, { slug: 'aviacion-nandu', name: 'Aviación Ñandú', access: 'edit', canManage: true, public: false, bounds: [-88, 15, -87, 16], notice: '', noticeShown: true, basemap: 'streets', background: '#ffffff', layers: [], groups: [], icons: [] })
   assert.equal((await editor.send('POST', '/api/projects', { name: 'Aviación Ñandú', bounds: [-88, 15, -87, 16] })).body.slug, 'aviacion-nandu-2')
   assert.equal((await editor.send('POST', '/api/projects', { name: '東京', bounds: [139, 35, 140, 36] })).body.slug, 'proyecto')
 
@@ -198,6 +198,44 @@ test('a project shows its notice and can remove it', async () => {
     assert.equal((await editor.send('PATCH', path, { notice })).status, 422, JSON.stringify(notice))
   }
   assert.equal((await editor.send('PATCH', path, { notice: ' ' })).body.notice, '')
+})
+
+test('a hidden notice keeps its text, and only who edits the project gets it', async () => {
+  const { admin, editor, viewer, anonymous } = await cast()
+  const path = '/api/projects/shared'
+  await admin.send('PATCH', path, { notice: 'Not operational.', public: true })
+  const read = async ({ send }: Pick<typeof admin, 'send'>) => {
+    const { notice, noticeShown } = (await send('GET', path)).body
+    return [notice, noticeShown]
+  }
+  assert.deepEqual(await read(viewer), ['Not operational.', true])
+  assert.equal((await editor.send('PATCH', path, { noticeShown: false })).status, 200)
+  for (const account of [admin, editor]) assert.deepEqual(await read(account), ['Not operational.', false])
+  for (const account of [viewer, anonymous]) assert.deepEqual(await read(account), ['', false])
+  // Changing something else does not show it again.
+  assert.equal((await editor.send('PATCH', path, { name: 'Another' })).body.noticeShown, false)
+  for (const noticeShown of [null, 1, 'true']) assert.equal((await editor.send('PATCH', path, { noticeShown })).status, 422, String(noticeShown))
+  assert.equal((await viewer.send('PATCH', path, { noticeShown: true })).status, 403)
+  await editor.send('PATCH', path, { noticeShown: true })
+  assert.deepEqual(await read(viewer), ['Not operational.', true])
+})
+
+test('a project keeps the basemap it opens with', async () => {
+  const { editor, viewer } = await cast()
+  const path = '/api/projects/shared'
+  const read = async () => {
+    const { basemap, background } = (await viewer.send('GET', path)).body
+    return [basemap, background]
+  }
+  assert.deepEqual(await read(), ['streets', '#ffffff'])
+  assert.equal((await editor.send('PATCH', path, { basemap: 'none', background: '#1A2B3C' })).status, 200)
+  assert.deepEqual(await read(), ['none', '#1a2b3c'])
+  // Each one is kept when only the other changes.
+  await editor.send('PATCH', path, { basemap: 'satellite' })
+  assert.deepEqual(await read(), ['satellite', '#1a2b3c'])
+  for (const basemap of ['terrain', '', null, 1, 'toString']) assert.equal((await editor.send('PATCH', path, { basemap })).status, 422, String(basemap))
+  for (const background of ['red', '#fff', null, 0]) assert.equal((await editor.send('PATCH', path, { background })).status, 422, String(background))
+  assert.equal((await viewer.send('PATCH', path, { basemap: 'none' })).status, 403)
 })
 
 test('styles saved before this version keep their outline', async () => {
@@ -428,6 +466,17 @@ test('generated passwords allow one sign-in and can be reissued', async () => {
   assert.equal((await second('POST', '/api/auth/login', { email, password: next })).body.user.pending, null)
 })
 
+test('people change their own name, and only theirs', async () => {
+  const { admin, viewer } = await cast()
+  const change = (name: unknown) => viewer.send('POST', '/api/auth/name', { name, id: admin.id })
+  assert.equal((await change('  Ana Mejía ')).status, 204)
+  for (const name of ['', '   ', 'a\nb', 'a'.repeat(121), 5]) assert.equal((await change(name)).status, 422, String(name))
+  assert.equal((await viewer.send('GET', '/api/auth/session')).body.user.name, 'Ana Mejía')
+  const names = new Map((await admin.send('GET', '/api/users')).body.map(({ id, name }: { id: string; name: string }) => [id, name]))
+  assert.deepEqual([names.get(viewer.id), names.get(admin.id)], ['Ana Mejía', admin.email])
+  assert.equal((await api.client()('POST', '/api/auth/name', { name: 'Ana' })).status, 401)
+})
+
 test('changing your own password closes your other sessions', async () => {
   const { viewer } = await cast()
   const other = api.client()
@@ -516,6 +565,7 @@ test('a temporary password only allows changing it', async () => {
     assert.equal((await send('GET', path)).status, 403, path)
   }
   assert.equal((await send('PATCH', `/api/users/${viewer.id}`, { active: false })).status, 403)
+  assert.equal((await send('POST', '/api/auth/name', { name: 'Ana' })).status, 403)
   const change = (next: string) => send('POST', '/api/auth/password', { current: temporary, password: next })
   assert.equal((await change(temporary)).status, 422)
   assert.equal((await change('a long passphrase of mine')).status, 204)

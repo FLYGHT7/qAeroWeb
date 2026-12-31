@@ -210,6 +210,13 @@ export function createAuthentication(pool: pg.Pool, config: AppConfig) {
     res.sendStatus(204)
   })
 
+  router.post('/name', async (req, res) => {
+    const user = currentUser(res)
+    if (user.pending) throw new HttpError(403, 'Finish signing in to continue.')
+    await pool.query('UPDATE users SET name = $2 WHERE id = $1', [user.id, asName(asRecord(req.body).name)])
+    res.sendStatus(204)
+  })
+
   router.post('/password', async (req, res) => {
     const user = currentUser(res)
     const body = asRecord(req.body)

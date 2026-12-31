@@ -145,6 +145,16 @@ test('vertical lines are kept as lines', async () => {
   assert.deepEqual((await geojson('masts')).features.map((feature: any) => feature.geometry), [mast, { type: 'GeometryCollection', geometries: [pointZ, mast] }])
 })
 
+test('vertical walls are reported apart from the damaged areas', async () => {
+  const area = (coordinates: string) => `<Polygon><outerBoundaryIs><LinearRing><coordinates>${coordinates}</coordinates></LinearRing></outerBoundaryIs></Polygon>`
+  const floor = area('-87,15,500 -86,15,500 -86,16,500 -87,15,500')
+  const wall = area('-87,15,0 -86,15,0 -86,15,500 -87,15,500 -87,15,0')
+  const reply = await upload('box.kml', placemarks(floor, wall, wall, area('-87,15,0 -86,15,0 -87,15,0')))
+  assert.equal(reply.status, 201, JSON.stringify(reply.body))
+  assert.deepEqual([reply.body.layers[0].features, reply.body.layers[0].skipped], [1, 3])
+  assert.match(reply.body.warnings.join(), /Vertical walls were not imported: 2\./)
+})
+
 test('invalid geometries are repaired or reported', async () => {
   const bowtie = { type: 'Feature', properties: { id: 1 }, geometry: { type: 'Polygon', coordinates: [[[-87, 15], [-86, 16], [-86, 15], [-87, 16], [-87, 15]]] } }
   const reply = await upload('mixto.geojson', collection(
@@ -277,10 +287,12 @@ test('layers can be renamed, styled, hidden, reordered and deleted', async () =>
   }
   assert.equal((await send('PUT', `${path}/order`, { ids: 'area' })).status, 422)
 
-  const style = { color: '#FF8800', fillOpacity: 0.5, outline: 'dashed', icon: 'plane' }
+  const style = { color: '#FF8800', fillOpacity: 0.5, outline: 'dashed', lineWidth: 4.5, icon: 'plane' }
   const changed = await send('PATCH', `${path}/demo`, { name: 'Pistas', style, visible: false })
   assert.deepEqual(changed.body.layers[2], { id: 'demo', name: 'Pistas', visible: false, group: null, shapes: ['point', 'polygon'], style: { ...style, color: '#ff8800' } })
-  for (const bad of [{}, { name: '' }, { visible: 1 }, { style: { ...style, color: 'red' } }, { style: { ...style, fillOpacity: 2 } }, { style: { color: '#ffffff' } }, { style: { ...style, outline: 'dotted' } }, { style: { ...style, icon: 'toString' } }]) {
+  const chart = { ...changed.body.layers[2].style, icon: 'vor-dme', iconOutline: '#abcdef' }
+  assert.deepEqual((await send('PATCH', `${path}/demo`, { style: chart })).body.layers[2].style, chart)
+  for (const bad of [{}, { name: '' }, { visible: 1 }, { style: { ...style, color: 'red' } }, { style: { ...style, fillOpacity: 2 } }, { style: { color: '#ffffff' } }, { style: { ...style, outline: 'dotted' } }, { style: { ...style, lineWidth: 0 } }, { style: { ...style, lineWidth: 21 } }, { style: { ...style, lineWidth: '4' } }, { style: { ...style, icon: 'toString' } }]) {
     assert.equal((await send('PATCH', `${path}/demo`, bad)).status, 422, JSON.stringify(bad))
   }
   assert.equal((await send('PATCH', `${path}/other`, { visible: true })).status, 404)
@@ -308,6 +320,7 @@ test('a layer can be colored by the values of one attribute', async () => {
     { field: 'f', colors: [{ value: 'P', color: 'red' }] }, { field: 'f', colors: [{ value: 5, color: '#ffffff' }] },
     { field: 'f', colors: [{ value: '\ud800', color: '#ffffff' }] }, { field: 'f', colors: [{ ...by.colors[0], label: 5 }] },
     { field: 'f', colors: [{ ...by.colors[0], label: 'x'.repeat(201) }] },
+    { field: 'f', colors: [{ ...by.colors[0], icon: 'toString' }] },
   ]) {
     assert.equal((await send('PATCH', path, { style: { ...style, by: bad } })).status, 422, JSON.stringify(bad))
   }
@@ -441,6 +454,27 @@ test('a file with several layers groups them under its name', async () => {
   // The same file again is another group.
   const twin = await upload('VOR Coverage - 12000 ft AMSL.kml', folders('Strong', 'Weak'))
   assert.equal(new Set(twin.body.project.layers.map(({ group }: any) => group)).size, 4)
+})
+
+test('a KML with more folders than layers fit is one layer that keeps the folders', async () => {
+  const names = Array.from({ length: 51 }, (_, index) => `Area ${index + 1}`)
+  const most = await upload('fifty.kml', folders(...names.slice(1)).replace('</Document>', '<Folder><name>Empty</name><Placemark/></Folder></Document>'))
+  assert.equal(most.status, 201, JSON.stringify(most.body))
+  assert.equal(most.body.layers.length, 50)
+
+  const styled = folders(...names).replace('<Placemark>', '<Placemark><name>First</name><Style><LineStyle><color>ff0000ff</color></LineStyle></Style>')
+  const one = await upload('Airspace boxes.kml', styled)
+  assert.equal(one.status, 201, JSON.stringify(one.body))
+  assert.deepEqual(one.body.layers.map(({ name, features }: any) => [name, features]), [['Airspace boxes', 51]])
+  assert.deepEqual([one.body.project.layers[0].group, one.body.project.layers[0].style.color], [null, '#ff0000'])
+  assert.match(one.body.warnings.join(), /has 51 folders, and at most 50 .* the attribute folder says/)
+  const { features } = await geojson('airspace-boxes')
+  assert.deepEqual(features.map(({ properties }: any) => properties.folder), names)
+  assert.equal(features[0].properties.name, 'First')
+
+  // An attribute of the file with that name is not lost.
+  await upload('own.kml', styled.replace('<Style>', '<ExtendedData><Data name="folder"><value>Mine</value></Data></ExtendedData><Style>'))
+  assert.deepEqual((await geojson('own')).features[0].properties, { name: 'First', folder: 'Mine', folder_: 'Area 1' })
 })
 
 test('a group stays together and goes away with its last layer', async () => {

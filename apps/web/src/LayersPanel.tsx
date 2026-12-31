@@ -34,11 +34,11 @@ function Legend({ slug, layer: { name, style, shapes }, others, hidden, onToggle
   if (!by) return null
   const off = hidden?.field === by.field ? hidden.values : undefined
   /** `value` is `null` for the ones that are not in the list. */
-  const entry = (value: string | null, swatch: string, text: string) => (
+  const entry = (value: string | null, swatch: string, text: string, icon = style.icon) => (
     <li key={value === null ? 'others' : `value:${value}`}>
       <label>
         <input type="checkbox" checked={!off?.has(value)} onChange={(event) => onToggle(by.field, value, event.currentTarget.checked)} />
-        <LayerSymbol slug={slug} colors={[swatch]} style={style} shapes={shapes} /><span>{text}</span>
+        <LayerSymbol slug={slug} colors={[swatch]} style={{ ...style, icon }} shapes={shapes} /><span>{text}</span>
       </label>
     </li>
   )
@@ -47,7 +47,7 @@ function Legend({ slug, layer: { name, style, shapes }, others, hidden, onToggle
       {/* With custom texts, the attribute's technical name is not needed. */}
       {by.colors.some(({ label }) => !label) && <small>{by.field}</small>}
       <ul aria-label={t('Legend of {name}', { name })}>
-        {by.colors.map((item) => entry(item.value, item.color, item.label ?? item.value))}
+        {by.colors.map((item) => entry(item.value, item.color, item.label ?? item.value, item.icon))}
         {others && entry(null, color, t('Other values'))}
       </ul>
     </div>
