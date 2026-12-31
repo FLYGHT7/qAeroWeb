@@ -39,6 +39,7 @@ npm run admin:create
 | --- | --- | --- |
 | No account | Opens public projects from their link. | No. |
 | Viewer | Views the projects shared with them, and opens public projects from their link. | No. |
+| Commentator | The same as a Viewer, and comments on the projects shared with them. | No. |
 | WebEditor | Also creates projects, and edits their own and the ones an Admin assigns. | Gives and removes view access by email. |
 | Admin | Views and edits all of them. | Gives view access to any account and edit access to WebEditor accounts. |
 
@@ -104,6 +105,17 @@ Whoever can edit a project turns on **Show labels** in the settings of a layer, 
 - **Fonts** are the ones of each device, so they can look a little different from one to another.
 - **Turning them off:** whoever sees the project can hide the labels of a layer with the button beside its name in **Layers**. It is not saved, and the others still see them.
 - **Limit:** 5,000 labels per layer. Labels that are close together can overlap.
+
+## Comments
+
+Commentators, WebEditors and Admins write comments on the map of the projects shared with them. The button with a speech bubble opens the list, and **Add comment** asks for a place on the map and then for the text. **Draw** makes a freehand sketch instead, and its text is optional.
+
+- **The Commentator role** is given in the Admin dashboard. Two-step verification is optional for it, as for a Viewer.
+- **Who sees them:** only the people who can comment on the project. Viewers and people without an account do not, even if the project is public.
+- **One layer per person.** Each one has a color, and the list turns their comments and sketches on and off. All of them are shown at first.
+- **Changing them:** each person edits their own. Whoever can edit the project can also delete the ones of others.
+- **Others' comments** arrive when the project or the list is opened.
+- **Limits:** 2,000 characters per comment, 1,000 points per sketch and 1,000 comments per project.
 
 ## SVG icons
 

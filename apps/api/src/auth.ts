@@ -75,7 +75,7 @@ interface AccountState extends Pick<SessionUser, 'id' | 'name' | 'role'> {
   requiresTwoFactor: boolean
 }
 const stateColumns = `u.id, u.name, u.role, u.must_change_password AS "mustChangePassword", u.totp_secret IS NOT NULL AS enrolled,
-  (u.two_factor_required OR u.role <> 'viewer') AS "requiresTwoFactor"`
+  (u.two_factor_required OR u.role IN ('admin', 'web_editor')) AS "requiresTwoFactor"`
 
 /** What is left before using the viewer. The code goes first: without it, the password alone cannot change anything. */
 function toSessionUser({ id, name, role, mustChangePassword, enrolled, requiresTwoFactor }: AccountState, verified: boolean): SessionUser {

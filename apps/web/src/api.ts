@@ -3,6 +3,7 @@ import type {
   SessionUser, TemporaryAccount, TwoFactorSetup, TwoFactorStatus, ViewerProject,
 } from '../../../shared/viewer.ts'
 import { getLanguage, t } from './language.ts'
+import type { Comment, CommentGeometry } from '../../../shared/viewer.ts'
 
 export class ApiError extends Error {
   readonly status: number
@@ -113,6 +114,14 @@ export async function uploadIcons(slug: string, icons: readonly { name: string; 
   })
   return res.json()
 }
+
+const commentsPath = (slug: string) => `${projectPath(slug)}/comments`
+
+export const listComments = (slug: string, signal: AbortSignal) => read<Comment[]>(commentsPath(slug), signal)
+export const addComment = (slug: string, geometry: CommentGeometry, text: string) =>
+  write<Comment>('POST', commentsPath(slug), { geometry, text })
+export const updateComment = (slug: string, id: string, text: string) => write<Comment>('PATCH', `${commentsPath(slug)}/${id}`, { text })
+export const deleteComment = (slug: string, id: string) => write<void>('DELETE', `${commentsPath(slug)}/${id}`)
 
 export const listMembers = (slug: string, signal: AbortSignal) => read<ProjectMember[]>(`${projectPath(slug)}/access`, signal)
 export const addMember = (slug: string, email: string, access: Access) =>
