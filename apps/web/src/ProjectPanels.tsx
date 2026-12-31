@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
-import { basemaps } from '../../../shared/viewer.ts'
 import type { Access, BasemapName, Bounds, ProjectMember, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
-import { basemapLabels } from './BasemapControls.tsx'
+import { BasemapOptions } from './BasemapControls.tsx'
 import { DeleteProject } from './DeleteProject.tsx'
 import { IconsSection } from './IconsSection.tsx'
 import type { MapHandle } from './map-types.ts'
@@ -182,7 +181,7 @@ export function ProjectPanel({ project, user, map, setSaveState, onClose, onSave
         </fieldset>
         <label className="field">{t('Initial basemap')}
           <select value={basemap} onChange={(event) => setBasemap(event.currentTarget.value as BasemapName)}>
-            {basemaps.map((name) => <option key={name} value={name}>{t(basemapLabels[name])}</option>)}
+            <BasemapOptions />
           </select>
           <small>{t('The project opens with it. Each person can choose another one on the map.')}</small>
         </label>

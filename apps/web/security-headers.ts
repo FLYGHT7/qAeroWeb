@@ -2,7 +2,7 @@
  * Headers the web app is served with. The preview applies them, and Nginx must send the same ones.
  * When adding a basemap, add its server here.
  */
-const tiles = 'https://tile.openstreetmap.org https://tiles.maps.eox.at'
+const tiles = 'https://tile.openstreetmap.org https://tiles.maps.eox.at https://tiles.openfreemap.org'
 /** Terrain, 3D buildings and the logos that Cesium requires. */
 const ion = 'https://api.cesium.com https://assets.ion.cesium.com'
 

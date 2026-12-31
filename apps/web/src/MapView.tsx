@@ -7,9 +7,9 @@ import {
   HeadingPitchRange, Matrix4, Transforms, UrlTemplateImageryProvider, VerticalOrigin,
   createOsmBuildingsAsync, createWorldTerrainAsync,
 } from 'cesium'
-import type { Cesium3DTileset, Entity, MaterialProperty, PolygonHierarchy, ScreenSpaceEventHandler } from 'cesium'
+import type { Cesium3DTileset, Entity, ImageryProvider, MaterialProperty, PolygonHierarchy, ScreenSpaceEventHandler } from 'cesium'
 import { lineWidth } from '../../../shared/viewer.ts'
-import type { Bounds, LayerStyle, LayerSummary } from '../../../shared/viewer.ts'
+import type { BasemapName, Bounds, LayerStyle, LayerSummary } from '../../../shared/viewer.ts'
 import { getLayer } from './api.ts'
 import { commentOf, drawComments } from './comment-marks.ts'
 import type { CommentMarks } from './comment-marks.ts'
@@ -418,6 +418,25 @@ function highlight(target: CustomDataSource, source: GeoJsonDataSource | undefin
   entities.resumeEvents()
 }
 
+async function providerOf(name: Exclude<BasemapName, 'none'>): Promise<ImageryProvider & { destroy?: () => void }> {
+  if (name === 'streets') {
+    return new OpenStreetMapImageryProvider({
+      url: 'https://tile.openstreetmap.org/',
+      // OpenStreetMap requires its credit to be visible on the map.
+      credit: new Credit('<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>', true),
+    })
+  }
+  if (name === 'satellite') {
+    return new UrlTemplateImageryProvider({
+      url: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg',
+      maximumLevel: 15,
+      credit: 'Sentinel-2 cloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017)',
+    })
+  }
+  const { openFreeMap } = await import('./openfreemap.ts')
+  return openFreeMap(name)
+}
+
 /**
  * Cesium prepares the marker images after the first frame. Since the map is only drawn
  * on request, without these frames a marker would not appear until the camera moved.
@@ -726,25 +745,29 @@ export default function MapView({
     if (!viewer) return
     onBasemapError('')
     if (basemap.name === 'none') return
-    const provider = basemap.name === 'streets'
-      ? new OpenStreetMapImageryProvider({
-        url: 'https://tile.openstreetmap.org/',
-        // OpenStreetMap requires its credit to be visible on the map.
-        credit: new Credit('<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>', true),
-      })
-      : new UrlTemplateImageryProvider({
-        url: 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg',
-        maximumLevel: 15,
-        credit: 'Sentinel-2 cloudless by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016 & 2017)',
-      })
-    const unsubscribe = provider.errorEvent.addEventListener(() => {
-      onBasemapError(t('Some basemap tiles did not load. The project layers are still available.'))
-    })
-    const imagery = new ImageryLayer(provider)
+    let active = true
+    let openFreeMap: { destroy: () => void } | undefined
+    const failed = () => {
+      if (active) onBasemapError(t('Some basemap tiles did not load. The project layers are still available.'))
+    }
+    const imagery = ImageryLayer.fromProviderAsync(providerOf(basemap.name).then((provider) => {
+      if (provider.destroy) openFreeMap = provider as { destroy: () => void }
+      if (!active) openFreeMap?.destroy()
+      else viewer.scene.requestRender()
+      provider.errorEvent.addEventListener(failed)
+      return provider
+    }))
+    imagery.errorEvent.addEventListener(failed)
     viewer.imageryLayers.add(imagery)
+    // Cesium asks for a frame when a request of its own ends, and the tiles of OpenFreeMap are not one.
+    const unsubscribe = viewer.scene.postRender.addEventListener(() => {
+      if (openFreeMap && !viewer.scene.globe.tilesLoaded) viewer.scene.requestRender()
+    })
     viewer.scene.requestRender()
     return () => {
+      active = false
       unsubscribe()
+      openFreeMap?.destroy()
       if (!viewer.isDestroyed()) {
         viewer.imageryLayers.remove(imagery, true)
         viewer.scene.requestRender()
