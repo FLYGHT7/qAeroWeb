@@ -3,7 +3,7 @@ import type { ComponentProps, ReactNode } from 'react'
 import type { Role } from '../../../shared/viewer.ts'
 import { t } from './language.ts'
 
-export const roleNames: Record<Role, string> = { admin: 'Admin', web_editor: 'WebEditor', viewer: 'Viewer' }
+export const roleNames: Record<Role, string> = { admin: 'Admin', web_editor: 'WebEditor', commentator: 'Commentator', viewer: 'Viewer' }
 
 export const messageOf = (error: unknown) =>
   error instanceof Error && error.name !== 'TypeError' ? error.message : t('The viewer API cannot be reached.')

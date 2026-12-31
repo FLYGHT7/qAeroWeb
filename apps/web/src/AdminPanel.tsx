@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { isEditorRole } from '../../../shared/viewer.ts'
 import type { Account, AdminOverview, Role, SessionUser } from '../../../shared/viewer.ts'
 import { createAccount, getAdminOverview, resetAccountPassword, updateAccount } from './api.ts'
 import { ActionForm, EmailField, Field, messageOf, Panel, roleNames } from './forms.tsx'
@@ -41,9 +42,9 @@ function RoleFields({ initialRole, requireTwoFactor }: { initialRole: Role; requ
           {Object.entries(roleNames).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
         </select>
       </div>
-      {role === 'viewer'
-        ? <label className="check"><input type="checkbox" name="requireTwoFactor" defaultChecked={requireTwoFactor} />{t('Require two-step verification')}</label>
-        : <p className="hint">{t('This role requires two-step verification.')}</p>}
+      {isEditorRole(role)
+        ? <p className="hint">{t('This role requires two-step verification.')}</p>
+        : <label className="check"><input type="checkbox" name="requireTwoFactor" defaultChecked={requireTwoFactor} />{t('Require two-step verification')}</label>}
     </>
   )
 }
@@ -82,7 +83,7 @@ function AccountRow({ account, own, onSave, onPassword }: {
   account: Account; own: boolean
   onSave: (account: Account) => void; onPassword: (issued: IssuedPassword) => void
 }) {
-  const requiresTwoFactor = account.role !== 'viewer' || account.requireTwoFactor
+  const requiresTwoFactor = isEditorRole(account.role) || account.requireTwoFactor
   return (
     <li>
       <details>
@@ -103,7 +104,7 @@ function AccountRow({ account, own, onSave, onPassword }: {
           const changes = {
             ...(role !== account.role && { role }),
             ...(active !== account.active && { active }),
-            ...(role === 'viewer' && requireTwoFactor !== account.requireTwoFactor && { requireTwoFactor }),
+            ...(!isEditorRole(role) && requireTwoFactor !== account.requireTwoFactor && { requireTwoFactor }),
             ...(data.has('resetTwoFactor') && { resetTwoFactor: true as const }),
           }
           if (data.has('generatePassword')) {
