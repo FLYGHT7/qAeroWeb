@@ -58,6 +58,13 @@ The viewer opens in English. The **ES** button changes it to Spanish, and the br
 
 The English text is the key, and the Spanish is in `apps/web/src/spanish.ts` and `apps/api/src/spanish.ts`. Type checking fails if a translation is missing.
 
+## Project settings
+
+Whoever can edit a project changes these in **Project**, and saves them with **Save**.
+
+- **Initial basemap.** Streets, satellite, or none with a background color. Each person can choose another one on the map, without changing the project.
+- **Notice.** A text that opens with the project, once per session. **Show the notice** hides it without deleting it: then only the people who edit the project can read it.
+
 ## Import layers
 
 Admin and WebEditor import, order, edit and delete layers in **Layers**. A file is saved completely or not at all. **Delete several layers** marks many at once, or a whole group. A deleted layer can be brought back with **Undo** until the project is saved with **Save**.

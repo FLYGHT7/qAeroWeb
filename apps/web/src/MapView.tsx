@@ -647,6 +647,7 @@ export default function MapView({
     const viewer = activeViewer.current
     if (!viewer) return
     onBasemapError('')
+    if (basemap.name === 'none') return
     const provider = basemap.name === 'streets'
       ? new OpenStreetMapImageryProvider({
         url: 'https://tile.openstreetmap.org/',
@@ -677,7 +678,8 @@ export default function MapView({
   useEffect(() => {
     const viewer = activeViewer.current
     if (!viewer) return
-    viewer.imageryLayers.get(0).alpha = basemap.opacity
+    viewer.scene.globe.baseColor = basemap.name === 'none' ? Color.fromCssColorString(basemap.color) : Color.WHITE
+    if (viewer.imageryLayers.length) viewer.imageryLayers.get(0).alpha = basemap.opacity
     viewer.scene.requestRender()
   }, [basemap, slug, initialBounds])
 

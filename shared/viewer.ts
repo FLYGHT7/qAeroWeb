@@ -52,6 +52,10 @@ export interface ProjectMember {
   access: Access
 }
 
+/** `none` is only a background color. */
+export const basemaps = ['streets', 'satellite', 'none'] as const
+export type BasemapName = typeof basemaps[number]
+
 export const outlines = ['none', 'solid', 'dashed'] as const
 export type Outline = typeof outlines[number]
 
@@ -156,8 +160,14 @@ export interface ViewerProject extends ProjectSummary {
   canManage: boolean
   /** Anyone can view it without an account. */
   public: boolean
-  /** Shown when the project opens. Empty if there is none. */
+  /** Shown when the project opens. Empty if there is none, or if it is hidden and the account cannot edit. */
   notice: string
+  /** Whether the notice is shown. Its text is kept when it is not. */
+  noticeShown: boolean
+  /** The basemap it opens with. */
+  basemap: BasemapName
+  /** Color of the map when it opens without a basemap. */
+  background: string
   /** In drawing order: the first one is on top. */
   layers: LayerSummary[]
   groups: LayerGroup[]

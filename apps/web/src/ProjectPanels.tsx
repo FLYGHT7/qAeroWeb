@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
-import type { Access, Bounds, ProjectMember, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
+import { basemaps } from '../../../shared/viewer.ts'
+import type { Access, BasemapName, Bounds, ProjectMember, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
+import { basemapLabels } from './BasemapControls.tsx'
 import { DeleteProject } from './DeleteProject.tsx'
 import { IconsSection } from './IconsSection.tsx'
 import type { MapHandle } from './map-types.ts'
@@ -122,6 +124,7 @@ export function ProjectPanel({ project, user, map, setSaveState, onClose, onSave
 }) {
   const [bounds, setBounds] = useState(project.bounds)
   const [viewNote, setViewNote] = useState('')
+  const [basemap, setBasemap] = useState(project.basemap)
   const [west, south, east, north] = bounds.map((value) => formatNumber(value, { minimumFractionDigits: 3, maximumFractionDigits: 3 }))
 
   // Closing the panel discards what was not saved.
@@ -138,6 +141,9 @@ export function ProjectPanel({ project, user, map, setSaveState, onClose, onSave
             name: String(data.get('name')),
             bounds,
             notice: String(data.get('notice')),
+            noticeShown: data.has('noticeShown'),
+            basemap,
+            ...(basemap === 'none' && { background: String(data.get('background')) }),
             ...(project.canManage && { public: data.has('public') }),
           }))
           setViewNote('')
@@ -161,10 +167,24 @@ export function ProjectPanel({ project, user, map, setSaveState, onClose, onSave
           }}>{t('Use current view')}</button>
           <small role="status">{viewNote}</small>
         </fieldset>
+        <label className="field">{t('Initial basemap')}
+          <select value={basemap} onChange={(event) => setBasemap(event.currentTarget.value as BasemapName)}>
+            {basemaps.map((name) => <option key={name} value={name}>{t(basemapLabels[name])}</option>)}
+          </select>
+          <small>{t('The project opens with it. Each person can choose another one on the map.')}</small>
+        </label>
+        {basemap === 'none' && <Field label={t('Background color')} name="background" type="color" defaultValue={project.background} />}
         <label className="field">{t('Notice on opening')}
           <textarea name="notice" rows={4} maxLength={2000} defaultValue={project.notice} />
           <small>{t('Each person sees it once per session and can read it again from the map. Leave it empty if you do not need one.')}</small>
         </label>
+        <div>
+          <label className="check">
+            <input type="checkbox" name="noticeShown" defaultChecked={project.noticeShown} aria-describedby="notice-hint" />
+            {t('Show the notice')}
+          </label>
+          <small id="notice-hint">{t('Uncheck it to hide the notice and keep its text.')}</small>
+        </div>
         {project.canManage && (
           <div>
             <label className="check">
