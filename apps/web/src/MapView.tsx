@@ -257,7 +257,9 @@ function styleSource(
   const colorOf = colorizer(style)
   const iconOf = iconChooser(style)
   const pins = new PinBuilder()
-  const styles = new Map<string, { fill: ColorMaterialProperty; flat: FlatColor; line: MaterialProperty; marker: ConstantProperty }>()
+  // Wider lines need longer dashes to look dashed.
+  const dashLength = Math.max(12, (style.lineWidth ?? 0) * 4)
+  const styles = new Map<string, { fill: ColorMaterialProperty; flat: FlatColor; line: MaterialProperty }>()
   function styleOf(css: string) {
     let entry = styles.get(css)
     if (!entry) {
@@ -265,8 +267,7 @@ function styleSource(
       const fill = new ColorMaterialProperty(color.withAlpha(style.fillOpacity))
       entry = {
         fill, flat: new FlatColor(fill),
-        line: style.outline === 'dashed' ? new PolylineDashMaterialProperty({ color, dashLength: 12 }) : new ColorMaterialProperty(color),
-        marker: constant(markers ? markers.draw(css) : pins.fromColor(color, 28)),
+        line: style.outline === 'dashed' ? new PolylineDashMaterialProperty({ color, dashLength }) : new ColorMaterialProperty(color),
       }
       styles.set(css, entry)
     }
@@ -288,7 +289,8 @@ function styleSource(
   const heavy = style.outline !== 'none' && entities.reduce((total, entity) => total + positionsOf(entity).length, 0) > heavyOutline
 
   for (const entity of entities) {
-    const { fill, flat, line, marker } = styleOf(colorOf(properties[featureIndex(entity)]))
+    const feature = properties[featureIndex(entity)]
+    const { fill, flat, line } = styleOf(colorOf(feature))
     if (entity.billboard) {
       const icon = iconOf(feature)
       const size = markers.get(icon)?.size
