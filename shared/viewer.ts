@@ -163,6 +163,10 @@ export interface LayerSummary {
   style: LayerStyle
   /** What its features are drawn as, in this order. Empty if it has none. */
   shapes: Shape[]
+  /** The attributes that are not shown. They are still in its data. */
+  hiddenFields: string[]
+  /** Whoever sees the layer can open its attribute table. */
+  table: boolean
   /** The id of its group. The layers of a group are always next to each other. */
   group: string | null
 }
@@ -210,6 +214,8 @@ export interface ViewerProject extends ProjectSummary {
   basemap: BasemapName
   /** Color of the map when it opens without a basemap. */
   background: string
+  /** Color of the chosen feature on the map. */
+  selectionColor: string
   /** In drawing order: the first one is on top. */
   layers: LayerSummary[]
   groups: LayerGroup[]

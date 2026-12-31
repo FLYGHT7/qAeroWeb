@@ -46,14 +46,14 @@ export async function readProject(db: Database, user: SessionUser | null, slug: 
   const { rows: [project] } = await db.query<Omit<ViewerProject, 'layers' | 'groups' | 'icons'>>(
     `SELECT p.slug, p.name, ${accessColumn} AS access, ${managerColumn} AS "canManage", p.public, p.view_password IS NOT NULL AS "hasPassword", p.bounds,
        CASE WHEN p.notice_shown OR ${accessColumn} = 'edit' THEN p.notice ELSE '' END AS notice, p.notice_shown AS "noticeShown",
-       p.basemap, p.background
+       p.basemap, p.background, p.selection_color AS "selectionColor"
      FROM projects p WHERE p.slug = $3`,
     [user?.id, user?.role, slug],
   )
   const access = project?.access ?? opened
   if (!project || !access) throw new HttpError(404, 'Project not found.')
   const { rows: layers } = await db.query<LayerSummary>(
-    'SELECT id, name, visible, style, shapes, group_id AS "group" FROM layers WHERE project_slug = $1 ORDER BY position, id', [slug],
+    'SELECT id, name, visible, style, shapes, hidden_fields AS "hiddenFields", table_shown AS "table", group_id AS "group" FROM layers WHERE project_slug = $1 ORDER BY position, id', [slug],
   )
   const { rows: groups } = await db.query<LayerGroup>('SELECT id, name FROM layer_groups WHERE project_slug = $1 ORDER BY name, id', [slug])
   const { rows: icons } = await db.query<ProjectIcon>('SELECT id, name FROM icons WHERE project_slug = $1 ORDER BY name, id', [slug])
@@ -119,13 +119,15 @@ export function createProjectsRouter(pool: pg.Pool, enteredBy: (req: Request) =>
     const sharing = open !== null || body.password !== undefined
     const basemap = body.basemap === undefined ? null : asBasemap(body.basemap)
     const background = body.background === undefined ? null : asColor(body.background)
-    if (!sharing && [name, bounds, notice, noticeShown, basemap, background].every((change) => change === null)) throw new HttpError(422, 'Say what you want to change.')
+    const selectionColor = body.selectionColor === undefined ? null : asColor(body.selectionColor)
+    if (!sharing && [name, bounds, notice, noticeShown, basemap, background, selectionColor].every((change) => change === null)) throw new HttpError(422, 'Say what you want to change.')
     const { rowCount } = await pool.query(
       `UPDATE projects p SET name = COALESCE($4, name), bounds = COALESCE($5, bounds), notice = COALESCE($6, notice), public = COALESCE($7, public) AND $11::text IS NULL,
          view_password = CASE WHEN $7 THEN NULL WHEN $12 THEN $11 ELSE view_password END,
-         notice_shown = COALESCE($8, notice_shown), basemap = COALESCE($9, basemap), background = COALESCE($10, background)
+         notice_shown = COALESCE($8, notice_shown), basemap = COALESCE($9, basemap), background = COALESCE($10, background),
+         selection_color = COALESCE($14, selection_color)
        WHERE p.slug = $3 AND (NOT $13 OR ${managerColumn})`,
-      [user.id, user.role, slug, name, bounds, notice, open, noticeShown, basemap, background, password && await passwordHash(password), body.password !== undefined, sharing],
+      [user.id, user.role, slug, name, bounds, notice, open, noticeShown, basemap, background, password && await passwordHash(password), body.password !== undefined, sharing, selectionColor],
     )
     if (!rowCount) throw new HttpError(403, 'Only an Admin or the project creator can change who can open the link.')
     res.json(await readProject(pool, user, slug))

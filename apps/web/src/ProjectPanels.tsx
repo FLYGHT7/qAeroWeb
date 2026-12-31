@@ -147,6 +147,7 @@ export function ProjectPanel({ project, user, map, setSaveState, onClose, onSave
             name: String(data.get('name')),
             bounds,
             notice: String(data.get('notice')),
+            selectionColor: String(data.get('selectionColor')),
             noticeShown: data.has('noticeShown'),
             basemap,
             ...(basemap === 'none' && { background: String(data.get('background')) }),
@@ -197,6 +198,8 @@ export function ProjectPanel({ project, user, map, setSaveState, onClose, onSave
           </label>
           <small id="notice-hint">{t('Uncheck it to hide the notice and keep its text.')}</small>
         </div>
+        <Field label={t('Selection color')} name="selectionColor" type="color" defaultValue={project.selectionColor}
+          hint={t('Color of the chosen feature on the map.')} />
         {project.canManage && (
           <fieldset>
             <legend>{t('Who can open the link')}</legend>

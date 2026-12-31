@@ -58,6 +58,8 @@ export const spanish = {
   'The layers changed in the meantime. Reload the project.': 'Las capas cambiaron mientras tanto. Recarga el proyecto.',
   'This layer no longer exists in the project.': 'Esta capa ya no existe en el proyecto.',
   'The visibility is not valid.': 'La visibilidad no es válida.',
+  'The list of attributes is not valid.': 'La lista de atributos no es válida.',
+  'Say whether the attribute table is shown.': 'Indica si se muestra la tabla de atributos.',
   'Say what you want to change.': 'Indica qué quieres cambiar.',
   'Too many attempts in one day. Wait a few hours or ask an Admin for help.': 'Demasiados intentos en un día. Espera unas horas o pide ayuda a un Admin.',
   'Too many attempts. Wait ten minutes and try again.': 'Demasiados intentos. Espera diez minutos y vuelve a probar.',

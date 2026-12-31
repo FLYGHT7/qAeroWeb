@@ -3,7 +3,7 @@ import type { RefObject } from 'react'
 import {
   CallbackProperty, CameraEventType, Cartesian2, Cartesian3, Cartographic, CesiumWidget, Color, ColorMaterialProperty, ConstantProperty, Credit, CustomDataSource,
   EllipsoidTerrainProvider, GeoJsonDataSource, HeightReference, ImageryLayer, Ion, JulianDate, KeyboardEventModifier, Math as CesiumMath,
-  OpenStreetMapImageryProvider, PinBuilder, PolylineDashMaterialProperty, Rectangle, SceneMode, ScreenSpaceEventType,
+  OpenStreetMapImageryProvider, PinBuilder, PolylineDashMaterialProperty, Rectangle, SceneMode, ScreenSpaceEventType, SceneTransforms,
   HeadingPitchRange, Matrix4, Transforms, UrlTemplateImageryProvider, VerticalOrigin,
   createOsmBuildingsAsync, createWorldTerrainAsync,
 } from 'cesium'
@@ -52,6 +52,7 @@ interface Props {
   /** OpenStreetMap buildings, 3D only. */
   buildings: boolean
   selected: Feature | null
+  selectionColor: string
   /** Ruler points, or null when not measuring. While measuring, a click adds a point. */
   ruler: readonly Position[] | null
   onRulerPoint: (point: Position) => void
@@ -61,8 +62,8 @@ interface Props {
   /** Receives each stroke while sketching. Without it, dragging moves the map. */
   onStroke: ((stroke: Position[]) => void) | null
   onPickComment: (id: string) => void
-  /** Features under the clicked point, from top to bottom. Empty if there are none. */
-  onPick: (features: Feature[]) => void
+  /** Features under the clicked point, from top to bottom, and where it is. Empty if there are none. */
+  onPick: (features: Feature[], at?: Position) => void
   onLayerReport: (id: string, report: LayerReport) => void
   onBasemapError: (error: string) => void
   onMapError: (error: string) => void
@@ -83,11 +84,12 @@ interface LoadedLayer {
   failed?: boolean
 }
 
-function goTo(viewer: CesiumWidget, [west, south, east, north]: Bounds) {
+function goTo(viewer: CesiumWidget, [west, south, east, north]: Bounds, covered = 0) {
   // A point has no extent: leave a minimum margin around it.
   const margin = Math.max((east - west) * 0.15, (north - south) * 0.15, 0.005)
+  const below = (north - south + 2 * margin) * covered / (1 - covered)
   viewer.camera.setView({ destination: Rectangle.fromDegrees(
-    Math.max(west - margin, -180), Math.max(south - margin, -90), Math.min(east + margin, 180), Math.min(north + margin, 90),
+    Math.max(west - margin, -180), Math.max(south - margin - below, -90), Math.min(east + margin, 180), Math.min(north + margin, 90),
   ) })
   viewer.scene.requestRender()
 }
@@ -376,19 +378,22 @@ function boundsOf(source: GeoJsonDataSource | undefined, index: number): Bounds 
 
 const ringsOf = ({ positions, holes }: PolygonHierarchy): Cartesian3[][] => [positions, ...holes.flatMap(ringsOf)]
 
-/** Draws the chosen feature in white, above every layer. */
-function highlight(target: CustomDataSource, source: GeoJsonDataSource | undefined, index: number) {
+/** Draws the chosen feature in the selection color, above every layer. */
+function highlight(target: CustomDataSource, source: GeoJsonDataSource | undefined, index: number, css: string) {
   const { entities } = target
+  const color = Color.fromCssColorString(css)
   entities.suspendEvents()
   entities.removeAll()
   const line = (positions: Cartesian3[], width: number) =>
-    entities.add({ polyline: { positions, clampToGround: true, width, material: Color.WHITE } })
+    entities.add({ polyline: { positions, clampToGround: true, width, material: color } })
   for (const entity of source?.entities.values ?? []) {
     if (featureIndex(entity) !== index || entity.id.endsWith(outlineSuffix)) continue
     const hierarchy: PolygonHierarchy | undefined = entity.polygon?.hierarchy?.getValue(now)
     // Wider than what it marks, however thick that is.
     const widthOf = (drawn: Entity | undefined): number => drawn?.polyline?.width?.getValue(now) ?? 0
     const border = Math.max(4, widthOf(source?.entities.getById(`${entity.id}${outlineSuffix}`)) + 2)
+    // An area with heights is drawn in the air, where Cesium shades it: it only gets its border.
+    if (hierarchy && !entity.polygon?.perPositionHeight?.getValue(now)) entities.add({ polygon: { hierarchy, material: color.withAlpha(0.2) } })
     for (const ring of hierarchy ? ringsOf(hierarchy) : []) if (ring.length) line(borderOf(ring), border)
     const positions: Cartesian3[] | undefined = entity.polyline?.positions?.getValue(now)
     if (positions) line(positions, Math.max(5, widthOf(entity) + 3))
@@ -396,7 +401,7 @@ function highlight(target: CustomDataSource, source: GeoJsonDataSource | undefin
       entities.add({
         position: entity.position,
         point: {
-          pixelSize: entity.billboard.width?.getValue(now) ?? markerSize, color: Color.TRANSPARENT, outlineColor: Color.WHITE, outlineWidth: 6,
+          pixelSize: entity.billboard.width?.getValue(now) ?? markerSize, color: Color.TRANSPARENT, outlineColor: color, outlineWidth: 6,
           heightReference: HeightReference.CLAMP_TO_GROUND,
         },
       })
@@ -404,7 +409,7 @@ function highlight(target: CustomDataSource, source: GeoJsonDataSource | undefin
       entities.add({
         position: entity.position,
         billboard: {
-          image: new PinBuilder().fromColor(Color.WHITE, 42), verticalOrigin: VerticalOrigin.BOTTOM,
+          image: new PinBuilder().fromColor(color, 42), verticalOrigin: VerticalOrigin.BOTTOM,
           heightReference: HeightReference.CLAMP_TO_GROUND,
         },
       })
@@ -460,7 +465,7 @@ function waitForFrame(viewer: CesiumWidget, signal: AbortSignal): Promise<void> 
 }
 
 export default function MapView({
-  slug, initialBounds, layers, opacities, map, enabled, hidden, unlabeled, mode, basemap, buildings, selected, ruler, onRulerPoint, comments, onPlace, onStroke, onPickComment, onPick, onLayerReport, onBasemapError, onMapError,
+  slug, initialBounds, layers, opacities, map, enabled, hidden, unlabeled, mode, basemap, buildings, selected, selectionColor, ruler, onRulerPoint, comments, onPlace, onStroke, onPickComment, onPick, onLayerReport, onBasemapError, onMapError,
 }: Props) {
   const ionToken = useIonToken()
   const host = useRef<HTMLDivElement>(null)
@@ -557,7 +562,7 @@ export default function MapView({
           features.set(`${index}:${layerId}`, { feature: { layerId, index, properties: properties[index] }, place })
         }
       }
-      pick.current([...features.values()].sort((a, b) => a.place - b.place).slice(0, maximumPicks).map(({ feature }) => feature))
+      pick.current([...features.values()].sort((a, b) => a.place - b.place).slice(0, maximumPicks).map(({ feature }) => feature), groundAt(viewer, position) ?? undefined)
     }, ScreenSpaceEventType.LEFT_CLICK)
     const handle: MapHandle = {
       readView: () => readView(viewer),
@@ -583,11 +588,25 @@ export default function MapView({
         return groundAt(viewer, new Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2)) ?? [CesiumMath.toDegrees(longitude), CesiumMath.toDegrees(latitude)]
       },
       propertiesOf: (layerId) => entries.get(layerId)?.source ? entries.get(layerId)?.properties ?? [] : [],
-      goToFeature: ({ layerId, index }) => {
+      goToFeature: ({ layerId, index }, covered) => {
         const bounds = boundsOf(entries.get(layerId)?.source, index)
         if (!bounds) return
         finishChange.current?.()
-        goTo(viewer, bounds)
+        goTo(viewer, bounds, covered)
+      },
+      follow: ({ layerId, index }, place, onMove) => {
+        const bounds = place ? null : boundsOf(entries.get(layerId)?.source, index)
+        const [longitude, latitude] = place ?? (bounds ? [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2] : [])
+        if (longitude === undefined || latitude === undefined) return () => {}
+        const { scene } = viewer
+        const ground = Cartographic.fromDegrees(longitude, latitude)
+        function tell() {
+          ground.height = scene.mode === SceneMode.SCENE3D ? scene.globe.getHeight(ground) ?? ground.height : 0
+          const point = SceneTransforms.worldToWindowCoordinates(scene, Cartographic.toCartesian(ground))
+          if (point) onMove(point)
+        }
+        tell()
+        return scene.postRender.addEventListener(tell)
       },
     }
     map.current = handle
@@ -898,9 +917,9 @@ export default function MapView({
     const viewer = activeViewer.current
     if (!viewer || !selection.current) return
     const entry = selected ? loaded.current.get(selected.layerId) : undefined
-    highlight(selection.current, entry?.source ?? entry?.previous, selected?.index ?? -1)
+    highlight(selection.current, entry?.source ?? entry?.previous, selected?.index ?? -1, selectionColor)
     renderUntilSettled(viewer)
-  }, [selected, slug, initialBounds])
+  }, [selected, selectionColor, slug, initialBounds])
 
   useEffect(() => {
     const viewer = activeViewer.current

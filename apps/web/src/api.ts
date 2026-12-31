@@ -69,7 +69,7 @@ export const disableTwoFactor = (password: string) => write<void>('POST', '/api/
 export const listProjects = (signal: AbortSignal) => read<ProjectSummary[]>('/api/projects', signal)
 export const getProject = (slug: string, signal?: AbortSignal) => read<ViewerProject>(projectPath(slug), signal)
 export const createProject = (name: string, bounds: Bounds) => write<ViewerProject>('POST', '/api/projects', { name, bounds })
-export const updateProject = (slug: string, changes: { name: string; bounds: Bounds; notice: string; noticeShown: boolean; basemap: BasemapName; background?: string; public?: boolean; password?: string | null }) =>
+export const updateProject = (slug: string, changes: { name: string; bounds: Bounds; notice: string; noticeShown: boolean; basemap: BasemapName; background?: string; selectionColor: string; public?: boolean; password?: string | null }) =>
   write<ViewerProject>('PATCH', projectPath(slug), changes)
 
 /** The browser remembers it with a cookie. */
@@ -83,6 +83,7 @@ const layerPath = (slug: string, id: string) => `${projectPath(slug)}/layers/${e
 export const getLayer = (slug: string, id: string, signal: AbortSignal) => call(`${layerPath(slug, id)}/geojson`, { signal })
 export const getFields = (slug: string, id: string, signal: AbortSignal) =>
   read<LayerField[]>(`${layerPath(slug, id)}/fields`, signal)
+export const getAttributes = (slug: string, id: string, signal: AbortSignal) => read<string[]>(`${layerPath(slug, id)}/attributes`, signal)
 export const updateLayer = (slug: string, id: string, changes: Partial<Omit<LayerSummary, 'id' | 'group' | 'shapes'>>) =>
   write<ViewerProject>('PATCH', layerPath(slug, id), changes)
 

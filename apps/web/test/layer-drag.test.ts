@@ -6,7 +6,7 @@ import type { Dragged, Drop, Row } from '../src/layer-drag.ts'
 import { blocksOf } from '../src/layer-groups.ts'
 
 const layer = (id: string, group: string | null = null): LayerSummary =>
-  ({ id, name: id, visible: true, group, shapes: ['point'], style: { color: '#000000', fillOpacity: 1, outline: 'none' } })
+  ({ id, name: id, visible: true, group, shapes: ['point'], hiddenFields: [], table: false, style: { color: '#000000', fillOpacity: 1, outline: 'none' } })
 const blocks = blocksOf([layer('a'), layer('b', 'g'), layer('c', 'g'), layer('d'), layer('e', 'h')], [{ id: 'g', name: 'G' }, { id: 'h', name: 'H' }])
 const one = (id: string): Dragged => ({ kind: 'layer', id })
 const group = (id: string): Dragged => ({ kind: 'group', id })

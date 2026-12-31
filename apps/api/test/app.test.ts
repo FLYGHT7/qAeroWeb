@@ -61,6 +61,8 @@ test('every project route applies the same permission', async () => {
     ['PATCH', `/api/projects/other/groups/${unknown}`, { name: 'x' }, [401, 404, 404, 404, 404]],
     ['GET', '/api/projects/shared/layers/area/fields', undefined, [401, 200, 200, 403, 404]],
     ['GET', '/api/projects/other/layers/area/fields', undefined,  [401, 200, 404, 404, 404]],
+    ['GET', '/api/projects/shared/layers/area/attributes', undefined, [401, 200, 200, 403, 404]],
+    ['GET', '/api/projects/other/layers/area/attributes', undefined, [401, 200, 404, 404, 404]],
     ['DELETE', '/api/projects/shared/layers/missing', undefined, [401, 404, 404, 403, 404]],
     ['DELETE', '/api/projects/other/layers/area', undefined,      [401, 200, 404, 404, 404]],
     ['POST', '/api/projects/shared/imports?name=a.txt', undefined, [401, 422, 422, 403, 404]],
@@ -170,13 +172,13 @@ test('the catalog lists only accessible projects and says which can be edited', 
   assert.deepEqual(await list(outsider), [])
   const detail = (await viewer.send('GET', '/api/projects/shared')).body
   assert.equal(detail.access, 'view')
-  assert.deepEqual(detail.layers, [{ id: 'area', name: 'Área', visible: true, group: null, shapes: [], style: { color: '#00a2ff', fillOpacity: 0.2, outline: 'none' } }])
+  assert.deepEqual(detail.layers, [{ id: 'area', name: 'Área', visible: true, group: null, shapes: [], hiddenFields: [], table: false, style: { color: '#00a2ff', fillOpacity: 0.2, outline: 'none' } }])
 })
 
 test('an editor creates, configures and shares a project', async () => {
   const { editor, outsider } = await cast()
   const created = await editor.send('POST', '/api/projects', { name: ' Aviación Ñandú ', bounds: [-88, 15, -87, 16] })
-  assert.deepEqual(created.body, { slug: 'aviacion-nandu', name: 'Aviación Ñandú', access: 'edit', canManage: true, public: false, hasPassword: false, bounds: [-88, 15, -87, 16], notice: '', noticeShown: true, basemap: 'streets', background: '#ffffff', layers: [], groups: [], icons: [] })
+  assert.deepEqual(created.body, { slug: 'aviacion-nandu', name: 'Aviación Ñandú', access: 'edit', canManage: true, public: false, hasPassword: false, bounds: [-88, 15, -87, 16], notice: '', noticeShown: true, basemap: 'streets', background: '#ffffff', selectionColor: '#00fafe', layers: [], groups: [], icons: [] })
   assert.equal((await editor.send('POST', '/api/projects', { name: 'Aviación Ñandú', bounds: [-88, 15, -87, 16] })).body.slug, 'aviacion-nandu-2')
   assert.equal((await editor.send('POST', '/api/projects', { name: '東京', bounds: [139, 35, 140, 36] })).body.slug, 'proyecto')
 
@@ -205,6 +207,18 @@ test('a project shows its notice and can remove it', async () => {
     assert.equal((await editor.send('PATCH', path, { notice })).status, 422, JSON.stringify(notice))
   }
   assert.equal((await editor.send('PATCH', path, { notice: ' ' })).body.notice, '')
+})
+
+test('a project keeps the color of the chosen feature', async () => {
+  const { editor, viewer } = await cast()
+  const path = '/api/projects/shared'
+  assert.equal((await viewer.send('GET', path)).body.selectionColor, '#00fafe')
+  assert.equal((await editor.send('PATCH', path, { selectionColor: '#FFCC00' })).body.selectionColor, '#ffcc00')
+  assert.equal((await editor.send('PATCH', path, { name: 'Another' })).body.selectionColor, '#ffcc00')
+  for (const selectionColor of [null, 5, 'red', '#fff', '#00fafe80']) {
+    assert.equal((await editor.send('PATCH', path, { selectionColor })).status, 422, JSON.stringify(selectionColor))
+  }
+  assert.equal((await viewer.send('GET', path)).body.selectionColor, '#ffcc00')
 })
 
 test('a hidden notice keeps its text, and only who edits the project gets it', async () => {
