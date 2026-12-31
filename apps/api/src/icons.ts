@@ -1,8 +1,10 @@
 import { raw, Router } from 'express'
+import type { Request } from 'express'
 import type pg from 'pg'
 import { maximumIconBytes, maximumIcons } from '../../../shared/viewer.ts'
 import type { ProjectIcon } from '../../../shared/viewer.ts'
-import { requireAccess } from './access.ts'
+import { requireView } from './access.ts'
+import type { OpensWithPassword } from './access.ts'
 import { currentUser, optionalUser } from './auth.ts'
 import { inTransaction } from './db.ts'
 import { asName, asRecord, asUuid, HttpError } from './http.ts'
@@ -65,7 +67,7 @@ function asIcons(body: unknown): { name: string; svg: string }[] {
 }
 
 /** Uploading and deleting needs edit access. Whoever sees the project can read each icon. */
-export function createIconsRouter(pool: pg.Pool) {
+export function createIconsRouter(pool: pg.Pool, enteredBy: (req: Request) => OpensWithPassword) {
   const router = Router()
   const editing = requireEdit(pool)
 
@@ -78,7 +80,7 @@ export function createIconsRouter(pool: pg.Pool) {
 
   // As JSON and not as an SVG document, so that the browser never opens it as a page.
   router.get('/:slug/icons/:id', async (req, res) => {
-    const slug = await requireAccess(pool, optionalUser(res), req.params.slug, 'view')
+    const { slug } = await requireView(pool, optionalUser(res), req.params.slug, enteredBy(req))
     const { rows: [icon] } = await pool.query<{ svg: string }>(
       'SELECT svg FROM icons WHERE project_slug = $1 AND id = $2', [slug, asUuid(req.params.id)],
     )

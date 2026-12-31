@@ -172,16 +172,31 @@ export interface LayerGroup {
   name: string
 }
 
+/** How long a deleted project can be restored. */
+export const recycleBinDays = 30
+
+export interface DeletedProject {
+  slug: string
+  name: string
+  /** Days until it is deleted for good, counting today. */
+  daysLeft: number
+}
+
 export interface ProjectSummary {
   slug: string
   name: string
   access: Access
 }
 
+/** Characters of the password that opens a project. */
+export const minimumMapPassword = 8
+
 export interface ViewerProject extends ProjectSummary {
   bounds: Bounds
   /** Admin, or the WebEditor account that created it: can delete it and make it public. */
   canManage: boolean
+  /** It can be viewed without an account by whoever knows its password. Never together with `public`. */
+  hasPassword: boolean
   /** Anyone can view it without an account. */
   public: boolean
   /** Shown when the project opens. Empty if there is none, or if it is hidden and the account cannot edit. */

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import type pg from 'pg'
 import { migrate } from '../src/migrations.ts'
+import { emptyRecycleBin } from '../src/recycle-bin.ts'
 import { spanish } from '../src/spanish.ts'
 import { addProject, freshDatabase, grant, startApi } from './support.ts'
 import type { Client } from './support.ts'
@@ -413,7 +414,7 @@ for name in ${JSON.stringify(names)}: out.writestr(name, kml if 'other' not in n
   }
 })
 
-test('deleting a project removes its layers, originals and access', async () => {
+test('emptying the recycle bin removes the layers, originals and access of a project', async () => {
   await upload('demo.geojson', sample('demo.geojson'))
   // Someone who only edits a project had it shared with them: they cannot delete it.
   assert.equal((await send('GET', '/api/projects/map')).body.canManage, false)
@@ -422,6 +423,8 @@ test('deleting a project removes its layers, originals and access', async () => 
   assert.equal((await send('GET', '/api/projects/map')).body.canManage, true)
   assert.equal((await send('DELETE', '/api/projects/map')).status, 204)
   assert.equal((await send('GET', '/api/projects/map')).status, 404)
+  await pool.query("UPDATE projects SET deleted_at = now() - interval '30 days'")
+  await emptyRecycleBin(pool)
   const { rows: [left] } = await pool.query(
     'SELECT (SELECT count(*) FROM layers)::int + (SELECT count(*) FROM imports)::int + (SELECT count(*) FROM project_access)::int AS total')
   assert.equal(left.total, 0)
