@@ -1,8 +1,8 @@
 import { raw, Router } from 'express'
 import type { RequestHandler } from 'express'
 import type pg from 'pg'
-import { customIconId, halos, isCustomIcon, labelFonts, labelSize, layerIcons, outlines } from '../../../shared/viewer.ts'
-import type { ImportResult, LayerField, LayerLabel, LayerStyle, ValueColor } from '../../../shared/viewer.ts'
+import { customIconId, halos, isChartIcon, isCustomIcon, labelFonts, labelSize, layerIcons, lineWidth, outlines } from '../../../shared/viewer.ts'
+import type { ImportResult, LayerField, LayerLabel, LayerStyle, MarkerIcon, ValueColor } from '../../../shared/viewer.ts'
 import { requireAccess } from './access.ts'
 import { currentUser } from './auth.ts'
 import { convert } from './convert.ts'
@@ -39,6 +39,16 @@ const maximumText = 200
 const isText = (value: unknown): value is string =>
   typeof value === 'string' && value !== '' && value.length <= maximumText && !value.includes('\0') && value.isWellFormed()
 
+function asIcon(value: unknown): MarkerIcon | undefined {
+  if (value === undefined) return undefined
+  const icon = isCustomIcon(value) || isChartIcon(value) ? value : layerIcons.find((entry) => entry === value)
+  if (!icon) throw new HttpError(422, 'The icon is not valid.')
+  return icon
+}
+
+/** The icon of the layer and the ones of its values. */
+const iconsOf = ({ icon, by }: Pick<LayerStyle, 'icon' | 'by'>) => [icon, ...(by?.colors ?? []).map((entry) => entry.icon)]
+
 function asValueColors(value: unknown): LayerStyle['by'] {
   const { field, colors } = asRecord(value)
   if (!isText(field)) throw new HttpError(422, 'Choose the attribute that colors the layer.')
@@ -48,13 +58,14 @@ function asValueColors(value: unknown): LayerStyle['by'] {
     })
   }
   const entries = colors.map((entry): ValueColor => {
-    const { value, color, label: input = '' } = asRecord(entry)
+    const { value, color, label: input = '', icon: symbol } = asRecord(entry)
     if (!isText(value)) throw new HttpError(422, 'An attribute value is not valid.')
     const label = typeof input === 'string' ? input.trim() : input
     if (label !== '' && !isText(label)) throw new HttpError(422, {
         key: 'Legend texts can have up to {maximum} characters.', params: { maximum: maximumText },
       })
-    return { value, color: asColor(color), ...(label && { label }) }
+    const icon = asIcon(symbol)
+    return { value, color: asColor(color), ...(label && { label }), ...(icon && { icon }) }
   })
   if (new Set(entries.map(({ value }) => value)).size !== entries.length) {
     throw new HttpError(422, 'An attribute value is repeated.')
@@ -76,19 +87,25 @@ function asLabel(value: unknown): LayerLabel {
 }
 
 function asStyle(value: unknown): LayerStyle {
-  const { color: input, fillOpacity, outline: border, icon: symbol, iconOutline, by, label } = asRecord(value)
+  const { color: input, fillOpacity, outline: border, lineWidth: width, icon: symbol, iconOutline, by: values, label } = asRecord(value)
   const color = asColor(input)
   if (typeof fillOpacity !== 'number' || !(fillOpacity >= 0 && fillOpacity <= 1)) {
     throw new HttpError(422, 'Opacity must be between 0 and 1.')
   }
   const outline = outlines.find((entry) => entry === border)
   if (!outline) throw new HttpError(422, 'The outline is not valid.')
-  const icon = isCustomIcon(symbol) ? symbol : layerIcons.find((entry) => entry === symbol)
-  if (symbol !== undefined && !icon) throw new HttpError(422, 'The icon is not valid.')
+  if (width !== undefined && !(typeof width === 'number' && width >= lineWidth.minimum && width <= lineWidth.maximum)) {
+    throw new HttpError(422, {
+      key: 'The line thickness must be between {minimum} and {maximum} pixels.', params: { minimum: lineWidth.minimum, maximum: lineWidth.maximum },
+    })
+  }
+  const icon = asIcon(symbol)
+  const by = values === undefined ? undefined : asValueColors(values)
+  const drawn = iconsOf({ icon, by }).some((entry) => isCustomIcon(entry) || isChartIcon(entry))
   return {
-    color, fillOpacity, outline, ...(icon && { icon }),
-    ...(isCustomIcon(icon) && iconOutline !== undefined && { iconOutline: asColor(iconOutline) }),
-    ...(by !== undefined && { by: asValueColors(by) }),
+    color, fillOpacity, outline, ...(width !== undefined && { lineWidth: width }), ...(icon && { icon }),
+    ...(drawn && iconOutline !== undefined && { iconOutline: asColor(iconOutline) }),
+    ...(by && { by }),
     ...(label !== undefined && { label: asLabel(label) }),
   }
 }
@@ -234,13 +251,13 @@ export function createLayersRouter(pool: pg.Pool) {
     const visible = body.visible === undefined ? null : body.visible
     if (visible !== null && typeof visible !== 'boolean') throw new HttpError(422, 'The visibility is not valid.')
     if (name === null && style === null && visible === null) throw new HttpError(422, 'Say what you want to change.')
-    const icon = customIconId(style?.icon)
+    const icons = [...new Set((style ? iconsOf(style) : []).map(customIconId).filter((id) => id !== undefined))]
     const project = await inTransaction(pool, async (db) => {
-      if (icon) {
-        // Stops the icon from being deleted while the layer chooses it.
+      if (icons.length) {
+        // Stops the icons from being deleted while the layer chooses them.
         await lockProject(db, slug)
-        const { rowCount } = await db.query('SELECT 1 FROM icons WHERE project_slug = $1 AND id = $2', [slug, icon])
-        if (!rowCount) throw new HttpError(422, 'This icon no longer exists in the project.')
+        const { rowCount } = await db.query('SELECT 1 FROM icons WHERE project_slug = $1 AND id = ANY($2::uuid[])', [slug, icons])
+        if (rowCount !== icons.length) throw new HttpError(422, 'This icon no longer exists in the project.')
       }
       const { rowCount } = await db.query(
         `UPDATE layers SET name = COALESCE($3, name), style = COALESCE($4, style), visible = COALESCE($5, visible)

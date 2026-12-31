@@ -1,21 +1,37 @@
 import { useEffect, useState } from 'react'
-import { customIconId } from '../../../shared/viewer.ts'
-import type { LayerIcon, LayerStyle, Shape } from '../../../shared/viewer.ts'
+import { isChartIcon, isCustomIcon } from '../../../shared/viewer.ts'
+import type { LayerStyle, MarkerIcon, Shape } from '../../../shared/viewer.ts'
 import { iconUrl, loadIcon } from './icon-image.ts'
+import type { SvgIcon } from './icon-image.ts'
 import { iconChoices } from './icons.tsx'
+import { parametersOf } from './svg-icon.ts'
 import { isLight } from './symbology.ts'
 
-/** The text of an uploaded icon. `undefined` while it loads, `null` if it could not. */
-export function useIcon(slug: string, id: string | undefined): string | null | undefined {
-  const [loaded, setLoaded] = useState<{ id: string; svg: string | null }>()
+/** The text of an SVG icon. `undefined` while it loads, `null` if it could not. */
+export function useIcon(slug: string, icon: SvgIcon | undefined): string | null | undefined {
+  const [loaded, setLoaded] = useState<{ icon: SvgIcon; svg: string | null }>()
   useEffect(() => {
-    if (!id) return
+    if (!icon) return
     let active = true
-    const finish = (svg: string | null) => { if (active) setLoaded({ id, svg }) }
-    loadIcon(slug, id).then(finish, () => finish(null))
+    const finish = (svg: string | null) => { if (active) setLoaded({ icon, svg }) }
+    loadIcon(slug, icon).then(finish, () => finish(null))
     return () => { active = false }
-  }, [slug, id])
-  return loaded?.id === id ? loaded?.svg : undefined
+  }, [slug, icon])
+  return loaded?.icon === icon ? loaded?.svg : undefined
+}
+
+/** Whether some of these icons lets its outline change color. */
+export function useOutlined(slug: string, icons: readonly (MarkerIcon | undefined)[]): boolean {
+  const [outlined, setOutlined] = useState('')
+  const key = [...new Set(icons)].filter((icon) => isCustomIcon(icon) || isChartIcon(icon)).join()
+  useEffect(() => {
+    if (!key) return
+    let active = true
+    void Promise.all(key.split(',').map((icon) => loadIcon(slug, icon as SvgIcon).then((svg) => parametersOf(svg).outline, () => false)))
+      .then((found) => { if (active && found.includes(true)) setOutlined(key) })
+    return () => { active = false }
+  }, [slug, key])
+  return key !== '' && outlined === key
 }
 
 /** A dot, a line or an area. With several colors, a stripe of each. */
@@ -24,8 +40,8 @@ function Swatch({ shape, colors }: { shape: Shape; colors: readonly string[] }) 
   return <i className={`swatch ${shape}`} style={{ background: `linear-gradient(90deg, ${stops.join(', ')})` }} aria-hidden="true" />
 }
 
-export function UploadedIcon({ slug, id, color, outline }: { slug: string; id: string; color: string; outline?: string }) {
-  const svg = useIcon(slug, id)
+export function WholeIcon({ slug, icon, color, outline }: { slug: string; icon: SvgIcon; color: string; outline?: string }) {
+  const svg = useIcon(slug, icon)
   if (svg === null) return <Swatch shape="point" colors={[color]} />
   return (
     <i className="symbol uploaded" aria-hidden="true">
@@ -39,9 +55,8 @@ interface SymbolProps { slug: string; colors: readonly string[]; style: Pick<Lay
 function MarkerSymbol({ slug, colors, style: { icon, iconOutline } }: SymbolProps) {
   if (!icon) return <Swatch shape="point" colors={colors} />
   const [color] = colors
-  const id = customIconId(icon)
-  if (id) return <UploadedIcon slug={slug} id={id} color={color} outline={iconOutline} />
-  const { Icon } = iconChoices[icon as LayerIcon]
+  if (isCustomIcon(icon) || isChartIcon(icon)) return <WholeIcon slug={slug} icon={icon} color={color} outline={iconOutline} />
+  const { Icon } = iconChoices[icon]
   return (
     <i className="symbol" style={{ background: color, color: isLight(color) ? '#17171b' : '#fff' }} aria-hidden="true"><Icon size={12} /></i>
   )

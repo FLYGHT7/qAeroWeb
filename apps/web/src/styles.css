@@ -210,7 +210,9 @@ dd { white-space: pre-line; }
 .value-colors li { flex-wrap: wrap; justify-content: space-between; gap: 6px 10px; }
 .value-colors label { cursor: pointer; }
 .value-colors label > span { min-width: 0; overflow-wrap: anywhere; }
-.value-colors .value-label {
+.value-colors .icon-choice { width: 100%; }
+.value-colors .icon-choice select { flex: 1; min-width: 0; max-width: none; }
+.value-colors .value-label, .value-colors select {
   width: 100%;
   min-height: 36px;
   padding: 0 12px;

@@ -8,6 +8,7 @@ import {
   createOsmBuildingsAsync, createWorldTerrainAsync,
 } from 'cesium'
 import type { Cesium3DTileset, Entity, MaterialProperty, PolygonHierarchy, ScreenSpaceEventHandler } from 'cesium'
+import { lineWidth } from '../../../shared/viewer.ts'
 import type { Bounds, LayerStyle, LayerSummary } from '../../../shared/viewer.ts'
 import { getLayer } from './api.ts'
 import { maximumPicks } from './map-types.ts'
@@ -16,6 +17,7 @@ import { addLabels } from './labels.ts'
 import { FlatColor } from './flat-color.ts'
 import { loadMarkers, markerSize } from './markers.ts'
 import type { Markers } from './markers.ts'
+import { iconChooser } from './layer-icon.ts'
 import type { Basemap, Feature, LayerReport, MapHandle, MapMode, Position } from './map-types.ts'
 import { drawRuler } from './ruler.ts'
 import { followTerrain, lookPoint } from './ground.ts'
@@ -240,12 +242,20 @@ const constant = (value: unknown) => new ConstantProperty(value)
 /** Multi-part features produce one entity per part: 7, 7_2, 7_3… */
 const featureIndex = (entity: Entity) => Number.parseInt(entity.id, 10)
 
-/** Paints each feature in its color and places it on the ground. */
+/** The border of an area. It starts halfway along a side, so that all its corners are joined. */
+function borderOf(positions: readonly Cartesian3[]): Cartesian3[] {
+  const [first, second = first] = positions
+  const start = Cartesian3.midpoint(first, second, new Cartesian3())
+  return [start, ...positions.slice(1), first, start]
+}
+
+/** Paints each feature in its color, with its icon, and places it on the ground. */
 function styleSource(
   source: GeoJsonDataSource, style: LayerStyle, properties: readonly Properties[],
-  markers: Markers | undefined,
+  markers: ReadonlyMap<LayerStyle['icon'], Markers>,
 ) {
   const colorOf = colorizer(style)
+  const iconOf = iconChooser(style)
   const pins = new PinBuilder()
   const styles = new Map<string, { fill: ColorMaterialProperty; flat: FlatColor; line: MaterialProperty; marker: ConstantProperty }>()
   function styleOf(css: string) {
@@ -262,6 +272,16 @@ function styleSource(
     }
     return entry
   }
+  const images = new Map<string, ConstantProperty>()
+  function imageOf(css: string, icon: LayerStyle['icon']) {
+    const key = `${css} ${icon}`
+    let image = images.get(key)
+    if (!image) {
+      image = constant(markers.get(icon)?.draw(css) ?? pins.fromColor(Color.fromCssColorString(css), 28))
+      images.set(key, image)
+    }
+    return image
+  }
 
   const entities = [...source.entities.values]
   const positionsOf = (entity: Entity): Cartesian3[] => entity.polygon?.hierarchy?.getValue(now)?.positions ?? []
@@ -270,14 +290,19 @@ function styleSource(
   for (const entity of entities) {
     const { fill, flat, line, marker } = styleOf(colorOf(properties[featureIndex(entity)]))
     if (entity.billboard) {
-      entity.billboard.image = marker
-      if (markers) {
-        entity.billboard.width = entity.billboard.height = constant(markers.size)
+      const icon = iconOf(feature)
+      const size = markers.get(icon)?.size
+      entity.billboard.image = imageOf(colorOf(feature), icon)
+      if (size) {
+        entity.billboard.width = entity.billboard.height = constant(size)
         entity.billboard.verticalOrigin = constant(VerticalOrigin.CENTER)
       }
       entity.billboard.heightReference = constant(HeightReference.CLAMP_TO_GROUND)
     }
-    if (entity.polyline) entity.polyline.material = line
+    if (entity.polyline) {
+      entity.polyline.material = line
+      entity.polyline.width = constant(style.lineWidth ?? lineWidth.line)
+    }
     if (!entity.polygon) continue
     // With heights in the file, the area is not on the ground, and Cesium would shade it.
     entity.polygon.material = entity.polygon.perPositionHeight ? flat : fill
@@ -285,12 +310,12 @@ function styleSource(
     entity.polygon.outline = constant(false)
     const positions = positionsOf(entity)
     if (style.outline === 'none' || !positions.length) continue
-    const ring = [...positions, positions[0]]
+    const ring = borderOf(positions)
     source.entities.add({
       id: `${entity.id}${outlineSuffix}`,
       polyline: {
         positions: heavy ? simplify(ring, outlineToleranceMeters) : ring,
-        clampToGround: true, width: 2, material: line,
+        clampToGround: true, width: style.lineWidth ?? lineWidth.outline, material: line,
       },
     })
   }
@@ -350,9 +375,12 @@ function highlight(target: CustomDataSource, source: GeoJsonDataSource | undefin
   for (const entity of source?.entities.values ?? []) {
     if (featureIndex(entity) !== index || entity.id.endsWith(outlineSuffix)) continue
     const hierarchy: PolygonHierarchy | undefined = entity.polygon?.hierarchy?.getValue(now)
-    for (const ring of hierarchy ? ringsOf(hierarchy) : []) if (ring.length) line([...ring, ring[0]], 4)
+    // Wider than what it marks, however thick that is.
+    const widthOf = (drawn: Entity | undefined): number => drawn?.polyline?.width?.getValue(now) ?? 0
+    const border = Math.max(4, widthOf(source?.entities.getById(`${entity.id}${outlineSuffix}`)) + 2)
+    for (const ring of hierarchy ? ringsOf(hierarchy) : []) if (ring.length) line(borderOf(ring), border)
     const positions: Cartesian3[] | undefined = entity.polyline?.positions?.getValue(now)
-    if (positions) line(positions, 5)
+    if (positions) line(positions, Math.max(5, widthOf(entity) + 3))
     if (entity.billboard?.verticalOrigin?.getValue(now) === VerticalOrigin.CENTER) {
       entities.add({
         position: entity.position,
@@ -752,13 +780,15 @@ export default function MapView({
         const source = await GeoJsonDataSource.load({
           type: 'FeatureCollection',
           features: data.features.map(({ geometry }, index) => ({ type: 'Feature', id: `${index}`, geometry, properties: {} })),
-        }, { clampToGround: true, strokeWidth: 1.5 })
+        }, { clampToGround: true })
         const markers = await loadMarkers(slug, layer.style)
         if (stale()) return
         styleSource(source, layer.style, properties, markers)
         if (layer.style.label) {
           // Pins stand on their point. The other markers are centered on it.
-          addLabels(source, data.features.map(({ geometry }) => geometry), properties, layer.style.label, markers ? markers.size / 2 : 0)
+          const iconOf = iconChooser(layer.style)
+          addLabels(source, data.features.map(({ geometry }) => geometry), properties, layer.style.label,
+            (feature) => (markers.get(iconOf(feature))?.size ?? 0) / 2)
         }
         entry.properties = properties
         entry.source = source

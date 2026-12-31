@@ -30,6 +30,7 @@ export const spanish = {
   'An attribute value is repeated.': 'Hay un valor del atributo repetido.',
   'Opacity must be between 0 and 1.': 'La opacidad debe estar entre 0 y 1.',
   'The outline is not valid.': 'El contorno no es válido.',
+  'The line thickness must be between {minimum} and {maximum} pixels.': 'El grosor de las líneas debe estar entre {minimum} y {maximum} píxeles.',
   'The icon is not valid.': 'El icono no es válido.',
   'Choose the attribute for the labels.': 'Elige el atributo de las etiquetas.',
   'The font is not valid.': 'La letra no es válida.',

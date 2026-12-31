@@ -102,8 +102,9 @@ Whoever can edit a project turns on **Show labels** in the settings of a layer, 
 
 ## SVG icons
 
-Whoever can edit a project uploads its icons in **Project → Icons** and picks one for each layer in **Marker icon**. Each project has its own icons, and whoever sees the project sees them.
+Whoever can edit a project picks an icon for each layer in **Marker icon**. Every project has 29 symbols for aeronautical charts, from [aeronautical_charting](https://github.com/antoniolocandro/aeronautical_charting) (MIT license), and can add its own in **Project → Icons**. Each project has its own icons, and whoever sees the project sees them.
 
+- **By attribute.** When a layer is colored by an attribute, each value can also have its own icon. The others use the one of the layer.
 - **QGIS parameters.** `param(fill)` takes the color of the layer, or the one of each attribute value. `param(outline)` keeps the color written in the icon until **Icon outline** is chosen. Other parameters use the value written in the icon.
 - **Icons without parameters** keep their own colors.
 - **Not accepted:** scripts, entities, and links to other files. Embedded PNG, JPEG, GIF and WebP images are accepted.
@@ -111,6 +112,10 @@ Whoever can edit a project uploads its icons in **Project → Icons** and picks 
 - **An icon in use** cannot be deleted until its layers have another one.
 
 The viewer always draws them as images, so the browser runs nothing inside them.
+
+## Lines
+
+**Line thickness**, in the settings of a layer, goes from 0.5 to 20 pixels. It is the same for the lines and for the outline of the areas, in 2D and 3D. Until it is changed, a layer keeps the usual one.
 
 ## Tests
 
