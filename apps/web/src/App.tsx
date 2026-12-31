@@ -1,13 +1,19 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { flushSync } from 'react-dom'
-import type { ImportResult, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
-import { ArrowDownToDot, Building2, Check, CircleUser, FolderPlus, Info, Layers, LogIn, Minus, Plus, RotateCcw, Ruler, Save, Shield, SlidersHorizontal } from 'lucide-react'
+import { isEditorRole } from '../../../shared/viewer.ts'
+import type { Comment, CommentGeometry, ImportResult, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
+import { ArrowDownToDot, Building2, Check, CircleUser, FolderPlus, Info, Layers, LogIn, MessageSquare, Minus, Plus, RotateCcw, Ruler, Save, Shield, SlidersHorizontal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { AccountPanel, FinishLogin, Login } from './AccountPanels.tsx'
 import { AdminPanel } from './AdminPanel.tsx'
 import { ApiError, deleteLayers, getProject, getSession, listProjects, watchSession } from './api.ts'
 import { forgetNotices, markRead, NoticeDialog, wasRead } from './NoticeDialog.tsx'
+import { CommentBar } from './CommentBar.tsx'
+import { CommentsPanel } from './CommentsPanel.tsx'
+import { addStroke, authorsOf, boundsOfComment } from './comments.ts'
+import type { CommentDraft } from './comments.ts'
+import { useComments } from './use-comments.ts'
 import { FeaturePanel } from './FeaturePanel.tsx'
 import type { Picked } from './FeaturePanel.tsx'
 import { messageOf } from './forms.tsx'
@@ -29,7 +35,7 @@ import { LanguageButton } from './LanguageButton.tsx'
 const MapView = lazy(() => import('./MapView.tsx'))
 
 /** Only one panel is open at a time. */
-type PanelName = 'layers' | 'project' | 'new' | 'account' | 'admin' | null
+type PanelName = 'layers' | 'comments' | 'project' | 'new' | 'account' | 'admin' | null
 
 /** What the map shows when there is no project to open. */
 const emptyMap: ViewerProject = {
@@ -68,6 +74,31 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   const [ruler, setRuler] = useState<Position[] | null>(null)
   const addPoint = useCallback((point: Position) => setRuler((current) => current && [...current, point]), [])
   const closeFeature = useCallback(() => setPicked(null), [setPicked])
+  const narrow = useMediaQuery('(max-width: 1099px)')
+  const canComment = user !== null && project.access !== 'view'
+  const { comments: list, error: commentsError, load: loadComments } = useComments(project.slug, canComment)
+  const [draft, setDraft] = useState<CommentDraft | null>(null)
+  const [chosenComment, setChosenComment] = useState<string | null>(null)
+  const [hiddenAuthors, setHiddenAuthors] = useState<ReadonlySet<string>>(new Set())
+  const authors = useMemo(() => authorsOf(list), [list])
+  const comments = useMemo(() => {
+    const colors = new Map(authors.map(({ id, color }) => [id, color]))
+    return list.filter(({ author }) => !hiddenAuthors.has(author.id)).map((comment) => ({ ...comment, color: colors.get(comment.author.id)! }))
+  }, [list, authors, hiddenAuthors])
+  const placed = useMemo((): CommentGeometry | null =>
+    draft?.step === 'write' ? draft.geometry : draft?.step === 'sketch' ? { type: 'MultiLineString', coordinates: draft.strokes } : null, [draft])
+  const commentMarks = useMemo(() => ({ comments, chosen: chosenComment, draft: placed }), [comments, chosenComment, placed])
+  const placing = draft !== null && draft.step !== 'write'
+  const placeComment = useCallback((point: Position) => setDraft({ step: 'write', geometry: { type: 'Point', coordinates: point }, text: '' }), [])
+  const sketchStroke = useCallback((stroke: Position[]) => setDraft((current) => addStroke(current, stroke)), [])
+  const cancelComment = useCallback(() => setDraft(null), [])
+  /** Each author is like a layer: it can be turned off. */
+  const showAuthor = (id: string, show: boolean) => setHiddenAuthors((current) => new Set(show ? [...current].filter((other) => other !== id) : [...current, id]))
+  const onPickComment = useCallback((id: string) => {
+    setPicked(null)
+    setChosenComment(id)
+    setPanel('comments')
+  }, [setPicked, setPanel])
 
   // The feature panel only covers what is visible: hiding or deleting a layer, or hiding a value, removes its features.
   useEffect(() => {
@@ -126,7 +157,8 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   const layersNotice = panel === 'layers' ? ''
     : states.includes('error') ? t('Some layers did not load. Open Layers to see why.')
       : states.includes('loading') ? t('Loading layers…') : ''
-  const notice = mapError || layersNotice || basemapError || hint
+  const commentsNotice = commentsError && panel !== 'comments' ? t('The comments did not load. Open Comments to see why.') : ''
+  const notice = mapError || layersNotice || commentsNotice || basemapError || hint
 
   return (
     <>
@@ -136,6 +168,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
           buildings={buildings}
           selected={picked ? picked.features[picked.index] : null} onPick={onPick}
           ruler={ruler} onRulerPoint={addPoint}
+          comments={commentMarks} onPlace={draft?.step === 'place' ? placeComment : null} onStroke={draft?.step === 'sketch' ? sketchStroke : null} onPickComment={onPickComment}
           onLayerReport={onLayerReport} onBasemapError={setBasemapError} onMapError={setMapError}
         />
       </Suspense>
@@ -158,7 +191,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
             <RotateCcw aria-hidden size={16} />
           </button>
           <button type="button" className="icon" aria-label={t('Measure distance')} title={t('Measure distance')} aria-pressed={ruler !== null}
-            onClick={() => { setRuler(ruler ? null : []); closeFeature() }}>
+            onClick={() => { setRuler(ruler ? null : []); if (placing) cancelComment(); closeFeature() }}>
             <Ruler aria-hidden size={16} />
           </button>
           {mode === '3D' && ionToken && (
@@ -180,6 +213,14 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
             </button>
           </div>
         )}
+        {canComment && (
+          <div className="glass control-group">
+            <button type="button" className="icon" aria-label={t('Comments')} title={t('Comments')} aria-expanded={panel === 'comments' && !(narrow && (placing || picked))}
+              onClick={() => { if (placing) cancelComment(); if (narrow) closeFeature(); setPanel(panel === 'comments' && !(narrow && (placing || picked)) ? null : 'comments') }}>
+              <MessageSquare aria-hidden size={16} />
+            </button>
+          </div>
+        )}
       </div>
       {panel === 'project' && user && project.access === 'edit' && (
         <ProjectPanel
@@ -195,6 +236,17 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
           removed={removed} onRemove={remove} saving={saving}
         />
       )}
+      {/* On narrow screens the panel covers the map, so it leaves while the place is chosen. */}
+      {panel === 'comments' && canComment && !(narrow && placing) && (
+        <CommentsPanel
+          slug={project.slug} userId={user.id} canDeleteAll={project.access === 'edit'} comments={comments} error={commentsError} onReload={loadComments}
+          authors={authors} hidden={hiddenAuthors} onShowAuthor={showAuthor}
+          draft={draft} onDraft={setDraft} onStart={(next) => { setRuler(null); closeFeature(); showAuthor(user.id, true); setDraft(next) }}
+          chosen={chosenComment} onChoose={({ id, geometry }: Comment) => { setChosenComment(id); map.current?.goTo(boundsOfComment(geometry)) }}
+          onClose={() => { if (placing) cancelComment(); setPanel(null) }}
+        />
+      )}
+      {placing && <CommentBar draft={draft} onDraft={setDraft} onCenter={() => { if (map.current) placeComment(map.current.center()) }} onCancel={cancelComment} />}
       {picked && (
         <FeaturePanel
           picked={picked} layers={project.layers} onClose={closeFeature}
@@ -210,7 +262,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
       {ruler && (
         <RulerBar points={ruler} onUndo={() => setRuler(ruler.slice(0, -1))} onClear={() => setRuler([])} onClose={() => setRuler(null)} />
       )}
-      {notice && !ruler && <p className="notice map-notice" role="status">{notice}</p>}
+      {notice && !ruler && !placing && <p className="notice map-notice" role="status">{notice}</p>}
     </>
   )
 }
@@ -235,7 +287,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
   const map = useRef<MapHandle | null>(null)
   const openSlug = useRef(slug)
   const signedIn = user !== null
-  const canCreate = user !== null && user.role !== 'viewer'
+  const canCreate = user !== null && isEditorRole(user.role)
 
   useEffect(() => {
     const abort = new AbortController()
@@ -351,7 +403,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
   const SaveIcon = !edited && saveState === 'saved' ? Check : Save
   const shown = project?.slug === slug && !error ? project : null
   const empty = nothingToOpen && !error
-  const dock = panel === 'admin' ? 'with-admin' : panel && !(empty && panel === 'layers') && 'with-panel'
+  const dock = panel === 'admin' ? 'with-admin' : panel && !(empty && panel === 'layers') && !(panel === 'comments' && shown?.access === 'view') && 'with-panel'
   const layout = ['viewer', dock, picked && 'with-feature'].filter(Boolean).join(' ')
 
   return (
