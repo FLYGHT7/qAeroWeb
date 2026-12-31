@@ -1,14 +1,16 @@
 import type pg from 'pg'
+import { accessLevels } from '../../../shared/viewer.ts'
 import type { Access, SessionUser } from '../../../shared/viewer.ts'
 import { HttpError } from './http.ts'
 
 /**
- * The only permission rule. Gives 'edit', 'view' or NULL for a project `p`.
+ * The only permission rule. Gives 'edit', 'comment', 'view' or NULL for a project `p`.
  * $1 is the account and $2 its role, or NULL when signed out. Edit access only counts with the WebEditor role.
+ * Commenting needs the project to be shared with the account: being public is not enough.
  * Nobody has access to one in the recycle bin.
  */
 export const accessColumn = `CASE WHEN p.deleted_at IS NOT NULL THEN NULL WHEN $2 = 'admin' THEN 'edit' ELSE COALESCE((
-  SELECT CASE WHEN a.access = 'edit' AND $2 = 'web_editor' THEN 'edit' ELSE 'view' END
+  SELECT CASE WHEN a.access = 'edit' AND $2 = 'web_editor' THEN 'edit' WHEN $2 IN ('web_editor', 'commentator') THEN 'comment' ELSE 'view' END
   FROM project_access a WHERE a.project_slug = p.slug AND a.user_id = $1
 ), CASE WHEN p.public THEN 'view' END) END`
 
@@ -50,8 +52,8 @@ export async function requireAccess(
       `SELECT ${accessColumn} AS access FROM projects p WHERE p.slug = $3`, [user?.id, user?.role, slug],
     )
     : { rows: [] }
-  if (!user && (!project?.access || needed === 'edit')) throw new HttpError(401, 'Sign in to continue.')
+  if (!user && (!project?.access || needed !== 'view')) throw new HttpError(401, 'Sign in to continue.')
   if (!valid || !project?.access) throw new HttpError(404, 'Project not found.')
-  if (needed === 'edit' && project.access !== 'edit') throw new HttpError(403, 'You can only view this project.')
+  if (accessLevels.indexOf(project.access) < accessLevels.indexOf(needed)) throw new HttpError(403, 'You can only view this project.')
   return slug
 }

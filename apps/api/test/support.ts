@@ -1,5 +1,6 @@
 import type { AddressInfo } from 'node:net'
 import type pg from 'pg'
+import { isEditorRole } from '../../../shared/viewer.ts'
 import type { Role } from '../../../shared/viewer.ts'
 import { createApp } from '../src/app.ts'
 import type { AppConfig } from '../src/auth.ts'
@@ -70,7 +71,7 @@ export async function startApi(pool: pg.Pool, config: Partial<AppConfig> = {}) {
       'INSERT INTO users (email, name, password_hash, role) VALUES ($1, $1, $2, $3) RETURNING id',
       [email, await passwordHash(password), role],
     )
-    if (role !== 'viewer') {
+    if (isEditorRole(role)) {
       await pool.query('UPDATE users SET totp_secret = $2 WHERE id = $1', [user.id, createVault(secretKey).seal(user.id, totpSecret)])
     }
     const send = client()

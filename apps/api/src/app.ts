@@ -3,6 +3,7 @@ import express from 'express'
 import type pg from 'pg'
 import { createAuthentication, currentUser, optionalUser, protectWrites, requireRole } from './auth.ts'
 import type { AppConfig } from './auth.ts'
+import { createCommentsRouter } from './comments.ts'
 import { HttpError, sendError } from './http.ts'
 import { createIconsRouter } from './icons.ts'
 import { createLayersRouter } from './layers.ts'
@@ -72,7 +73,7 @@ export function createApp(pool: pg.Pool, config: AppConfig) {
     if (pending) throw new HttpError(403, pendingMessages[pending])
     next()
   })
-  app.use('/api/projects', createProjectsRouter(pool, passwords.enteredBy), createLayersRouter(pool), createIconsRouter(pool, passwords.enteredBy))
+  app.use('/api/projects', createProjectsRouter(pool, passwords.enteredBy), createLayersRouter(pool), createIconsRouter(pool, passwords.enteredBy), createCommentsRouter(pool))
   app.use('/api/users', requireRole('admin'), createUsersRouter(pool))
   app.use('/api/recycle-bin', requireRole('admin', 'web_editor'), createRecycleBinRouter(pool))
   app.use('/api', () => {
