@@ -2,7 +2,7 @@ import { raw, Router } from 'express'
 import type { RequestHandler } from 'express'
 import type pg from 'pg'
 import { customIconId, halos, isChartIcon, isCustomIcon, labelFonts, labelSize, layerIcons, lineWidth, outlines } from '../../../shared/viewer.ts'
-import type { ImportResult, LayerField, LayerLabel, LayerStyle, MarkerIcon, ValueColor } from '../../../shared/viewer.ts'
+import type { ImportResult, LayerField, LayerLabel, LayerStyle, MarkerIcon, Regroup, ValueColor } from '../../../shared/viewer.ts'
 import { requireAccess } from './access.ts'
 import { currentUser } from './auth.ts'
 import { convert } from './convert.ts'
@@ -120,9 +120,34 @@ function asStyle(value: unknown): LayerStyle {
   }
 }
 
+const isIds = (value: unknown): value is string[] => Array.isArray(value) && value.every((id) => typeof id === 'string' && !id.includes('\0'))
+
+function asRegroup(value: unknown): Regroup {
+  const { layers, to, name } = asRecord(value)
+  if (!isIds(layers) || !layers.length) throw new HttpError(422, 'Choose at least one layer.')
+  if (name !== undefined) return { layers, name: asName(name) }
+  if (to !== null && typeof to !== 'string') throw new HttpError(422, 'The group is not valid.')
+  return { layers, to }
+}
+
+/** Without layers left, the group they were in goes away. */
+async function regroup(db: pg.PoolClient, slug: string, change: Regroup) {
+  const { rows: [group] } = 'name' in change
+    ? await db.query<{ id: string }>('INSERT INTO layer_groups (project_slug, name) VALUES ($1, $2) RETURNING id', [slug, change.name])
+    : await db.query<{ id: string }>('SELECT id FROM layer_groups WHERE project_slug = $1 AND id::text = $2', [slug, change.to])
+  const missing = 'to' in change && change.to !== null && !group
+  const { rowCount } = await db.query(
+    'UPDATE layers SET group_id = $3 WHERE project_slug = $1 AND id = ANY($2)', [slug, change.layers, group?.id ?? null],
+  )
+  if (missing || rowCount !== change.layers.length) throw new HttpError(409, 'The layers changed in the meantime. Reload the project.')
+  await db.query(
+    'DELETE FROM layer_groups g WHERE g.project_slug = $1 AND NOT EXISTS (SELECT 1 FROM layers WHERE group_id = g.id)', [slug],
+  )
+}
+
 /** Stops two simultaneous changes from leaving repeated positions or ids. */
 export async function lockProject(db: pg.PoolClient, slug: string) {
-  const { rowCount } = await db.query('SELECT 1 FROM projects WHERE slug = $1 FOR UPDATE', [slug])
+  const { rowCount } = await db.query('SELECT 1 FROM projects WHERE slug = $1 AND deleted_at IS NULL FOR UPDATE', [slug])
   if (!rowCount) throw new HttpError(404, 'Project not found.')
 }
 
@@ -197,10 +222,12 @@ export function createLayersRouter(pool: pg.Pool) {
 
   router.put('/:slug/layers/order', editing, async (req, res) => {
     const slug: string = res.locals.slug
-    const { ids } = asRecord(req.body)
-    if (!Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) throw new HttpError(422, 'The order is not valid.')
+    const { ids, group: change } = asRecord(req.body)
+    if (!isIds(ids)) throw new HttpError(422, 'The order is not valid.')
+    const moving = change === undefined ? null : asRegroup(change)
     const project = await inTransaction(pool, async (db) => {
       await lockProject(db, slug)
+      if (moving) await regroup(db, slug, moving)
       const { rows } = await db.query<{ id: string; group: string | null }>(
         'SELECT id, group_id AS "group" FROM layers WHERE project_slug = $1', [slug],
       )
@@ -221,6 +248,16 @@ export function createLayersRouter(pool: pg.Pool) {
       return readProject(db, currentUser(res), slug)
     })
     res.json(project)
+  })
+
+  router.patch('/:slug/groups/:id', editing, async (req, res) => {
+    const slug: string = res.locals.slug
+    const name = asName(asRecord(req.body).name)
+    const { id } = req.params
+    const { rowCount } = String(id).includes('\0') ? { rowCount: 0 }
+      : await pool.query('UPDATE layer_groups SET name = $3 WHERE project_slug = $1 AND id::text = $2', [slug, id, name])
+    if (!rowCount) throw new HttpError(404, 'This group no longer exists in the project.')
+    res.json(await readProject(pool, currentUser(res), slug))
   })
 
   router.get('/:slug/layers/:id/fields', editing, async (req, res) => {

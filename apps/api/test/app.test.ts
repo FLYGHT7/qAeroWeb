@@ -57,6 +57,8 @@ test('every project route applies the same permission', async () => {
     ['PATCH', '/api/projects/other/layers/area', { name: 'Área' }, [401, 200, 404, 404, 404]],
     ['PUT', '/api/projects/shared/layers/order', { ids: ['area'] }, [401, 200, 200, 403, 404]],
     ['PUT', '/api/projects/other/layers/order', { ids: ['area'] }, [401, 200, 404, 404, 404]],
+    ['PATCH', `/api/projects/shared/groups/${unknown}`, { name: 'x' }, [401, 404, 404, 403, 404]],
+    ['PATCH', `/api/projects/other/groups/${unknown}`, { name: 'x' }, [401, 404, 404, 404, 404]],
     ['GET', '/api/projects/shared/layers/area/fields', undefined, [401, 200, 200, 403, 404]],
     ['GET', '/api/projects/other/layers/area/fields', undefined,  [401, 200, 404, 404, 404]],
     ['GET', '/api/projects/shared/layers/area/attributes', undefined, [401, 200, 200, 403, 404]],
@@ -176,7 +178,7 @@ test('the catalog lists only accessible projects and says which can be edited', 
 test('an editor creates, configures and shares a project', async () => {
   const { editor, outsider } = await cast()
   const created = await editor.send('POST', '/api/projects', { name: ' Aviación Ñandú ', bounds: [-88, 15, -87, 16] })
-  assert.deepEqual(created.body, { slug: 'aviacion-nandu', name: 'Aviación Ñandú', access: 'edit', canManage: true, public: false, bounds: [-88, 15, -87, 16], notice: '', noticeShown: true, basemap: 'streets', background: '#ffffff', selectionColor: '#00fafe', layers: [], groups: [], icons: [] })
+  assert.deepEqual(created.body, { slug: 'aviacion-nandu', name: 'Aviación Ñandú', access: 'edit', canManage: true, public: false, hasPassword: false, bounds: [-88, 15, -87, 16], notice: '', noticeShown: true, basemap: 'streets', background: '#ffffff', selectionColor: '#00fafe', layers: [], groups: [], icons: [] })
   assert.equal((await editor.send('POST', '/api/projects', { name: 'Aviación Ñandú', bounds: [-88, 15, -87, 16] })).body.slug, 'aviacion-nandu-2')
   assert.equal((await editor.send('POST', '/api/projects', { name: '東京', bounds: [139, 35, 140, 36] })).body.slug, 'proyecto')
 

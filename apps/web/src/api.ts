@@ -1,5 +1,5 @@
 import type {
-  Access, Account, AdminOverview, BasemapName, Bounds, ImportResult, LayerField, LayerSummary, ProjectIcon, ProjectMember, ProjectSummary, Role,
+  Access, Account, AdminOverview, BasemapName, Bounds, DeletedProject, ImportResult, LayerField, LayerSummary, ProjectIcon, ProjectMember, ProjectSummary, Regroup, Role,
   SessionUser, TemporaryAccount, TwoFactorSetup, TwoFactorStatus, ViewerProject,
 } from '../../../shared/viewer.ts'
 import { getLanguage, t } from './language.ts'
@@ -9,11 +9,14 @@ export class ApiError extends Error {
   readonly status: number
   /** The file does not say which coordinate system it uses. */
   readonly needsEpsg: boolean
+  /** The project opens with a password. */
+  readonly needsPassword: boolean
 
-  constructor(status: number, message: string, needsEpsg = false) {
+  constructor(status: number, message: string, needsEpsg = false, needsPassword = false) {
     super(message)
     this.status = status
     this.needsEpsg = needsEpsg
+    this.needsPassword = needsPassword
   }
 }
 
@@ -29,8 +32,8 @@ async function call(path: string, options: RequestInit = {}): Promise<Response> 
   const res = await fetch(path, { ...options, headers })
   if (res.ok) return res
   if (res.status === 401 && path !== '/api/auth/login') onSessionLost()
-  const body: { error?: string; needsEpsg?: boolean } | null = await res.json().catch(() => null)
-  throw new ApiError(res.status, body?.error ?? t('The viewer API did not respond as expected.'), body?.needsEpsg)
+  const body: { error?: string; needsEpsg?: boolean; needsPassword?: boolean } | null = await res.json().catch(() => null)
+  throw new ApiError(res.status, body?.error ?? t('The viewer API did not respond as expected.'), body?.needsEpsg, body?.needsPassword)
 }
 
 const read = async <T>(path: string, signal?: AbortSignal): Promise<T> => (await call(path, { signal })).json()
@@ -66,10 +69,14 @@ export const disableTwoFactor = (password: string) => write<void>('POST', '/api/
 export const listProjects = (signal: AbortSignal) => read<ProjectSummary[]>('/api/projects', signal)
 export const getProject = (slug: string, signal?: AbortSignal) => read<ViewerProject>(projectPath(slug), signal)
 export const createProject = (name: string, bounds: Bounds) => write<ViewerProject>('POST', '/api/projects', { name, bounds })
-export const updateProject = (slug: string, changes: { name: string; bounds: Bounds; notice: string; noticeShown: boolean; basemap: BasemapName; background?: string; selectionColor: string; public?: boolean }) =>
+export const updateProject = (slug: string, changes: { name: string; bounds: Bounds; notice: string; noticeShown: boolean; basemap: BasemapName; background?: string; selectionColor: string; public?: boolean; password?: string | null }) =>
   write<ViewerProject>('PATCH', projectPath(slug), changes)
 
+/** The browser remembers it with a cookie. */
+export const unlockProject = (slug: string, password: string) => write<void>('POST', `${projectPath(slug)}/unlock`, { password })
 export const deleteProject = (slug: string) => write<void>('DELETE', projectPath(slug))
+export const listDeletedProjects = (signal: AbortSignal) => read<DeletedProject[]>('/api/recycle-bin', signal)
+export const restoreProject = (slug: string) => write<ViewerProject>('POST', `/api/recycle-bin/${encodeURIComponent(slug)}/restore`)
 
 const layerPath = (slug: string, id: string) => `${projectPath(slug)}/layers/${encodeURIComponent(id)}`
 
@@ -90,8 +97,11 @@ export async function deleteLayers(slug: string, ids: Iterable<string>, onDelete
   }
 }
 
-export const orderLayers = (slug: string, ids: string[]) =>
-  write<ViewerProject>('PUT', `${projectPath(slug)}/layers/order`, { ids })
+/** `ids` is the order with the layers of `group` already in their place. */
+export const orderLayers = (slug: string, ids: string[], group?: Regroup) =>
+  write<ViewerProject>('PUT', `${projectPath(slug)}/layers/order`, { ids, group })
+export const renameGroup = (slug: string, id: string, name: string) =>
+  write<ViewerProject>('PATCH', `${projectPath(slug)}/groups/${id}`, { name })
 export async function importFile(slug: string, file: File, epsg: string): Promise<ImportResult> {
   const query = new URLSearchParams({ name: file.name, ...(epsg && { epsg }) })
   const res = await call(`${projectPath(slug)}/imports?${query}`, {

@@ -37,14 +37,16 @@ npm run admin:create
 
 | Who | Projects | Sharing |
 | --- | --- | --- |
-| No account | Opens public projects from their link. | No. |
+| No account | Opens public projects from their link, and the ones with a password. | No. |
 | Viewer | Views the projects shared with them, and opens public projects from their link. | No. |
 | Commentator | The same as a Viewer, and comments on the projects shared with them. | No. |
 | WebEditor | Also creates projects, and edits their own and the ones an Admin assigns. | Gives and removes view access by email. |
 | Admin | Views and edits all of them. | Gives view access to any account and edit access to WebEditor accounts. |
 
-- **Public projects.** Projects start private. An Admin or the project's creator makes one public in **Project → Public**. Anyone with its link can then see all its layers and attributes.
-- **Project links.** **Project → Link** copies the address of a project. A link opens only that project, and gives no access: without an account it has to be public. Public projects are not listed to anyone else, so without a link and without an account the map is empty.
+- **Public projects.** Projects start private. An Admin or the project's creator makes one public in **Project → Who can open the link**. Anyone with its link can then see all its layers and attributes.
+- **Projects with a password.** Instead, they can choose **Anyone with the password** in the same place. Whoever has the link and the password can view the project without an account, but not edit it. The browser remembers it for 30 days, or until the password changes. The viewer never shows a saved password again.
+- **Project links.** **Project → Link** copies the address of a project. A link opens only that project, and gives no access: without an account the project has to be public or have a password. These projects are not listed to anyone else, so without a link and without an account the map is empty.
+- **Recycle bin.** An Admin or the project's creator deletes a project in **Project → Delete project**. For 30 days they can restore it in **New → Recycle bin**, with its layers, link and access. After that, it is deleted for good.
 - **One rule.** Permissions live in `apps/api/src/access.ts`, and every route uses them, including the GeoJSON. A project you cannot see answers the same as one that does not exist.
 - **Admin dashboard.** Open **Admin** in the toolbar or **Account → Admin dashboard**. The dashboard shows account and project counts, lets you search users, and lets you change their roles.
 - **New accounts.** People who use **Create account** become active WebEditors and set up two-step verification at their first sign-in. Admins can also create an account by email and share the generated password. It works for one sign-in, and the user must replace it before continuing.
@@ -52,6 +54,10 @@ npm run admin:create
 - **Two-step verification.** Required for Admin and WebEditor. Admins can require it for a Viewer from the dashboard. Each account gets ten single-use recovery codes, which can be copied or downloaded as a CSV file when they are created. If someone loses their phone and codes, another Admin can reset verification in the dashboard. For the only Admin, run `npm run admin:reset-two-factor -- email@example.com` on the server.
 - **`VIEWER_SECRET_KEY`** encrypts the two-step secrets. Keep it apart from the backups: if it is lost, every account has to set up verification again.
 - **Sessions** last 8 hours. Deactivating an account or resetting its password ends them.
+
+## Panels
+
+**Layers** opens on the left. The button beside **Close** moves it to the other side, and the browser remembers the choice. The other panels and the chosen feature open on the opposite side, so the layers stay in view. On narrow screens there is one panel at a time.
 
 ## Language
 
@@ -68,7 +74,7 @@ Whoever can edit a project changes these in **Project**, and saves them with **S
 
 ## Import layers
 
-Admin and WebEditor import, order, edit and delete layers in **Layers**. A file is saved completely or not at all. **Delete several layers** marks many at once, or a whole group. A deleted layer can be brought back with **Undo** until the project is saved with **Save**.
+Admin and WebEditor import, order, edit and delete layers in **Layers**. They can choose several files, or drop them anywhere on the page. Each file is saved completely or not at all. **Delete several layers** marks many at once, or a whole group. A deleted layer can be brought back with **Undo** until the project is saved with **Save**.
 
 | Format | Kept | Not imported |
 | --- | --- | --- |
@@ -81,7 +87,8 @@ Admin and WebEditor import, order, edit and delete layers in **Layers**. A file 
 - **Heights** are kept as they come, but the map draws the layers on the ground, where a vertical line cannot be seen. Their vertical reference is neither checked nor converted. Vertical walls have no surface there: they are not imported, and the result says how many.
 - **Invalid geometries** are repaired. The ones that cannot be repaired are skipped, and the result says how many.
 - **Limits:** 25 MB per file, 100 MB unpacked, 50 layers and 60 seconds.
-- **Groups.** A file with several layers keeps them in a group with the name of the file. The group moves as one, and goes away with its last layer.
+- **Order.** Drag a layer or a group by its handle, or use its arrows. A layer can be dropped in a group or out of it. The first one in the list is drawn on top.
+- **Groups.** **Group layers** puts the chosen ones in a new group, in another one or in none, and the pencil beside a group renames it or takes it apart. A file with several layers keeps them in a group with its name. A group moves as one, and goes away with its last layer.
 - **The original file** is kept until the last of its layers is deleted.
 
 `apps/api/src/convert.py` does the conversion in a separate process, without the server's credentials.

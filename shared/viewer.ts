@@ -171,9 +171,22 @@ export interface LayerSummary {
   group: string | null
 }
 
+/** Layers that go into a group, out of any (`null`) or into a new one with that name. */
+export type Regroup = { layers: string[] } & ({ to: string | null } | { name: string })
+
 export interface LayerGroup {
   id: string
   name: string
+}
+
+/** How long a deleted project can be restored. */
+export const recycleBinDays = 30
+
+export interface DeletedProject {
+  slug: string
+  name: string
+  /** Days until it is deleted for good, counting today. */
+  daysLeft: number
 }
 
 export interface ProjectSummary {
@@ -182,10 +195,15 @@ export interface ProjectSummary {
   access: Access
 }
 
+/** Characters of the password that opens a project. */
+export const minimumMapPassword = 8
+
 export interface ViewerProject extends ProjectSummary {
   bounds: Bounds
   /** Admin, or the WebEditor account that created it: can delete it and make it public. */
   canManage: boolean
+  /** It can be viewed without an account by whoever knows its password. Never together with `public`. */
+  hasPassword: boolean
   /** Anyone can view it without an account. */
   public: boolean
   /** Shown when the project opens. Empty if there is none, or if it is hidden and the account cannot edit. */

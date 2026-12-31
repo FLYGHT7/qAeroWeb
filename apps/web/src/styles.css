@@ -92,6 +92,15 @@ select option { background: #24242a; }
 .layer-list { display: grid; gap: 2px; margin: 0 -8px; padding: 0; list-style: none; }
 .layer-list > li { padding: 8px; border-radius: 16px; }
 .layer-list > li:not(.layer-group):hover { background: #ffffff0d; }
+.grip { flex: none; display: grid; place-items: center; width: 18px; min-height: 30px; margin: 0 -2px 0 -6px; color: #c7c7cc; cursor: grab; touch-action: none; }
+.grip:active { cursor: grabbing; }
+.dragging { opacity: .5; }
+/* Where the dragged entry will go. */
+[data-drop] { position: relative; }
+[data-drop="before"]::before, [data-drop="after"]::after { content: ''; position: absolute; inset-inline: 4px; height: 3px; border-radius: 2px; background: #439af5; }
+[data-drop="before"]::before { top: -3px; }
+[data-drop="after"]::after { bottom: -2px; }
+.group-title[data-drop="into"] { border-radius: 12px; box-shadow: inset 0 0 0 2px #439af5; }
 .layer-title, .group-title { display: flex; align-items: center; gap: 4px; }
 .layer-title > label { flex: 1; min-width: 0; }
 .layer-title > label, .group-title label { display: flex; align-items: center; gap: 8px; min-height: 24px; cursor: pointer; }
@@ -105,13 +114,15 @@ select option { background: #24242a; }
 .choosing input { accent-color: #f04452; }
 .delete-layer { margin-top: 14px; }
 .list-actions { display: grid; gap: 8px; justify-items: start; }
-.list-actions > button[aria-disabled="true"] { opacity: .4; cursor: default; }
+.list-actions form { width: 100%; }
+.list-actions button[aria-disabled="true"] { opacity: .4; cursor: default; }
 .edit-layer[aria-expanded="true"] svg { transform: rotate(180deg); }
 .layer-list > li > small, .legend > small, .group-title small { display: block; padding-top: 4px; }
 .layer-list > .layer-group { padding-block: 0; }
 .group-title { padding-block: 8px; font-weight: 600; }
-.group-title > :not(button) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.group-title > :not(button, .grip) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .group-title small { font-weight: 400; }
+.layer-group > .layer-editor { padding: 0 0 10px 11px; }
 .group-title > .fold { flex: none; display: grid; place-items: center; width: 24px; min-height: 24px; padding: 0; border-color: transparent; background: transparent; }
 .group-title > .fold:hover { background: #ffffff22; }
 .group-title > .fold:focus-visible { outline-offset: -1px; }
@@ -200,10 +211,13 @@ select option { background: #24242a; }
   border-radius: 24px;
   overflow: hidden;
 }
-#feature { left: 8px; right: auto; }
+/* The Layers panel has its own side. The other panels and the feature share the opposite one. */
+#layers, .layers-right .panel:not(#layers) { left: 8px; right: auto; }
+.layers-right #layers { left: auto; right: 8px; }
+.with-feature .panel:not(#feature, #layers) { display: none; }
 /* The room for the popup: the map without the docked panels, its controls and its credits. */
 .popup-area { position: absolute; z-index: 3; top: 120px; bottom: calc(40px + var(--map-bottom)); left: var(--map-left); right: var(--map-right); pointer-events: none; }
-.popup-area > #feature { inset: 0 auto auto 0; width: min(320px, 100%); max-height: min(400px, 100%); pointer-events: auto; }
+.viewer .popup-area > #feature { inset: 0 auto auto 0; width: min(320px, 100%); max-height: min(400px, 100%); pointer-events: auto; }
 #admin { width: min(620px, calc(100% - 16px)); }
 /* It gets the focus when a feature is clicked, but it is not a control. */
 .panel:focus { outline: none; }
@@ -348,7 +362,12 @@ legend { padding: 0 0 6px; font-weight: 600; }
 .icon-outline { display: grid; gap: 8px; justify-items: start; }
 .icon-list { max-height: 264px; overflow-y: auto; }
 .icon-list > li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.import-result { display: grid; gap: 6px; }
+.import-result, .import-results { display: grid; gap: 6px; }
+.import-result { justify-items: start; }
+.import-result > .entries, .import-result > form { width: 100%; }
+.import-result p { overflow-wrap: anywhere; }
+.import-results { gap: 14px; max-height: 264px; overflow-y: auto; }
+.file-drop { position: absolute; z-index: 5; inset: 8px; display: grid; place-items: center; border: 3px dashed #91caff; border-radius: 24px; background: rgb(0 0 0 / 45%); pointer-events: none; }
 .field input[type="file"] { padding: 6px; border-style: dashed; }
 .field input[type="file"]::file-selector-button {
   min-height: 28px;
@@ -395,12 +414,13 @@ code { font-family: ui-monospace, monospace; user-select: all; }
 /* As in arcgis_qOLS, panels are docked from 1100 px up. Below that, one at a time goes over the map. */
 @media (min-width: 1100px) {
   .panel { bottom: 8px; }
-  .with-panel { --map-right: 356px; }
-  .with-admin { --map-right: 636px; }
-  .with-feature { --map-left: 356px; }
+  .with-left { --map-left: 356px; }
+  .with-right { --map-right: 356px; }
+  .with-admin.with-left { --map-left: 636px; }
+  .with-admin.with-right { --map-right: 636px; }
 }
 @media (max-width: 1099px) {
-  .with-feature .panel:not(#feature) { display: none; }
+  .with-feature #layers, .with-panel #layers { display: none; }
   /* The map credits must stay visible. */
   .panel { max-height: calc(100% - 112px); }
   .tool span { display: none; }
@@ -419,7 +439,7 @@ code { font-family: ui-monospace, monospace; user-select: all; }
   #feature { top: auto; bottom: 40px; width: calc(100% - 16px); max-height: 50%; }
 }
 @media (max-width: 420px) {
-  .admin-shortcut { display: none; }
+  .admin-shortcut, .move-panel { display: none; }
   .map-controls { gap: 4px; }
   .map-controls button:not(.icon) { padding-inline: 8px; }
 }

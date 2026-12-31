@@ -35,7 +35,7 @@ export function addressKey(address = ''): string {
   return groups.slice(0, 4).map((group) => Number.parseInt(group, 16).toString(16)).join(':')
 }
 
-function readCookie(req: Request, name: string): string | undefined {
+export function readCookie(req: Request, name: string): string | undefined {
   const value = req.get('cookie')?.split(';')
     .map((entry) => entry.trim())
     .find((entry) => entry.startsWith(`${name}=`))?.slice(name.length + 1)

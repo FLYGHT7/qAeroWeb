@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { recycleBinDays } from '../../../shared/viewer.ts'
 import type { ViewerProject } from '../../../shared/viewer.ts'
 import { deleteProject } from './api.ts'
 import { messageOf } from './forms.tsx'
@@ -8,7 +9,6 @@ export function DeleteProject({ project, onDeleted }: { project: ViewerProject; 
   const dialog = useRef<HTMLDialogElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const count = project.layers.length
 
   async function remove() {
     setBusy(true)
@@ -25,14 +25,13 @@ export function DeleteProject({ project, onDeleted }: { project: ViewerProject; 
   return (
     <section>
       <h3>{t('Delete project')}</h3>
-      <p>{t('It is deleted for everyone who has access.')}</p>
+      <p>{t('It goes to the recycle bin, for everyone who has access.')}</p>
       <div><button type="button" className="danger" onClick={() => { setError(''); dialog.current?.showModal() }}>{t('Delete project…')}</button></div>
       <dialog ref={dialog} className="glass notice-dialog" aria-labelledby="delete-title" aria-describedby="delete-text"
         onCancel={(event) => { if (busy) event.preventDefault() }}>
         <h2 id="delete-title">{t('Delete “{name}”?', { name: project.name })}</h2>
         <p id="delete-text">
-          {count === 1 ? t('Its layer, the original files and the shared access will be deleted. This cannot be undone.')
-            : t('Its {count} layers, the original files and the shared access will be deleted. This cannot be undone.', { count })}
+          {t('Nobody will be able to open it. For {days} days you can restore it in New → Recycle bin. After that, its layers and original files are deleted for good.', { days: recycleBinDays })}
         </p>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="row">

@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useS
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { flushSync } from 'react-dom'
 import { isEditorRole } from '../../../shared/viewer.ts'
-import type { Comment, CommentGeometry, ImportResult, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
+import type { Comment, CommentGeometry, ProjectSummary, SessionUser, ViewerProject } from '../../../shared/viewer.ts'
 import { ArrowDownToDot, Building2, Check, CircleUser, FolderPlus, Info, Layers, LogIn, MessageSquare, Minus, Plus, RotateCcw, Ruler, Save, Shield, SlidersHorizontal } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { AccountPanel, FinishLogin, Login } from './AccountPanels.tsx'
@@ -19,7 +19,10 @@ import { savedPopup, savePopup } from './feature-place.ts'
 import { FeaturePanel } from './FeaturePanel.tsx'
 import type { Picked } from './FeaturePanel.tsx'
 import { messageOf } from './forms.tsx'
+import { MapPassword } from './MapPassword.tsx'
 import { LayersPanel } from './LayersPanel.tsx'
+import { savedSide, saveSide } from './layers-side.ts'
+import type { Side } from './layers-side.ts'
 import type { Basemap, Feature, LayerReport, MapHandle, MapMode, Position } from './map-types.ts'
 import { honduras, NewProjectPanel, ProjectPanel, settingsForm } from './ProjectPanels.tsx'
 import type { SaveState } from './ProjectPanels.tsx'
@@ -31,6 +34,8 @@ import { search } from './search.ts'
 import { drawnWith } from './symbology.ts'
 import type { HiddenValues } from './symbology.ts'
 import { useMediaQuery } from './use-media-query.ts'
+import { useFileDrop } from './use-file-drop.ts'
+import { useImports } from './use-imports.ts'
 import { getLanguage, subscribe, t } from './language.ts'
 import { LanguageButton } from './LanguageButton.tsx'
 
@@ -41,17 +46,19 @@ const narrowScreen = '(max-width: 1099px)'
 /** The part of the map that the attribute table covers. The same as `--map-bottom` in the styles. */
 const tableHeight = 0.4
 
-/** Only one panel is open at a time. */
-type PanelName = 'layers' | 'comments' | 'project' | 'new' | 'account' | 'admin' | null
+/** One of these is open at a time. The Layers panel is apart: it has its own side of the map. */
+type PanelName = 'comments' | 'project' | 'new' | 'account' | 'admin' | null
 
 /** What the map shows when there is no project to open. */
 const emptyMap: ViewerProject = {
-  slug: '', name: '', access: 'view', canManage: false, public: false, bounds: honduras, notice: '', noticeShown: true,
+  slug: '', name: '', access: 'view', canManage: false, public: false, hasPassword: false, bounds: honduras, notice: '', noticeShown: true,
   basemap: 'streets', background: '#ffffff', selectionColor: '#00fafe', layers: [], groups: [], icons: [],
 }
 
-function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, setPicked, popup, onPopup, removed, onRemove, saving, setSaveState, onSaved, onDeleted }: {
+function ProjectMap({ project, hint = '', user, panel, setPanel, layersOpen, layersShown, setLayersOpen, side, onSide, map, picked, setPicked, popup, onPopup, removed, onRemove, saving, setSaveState, onSaved, onDeleted }: {
   project: ViewerProject; hint?: string; user: SessionUser | null; panel: PanelName; setPanel: (panel: PanelName) => void
+  /** Open, the Layers panel may still be under another one. */
+  layersOpen: boolean; layersShown: boolean; setLayersOpen: (open: boolean) => void; side: Side; onSide: (side: Side) => void
   map: RefObject<MapHandle | null>; picked: Picked | null; setPicked: (picked: Picked | null) => void
   /** The chosen feature goes in a popup beside it. */
   popup: boolean; onPopup: (popup: boolean) => void
@@ -83,6 +90,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   const [ruler, setRuler] = useState<Position[] | null>(null)
   const addPoint = useCallback((point: Position) => setRuler((current) => current && [...current, point]), [])
   const narrow = useMediaQuery(narrowScreen)
+  const docked = picked !== null && (narrow || !popup)
   const [table, setTable] = useState<string | null>(null)
   const tableLayer = project.layers.find((layer) => layer.id === table && layer.table && enabled.has(layer.id))
   const closeFeature = useCallback(() => setPicked(null), [setPicked])
@@ -153,10 +161,18 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
     setOpacities(({ [id]: _, ...rest }) => opacity === undefined ? rest : { ...rest, [id]: opacity })
   }, [])
 
-  function imported({ project: next, layers }: ImportResult) {
+  const canEdit = user !== null && project.access === 'edit'
+  const imports = useImports(project.slug, ({ project: next, layers }) => {
     onSaved(next)
     setEnabled((current) => new Set([...current, ...layers.map(({ id }) => id)]))
-  }
+  })
+  const dropping = useFileDrop(canEdit, (files) => {
+    setLayersOpen(true)
+    void imports.add(files)
+  })
+  const { dismiss } = imports
+  // Closing the panel puts away the last result.
+  useEffect(() => layersOpen ? dismiss : undefined, [layersOpen, dismiss])
 
   /** The layer is turned off until the project is saved. */
   function remove(id: string, removing: boolean) {
@@ -169,7 +185,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   function openTable(id: string | null) {
     setTable(id)
     // The panel would cover it.
-    if (id && narrow) setPanel(null)
+    if (id && narrow) setLayersOpen(false)
   }
 
   function closeTable() {
@@ -178,11 +194,15 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
   }
 
   const states = project.layers.filter(({ id }) => enabled.has(id)).map(({ id }) => reports[id]?.state)
-  const layersNotice = panel === 'layers' ? ''
+  const layersNotice = layersOpen ? ''
     : states.includes('error') ? t('Some layers did not load. Open Layers to see why.')
       : states.includes('loading') ? t('Loading layers…') : ''
+  const importNotice = layersShown ? ''
+    : imports.busy ? t('Importing {name}…', { name: imports.busy.name })
+      : imports.failed.length ? t('Some files were not imported. Open Layers to see why.')
+        : imports.waiting.length ? t('A file needs its EPSG code. Open Layers to enter it.') : ''
   const commentsNotice = commentsError && panel !== 'comments' ? t('The comments did not load. Open Comments to see why.') : ''
-  const notice = mapError || layersNotice || commentsNotice || basemapError || hint
+  const notice = mapError || importNotice || layersNotice || commentsNotice || basemapError || hint
 
   return (
     <>
@@ -239,8 +259,8 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
         )}
         {canComment && (
           <div className="glass control-group">
-            <button type="button" className="icon" aria-label={t('Comments')} title={t('Comments')} aria-expanded={panel === 'comments' && !(narrow && (placing || picked))}
-              onClick={() => { if (placing) cancelComment(); if (narrow) closeFeature(); setPanel(panel === 'comments' && !(narrow && (placing || picked)) ? null : 'comments') }}>
+            <button type="button" className="icon" aria-label={t('Comments')} title={t('Comments')} aria-expanded={panel === 'comments' && !(docked || (narrow && placing))}
+              onClick={() => { if (placing) cancelComment(); closeFeature(); setPanel(panel === 'comments' && !(docked || (narrow && placing)) ? null : 'comments') }}>
               <MessageSquare aria-hidden size={16} />
             </button>
           </div>
@@ -251,12 +271,12 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
           project={project} user={user} map={map} setSaveState={setSaveState} onClose={() => setPanel(null)} onSaved={onSaved} onDeleted={onDeleted}
         />
       )}
-      {panel === 'layers' && (
+      {layersOpen && (
         <LayersPanel
-          project={project} editing={user && project.access === 'edit' ? { map, onSaved, onImported: imported, onOpacity: tryOpacity } : undefined}
+          project={project} editing={canEdit ? { map, onSaved, imports, onOpacity: tryOpacity } : undefined}
           enabled={enabled} reports={reports} showMetrics={user?.role === 'admin'}
           find={find} onFound={(feature) => { setPicked({ features: [feature], index: 0 }); goTo(feature) }}
-          folded={folded} onFold={setFolded} onToggle={toggle} hidden={hidden} onToggleValue={toggleValue} unlabeled={unlabeled} onLabels={showLabels} table={tableLayer?.id ?? null} onTable={openTable} onClose={() => setPanel(null)}
+          folded={folded} onFold={setFolded} onToggle={toggle} hidden={hidden} onToggleValue={toggleValue} unlabeled={unlabeled} onLabels={showLabels} table={tableLayer?.id ?? null} onTable={openTable} side={side} onSide={onSide} onClose={() => setLayersOpen(false)}
           removed={removed} onRemove={remove} saving={saving}
         />
       )}
@@ -295,6 +315,7 @@ function ProjectMap({ project, hint = '', user, panel, setPanel, map, picked, se
       {ruler && (
         <RulerBar points={ruler} onUndo={() => setRuler(ruler.slice(0, -1))} onClear={() => setRuler([])} onClose={() => setRuler(null)} />
       )}
+      {dropping && <div className="file-drop"><p className="notice">{t('Drop the files to import them into {name}.', { name: project.name })}</p></div>}
       {notice && !ruler && !placing && <p className="notice map-notice" role="status">{notice}</p>}
     </>
   )
@@ -308,14 +329,17 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
   const [slug, setSlug] = useState(linkedProject)
   const [project, setProject] = useState<ViewerProject | null>(null)
   const narrow = useMediaQuery(narrowScreen)
+  const [panel, setPanel] = useState<PanelName>(null)
   // On narrow screens the panel covers the map: it only opens on request.
-  const [panel, setPanel] = useState<PanelName>(() => narrow ? null : 'layers')
+  const [layersWanted, setLayersWanted] = useState(!narrow)
+  const [side, setSide] = useState(savedSide)
   const [picked, setPicked] = useState<Picked | null>(null)
   const [popup, setPopup] = useState(savedPopup)
   const [saveState, setSaveState] = useState<SaveState>('clean')
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
   const [saveError, setSaveError] = useState('')
   const [error, setError] = useState('')
+  const [locked, setLocked] = useState(false)
   const [catalogLoaded, setCatalogLoaded] = useState(false)
   const [reload, setReload] = useState(0)
   const map = useRef<MapHandle | null>(null)
@@ -342,6 +366,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
     setProject(null)
     setPicked(null)
     setError('')
+    setLocked(false)
     openSlug.current = slug
     setSaveState('clean')
     setRemoved(new Set())
@@ -352,7 +377,8 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
       if (!abort.signal.aborted) setProject(entry)
     }).catch((reason) => {
       if (abort.signal.aborted) return
-      setError(reason instanceof ApiError && [401, 404].includes(reason.status)
+      if (reason instanceof ApiError && reason.needsPassword) setLocked(true)
+      else setError(reason instanceof ApiError && [401, 404].includes(reason.status)
         ? signedIn ? t('This project is not available to you.') : t('This map is not public. Sign in if it was shared with you.')
         : t('The project could not be loaded. Try again in a moment.'))
     })
@@ -409,7 +435,8 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
 
   function created(next: ViewerProject) {
     setProjects((current) => [...current, next])
-    setPanel('layers')
+    setPanel(null)
+    setLayersWanted(true)
     if (mayLeave()) setSlug(next.slug)
   }
 
@@ -425,16 +452,31 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
     savePopup(next)
   }
 
-  // On narrow screens the feature takes the panel's place, and the panel returns when it closes.
-  const covered = narrow && picked !== null
+  function moveLayers(next: Side) {
+    setSide(next)
+    saveSide(next)
+  }
+
+  // The feature goes opposite the layers and takes the place of a panel that was there. On narrow screens, of any panel. It returns when the feature closes.
+  const docked = picked !== null && (narrow || !popup)
+  const covered = docked && (narrow || panel !== null)
   const open = covered ? null : panel
+  // The dashboard needs the room of both.
+  const layersOpen = layersWanted && panel !== 'admin'
+  const layersShown = layersOpen && !(narrow && (picked || panel))
   function toggle(name: PanelName) {
     if (covered) setPicked(null)
     setPanel(open === name ? null : name)
+    if (narrow) setLayersWanted(false)
   }
-  const tool = (name: PanelName, label: string, Icon: LucideIcon, text = label) => (
+  function toggleLayers() {
+    if (narrow && covered) setPicked(null)
+    if (narrow || panel === 'admin') setPanel(null)
+    setLayersWanted(!layersShown)
+  }
+  const tool = (name: PanelName | 'layers', label: string, Icon: LucideIcon, text = label) => (
     <button type="button" className={name === 'admin' ? 'tool admin-shortcut' : 'tool'}
-      aria-expanded={open === name} aria-label={label} title={label} onClick={() => toggle(name)}>
+      aria-expanded={name === 'layers' ? layersShown : open === name} aria-label={label} title={label} onClick={() => name === 'layers' ? toggleLayers() : toggle(name)}>
       <Icon aria-hidden size={16} /><span>{text}</span>
     </button>
   )
@@ -442,8 +484,11 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
   const SaveIcon = !edited && saveState === 'saved' ? Check : Save
   const shown = project?.slug === slug && !error ? project : null
   const empty = nothingToOpen && !error
-  const dock = panel === 'admin' ? 'with-admin' : panel && !(empty && panel === 'layers') && !(panel === 'comments' && shown?.access === 'view') && 'with-panel'
-  const layout = ['viewer', dock, picked && (narrow || !popup) && 'with-feature'].filter(Boolean).join(' ')
+  const opposite = side === 'left' ? 'right' : 'left'
+  const layout = [
+    'viewer', `layers-${side}`, layersOpen && !empty && `with-${side}`, (docked || (panel && !(panel === 'comments' && shown?.access === 'view'))) && `with-${opposite}`,
+    panel && 'with-panel', open === 'admin' && 'with-admin', docked && 'with-feature',
+  ].filter(Boolean).join(' ')
 
   return (
     <main className={layout}>
@@ -494,14 +539,16 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
           <p>{error}</p>
           <button type="button" onClick={() => setReload((current) => current + 1)}>{t('Refresh')}</button>
         </div>
+      ) : locked ? (
+        <MapPassword key={slug} slug={slug} onUnlocked={() => setReload((current) => current + 1)} onSignIn={signedIn ? undefined : onSignIn} />
       ) : shown ? (
         <ProjectMap
-          key={shown.slug} project={shown} user={user} panel={panel} setPanel={setPanel} map={map}
+          key={shown.slug} project={shown} user={user} panel={panel} setPanel={setPanel} layersOpen={layersOpen} layersShown={layersShown} setLayersOpen={setLayersWanted} side={side} onSide={moveLayers} map={map}
           picked={picked} setPicked={setPicked} popup={popup} onPopup={movePicked} removed={removed} onRemove={remove} saving={saveState === 'saving'} setSaveState={setSaveState} onSaved={saved} onDeleted={deleted}
         />
       ) : empty ? (
         <ProjectMap
-          key="" project={emptyMap} user={user} panel={null} setPanel={setPanel} map={map}
+          key="" project={emptyMap} user={user} panel={null} setPanel={setPanel} layersOpen={false} layersShown={false} setLayersOpen={setLayersWanted} side={side} onSide={moveLayers} map={map}
           picked={picked} setPicked={setPicked} popup={popup} onPopup={movePicked} removed={removed} onRemove={remove} saving={saveState === 'saving'} setSaveState={setSaveState} onSaved={saved} onDeleted={deleted}
           hint={!user ? t('Open the link of a map, or sign in to see yours.')
             : canCreate ? t('You have no projects yet. Create the first one with New.') : t('No projects have been shared with you yet.')}
