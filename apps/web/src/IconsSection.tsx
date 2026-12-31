@@ -4,7 +4,7 @@ import type { ViewerProject } from '../../../shared/viewer.ts'
 import { ApiError, deleteIcon, listIcons, uploadIcons } from './api.ts'
 import { ActionForm, Field, messageOf } from './forms.tsx'
 import { isVisible, rememberIcons } from './icon-image.ts'
-import { UploadedIcon } from './LayerSymbol.tsx'
+import { WholeIcon } from './LayerSymbol.tsx'
 import { t } from './language.ts'
 
 interface IconFile { name: string; svg: string }
@@ -95,7 +95,7 @@ export function IconsSection({ project: { slug, icons }, onSaved }: {
         <ul className="entries icon-list">
           {icons.map(({ id, name }) => (
             <li key={id} className="member">
-              {ready === ids ? <UploadedIcon slug={slug} id={id} color="#00a2ff" /> : <i className="symbol uploaded" />}
+              {ready === ids ? <WholeIcon slug={slug} icon={`svg:${id}`} color="#00a2ff" /> : <i className="symbol uploaded" />}
               <span>{name}</span>
               <button type="button" aria-label={t('Delete icon {name}', { name })} onClick={() => void remove(id)}>{t('Delete')}</button>
             </li>

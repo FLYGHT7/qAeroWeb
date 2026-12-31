@@ -70,6 +70,13 @@ test('an icon in use is not deleted, and a layer cannot use one from another pro
   const refused = await send('DELETE', `${path}/icons/${id}`)
   assert.deepEqual([refused.status, refused.body.error], [409, 'The layer Área uses this icon. Choose another one for it first.'])
 
+  // The icon of a single value counts too.
+  const by = { field: 'type', colors: [{ value: 'A', color: '#ffffff', icon }, { value: 'B', color: '#ffffff', icon: 'vor' }, { value: 'C', color: '#ffffff', icon }] }
+  assert.equal((await send('PATCH', '/api/projects/second/layers/area', { style: { ...style, by } })).status, 422)
+  const saved = await send('PATCH', `${path}/layers/area`, { style: { ...style, iconOutline: '#abcdef', by } })
+  assert.deepEqual(saved.body.layers[0].style, { ...style, iconOutline: '#abcdef', by })
+  assert.equal((await send('DELETE', `${path}/icons/${id}`)).status, 409)
+
   assert.equal((await send('PATCH', `${path}/layers/area`, { style })).status, 200)
   assert.deepEqual((await send('DELETE', `${path}/icons/${id}`)).body.icons, [])
   assert.equal((await send('PATCH', `${path}/layers/area`, { style: { ...style, icon } })).status, 422)

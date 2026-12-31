@@ -12,10 +12,10 @@ const families: Record<LabelFont, string> = { sans: 'sans-serif', serif: 'serif'
 /** In parts of 48 of the text size. Cesium cannot draw more than 6. */
 const haloWidths: Record<Halo, number> = { none: 0, thin: 2.5, wide: 5 }
 
-/** Writes an attribute next to each feature. `markerBelow` is how far a marker reaches below its point, in pixels. */
+/** Writes an attribute next to each feature. `markerBelow` is how far the marker of a feature reaches below its point, in pixels. */
 export function addLabels(
   { entities }: GeoJsonDataSource, geometries: readonly (Geometry | null)[], properties: readonly Properties[],
-  { field, font, size, color, halo, haloColor }: LayerLabel, markerBelow: number,
+  { field, font, size, color, halo, haloColor }: LayerLabel, markerBelow: (properties: Properties) => number,
 ) {
   const shared = {
     font: new ConstantProperty(`600 ${size}px ${families[font]}`),
@@ -25,7 +25,7 @@ export function addLabels(
     outlineWidth: new ConstantProperty(haloWidths[halo]),
     heightReference: new ConstantProperty(HeightReference.CLAMP_TO_GROUND),
   }
-  const below = { verticalOrigin: new ConstantProperty(VerticalOrigin.TOP), pixelOffset: new ConstantProperty(new Cartesian2(0, markerBelow + 2)) }
+  const below = (reach: number) => ({ verticalOrigin: new ConstantProperty(VerticalOrigin.TOP), pixelOffset: new ConstantProperty(new Cartesian2(0, reach + 2)) })
   const over = { verticalOrigin: new ConstantProperty(VerticalOrigin.CENTER) }
   let count = 0
   for (const [index, geometry] of geometries.entries()) {
@@ -37,7 +37,7 @@ export function addLabels(
       // It starts with the index of the feature, like the other entities: clicking the label chooses it.
       id: `${index}label`,
       position: Cartesian3.fromDegrees(...place.position),
-      label: { ...shared, ...(place.onMarker ? below : over), text },
+      label: { ...shared, ...(place.onMarker ? below(markerBelow(properties[index])) : over), text },
     })
   }
 }

@@ -1,5 +1,5 @@
 import type {
-  Access, Account, AdminOverview, Bounds, DeletedProject, ImportResult, LayerField, LayerSummary, ProjectIcon, ProjectMember, ProjectSummary, Role,
+  Access, Account, AdminOverview, BasemapName, Bounds, DeletedProject, ImportResult, LayerField, LayerSummary, ProjectIcon, ProjectMember, ProjectSummary, Role,
   SessionUser, TemporaryAccount, TwoFactorSetup, TwoFactorStatus, ViewerProject,
 } from '../../../shared/viewer.ts'
 import { getLanguage, t } from './language.ts'
@@ -55,6 +55,7 @@ export const login = (email: string, password: string) =>
 export const register = (account: { name: string; email: string; password: string }) =>
   write<void>('POST', '/api/auth/register', account)
 export const logout = () => write<void>('POST', '/api/auth/logout')
+export const changeName = (name: string) => write<void>('POST', '/api/auth/name', { name })
 export const changePassword = (current: string, password: string) =>
   write<void>('POST', '/api/auth/password', { current, password })
 
@@ -67,7 +68,7 @@ export const disableTwoFactor = (password: string) => write<void>('POST', '/api/
 export const listProjects = (signal: AbortSignal) => read<ProjectSummary[]>('/api/projects', signal)
 export const getProject = (slug: string, signal?: AbortSignal) => read<ViewerProject>(projectPath(slug), signal)
 export const createProject = (name: string, bounds: Bounds) => write<ViewerProject>('POST', '/api/projects', { name, bounds })
-export const updateProject = (slug: string, changes: { name: string; bounds: Bounds; notice: string; public?: boolean; password?: string | null }) =>
+export const updateProject = (slug: string, changes: { name: string; bounds: Bounds; notice: string; noticeShown: boolean; basemap: BasemapName; background?: string; public?: boolean; password?: string | null }) =>
   write<ViewerProject>('PATCH', projectPath(slug), changes)
 
 /** The browser remembers it with a cookie. */

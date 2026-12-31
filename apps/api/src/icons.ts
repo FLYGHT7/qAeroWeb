@@ -114,7 +114,9 @@ export function createIconsRouter(pool: pg.Pool, enteredBy: (req: Request) => Op
       // Stops a layer from choosing the icon while it is deleted.
       await lockProject(db, slug)
       const { rows: [layer] } = await db.query<{ name: string }>(
-        "SELECT name FROM layers WHERE project_slug = $1 AND style->>'icon' = 'svg:' || $2 ORDER BY position LIMIT 1", [slug, id],
+        `SELECT name FROM layers WHERE project_slug = $1
+           AND (style->>'icon' = $2 OR style->'by'->'colors' @> jsonb_build_array(jsonb_build_object('icon', $2::text)))
+         ORDER BY position LIMIT 1`, [slug, `svg:${id}`],
       )
       if (layer) throw new HttpError(409, { key: 'The layer {name} uses this icon. Choose another one for it first.', params: { name: layer.name } })
       const { rowCount } = await db.query('DELETE FROM icons WHERE project_slug = $1 AND id = $2', [slug, id])

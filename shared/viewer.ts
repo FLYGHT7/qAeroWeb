@@ -52,15 +52,34 @@ export interface ProjectMember {
   access: Access
 }
 
+/** `none` is only a background color. */
+export const basemaps = ['streets', 'satellite', 'none'] as const
+export type BasemapName = typeof basemaps[number]
+
 export const outlines = ['none', 'solid', 'dashed'] as const
 export type Outline = typeof outlines[number]
+
+/** Thickness of the lines, in pixels, and what each layer has until one is chosen. */
+export const lineWidth = { minimum: 0.5, maximum: 20, line: 1.5, outline: 2 }
 
 export const layerIcons = ['plane', 'helicopter', 'tower', 'water', 'plant', 'wind', 'energy'] as const
 export type LayerIcon = typeof layerIcons[number]
 
+/** Symbols for aeronautical charts. Each one is an SVG with its name in `apps/web/src/chart-icons`. */
+export const chartIcons = [
+  'civil-aerodrome', 'military-aerodrome', 'emergency-aerodrome', 'heliport', 'rvr-site', 'windsock', 'ndb', 'vor', 'dme',
+  'vor-dme', 'tacan', 'vortac', 'marker-beacon', 'compulsory-intersection', 'request-intersection', 'compulsory-fly-by',
+  'request-fly-by', 'request-fly-over', 'compulsory-met-report', 'request-met-report', 'faf', 'vdp', 'mapt', 'obstacle',
+  'lighted-obstacle', 'obstacle-group', 'lighted-obstacle-group', 'wind-turbine', 'tree',
+] as const
+export type ChartIcon = typeof chartIcons[number]
+export const isChartIcon = (icon: unknown): icon is ChartIcon => (chartIcons as readonly unknown[]).includes(icon)
+
 /** An SVG uploaded to the project, by its id. */
 export type CustomIcon = `svg:${string}`
-export const customIconId = (icon: LayerIcon | CustomIcon | undefined) => icon?.startsWith('svg:') ? icon.slice(4) : undefined
+/** What a marker can show. */
+export type MarkerIcon = LayerIcon | ChartIcon | CustomIcon
+export const customIconId = (icon: MarkerIcon | undefined) => icon?.startsWith('svg:') ? icon.slice(4) : undefined
 export const isCustomIcon = (icon: unknown): icon is CustomIcon =>
   typeof icon === 'string' && /^svg:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(icon)
 
@@ -78,6 +97,8 @@ export interface ValueColor {
   color: string
   /** Legend text. If missing, the value is shown. */
   label?: string
+  /** Icon of its markers. If missing, the one of the layer. */
+  icon?: MarkerIcon
 }
 
 export const labelFonts = ['sans', 'serif', 'mono'] as const
@@ -108,9 +129,11 @@ export interface LayerStyle {
   fillOpacity: number
   /** Polygon border. Lines are always drawn: solid or dashed. */
   outline: Outline
-  /** Symbol inside the markers, or an uploaded SVG that is drawn whole. */
-  icon?: LayerIcon | CustomIcon
-  /** Color for `param(outline)` in an uploaded SVG. Without it, each part keeps its own. */
+  /** Thickness of the lines and of the polygon borders, in pixels. */
+  lineWidth?: number
+  /** Symbol inside the markers, or an SVG that is drawn whole. With `by`, a value can have its own. */
+  icon?: MarkerIcon
+  /** Color for `param(outline)` in the SVGs. Without it, each part keeps its own. */
   iconOutline?: string
   by?: { field: string; colors: ValueColor[] }
   /** Without it, the layer has no labels. */
@@ -171,8 +194,14 @@ export interface ViewerProject extends ProjectSummary {
   hasPassword: boolean
   /** Anyone can view it without an account. */
   public: boolean
-  /** Shown when the project opens. Empty if there is none. */
+  /** Shown when the project opens. Empty if there is none, or if it is hidden and the account cannot edit. */
   notice: string
+  /** Whether the notice is shown. Its text is kept when it is not. */
+  noticeShown: boolean
+  /** The basemap it opens with. */
+  basemap: BasemapName
+  /** Color of the map when it opens without a basemap. */
+  background: string
   /** In drawing order: the first one is on top. */
   layers: LayerSummary[]
   groups: LayerGroup[]

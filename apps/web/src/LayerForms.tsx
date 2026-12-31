@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import type { RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { customIconId, layerIcons } from '../../../shared/viewer.ts'
-import type { ImportedLayer, ImportResult, LayerStyle, LayerSummary, Outline, ProjectIcon, ViewerProject } from '../../../shared/viewer.ts'
+import { isChartIcon, isCustomIcon, lineWidth } from '../../../shared/viewer.ts'
+import type { ImportedLayer, ImportResult, LayerStyle, LayerSummary, MarkerIcon, Outline, ProjectIcon, ViewerProject } from '../../../shared/viewer.ts'
 import { ApiError, importFile, updateLayer } from './api.ts'
 import { ColorFields } from './ColorFields.tsx'
 import { ActionForm, Field } from './forms.tsx'
-import { iconChoices } from './icons.tsx'
-import { LayerSymbol, useIcon } from './LayerSymbol.tsx'
+import { IconSelect } from './IconSelect.tsx'
+import type { IconStyle } from './IconSelect.tsx'
+import { useIcon, useOutlined } from './LayerSymbol.tsx'
 import { LabelFields } from './LabelFields.tsx'
 import type { MapHandle } from './map-types.ts'
 import { parametersOf } from './svg-icon.ts'
@@ -82,36 +83,23 @@ export function ImportForm({ project, map, onImported }: {
   )
 }
 
-type IconStyle = Pick<LayerStyle, 'icon' | 'iconOutline'>
-
-/** One of the viewer's icons or of the project's. Only some of the uploaded ones can change their outline. */
-function IconFields({ slug, icons, color, style, onChange }: {
-  slug: string; icons: readonly ProjectIcon[]; color: string; style: IconStyle; onChange: (style: IconStyle) => void
+/** One of the viewer's icons or of the project's. Only some of the ones drawn whole can change their outline. */
+function IconFields({ slug, icons, color, style, valueIcons, onChange }: {
+  slug: string; icons: readonly ProjectIcon[]; color: string; style: IconStyle
+  /** The icons of the values that have their own. */
+  valueIcons: readonly MarkerIcon[]; onChange: (style: IconStyle) => void
 }) {
-  const id = customIconId(style.icon)
-  const svg = useIcon(slug, id)
-  const parameters = svg ? parametersOf(svg) : undefined
+  const svg = useIcon(slug, isCustomIcon(style.icon) || isChartIcon(style.icon) ? style.icon : undefined)
+  const outlined = useOutlined(slug, [style.icon, ...valueIcons])
 
   return (
     <>
       <label className="field">{t('Marker icon')}
-        <span className="icon-choice">
-          <select value={style.icon ?? ''} onChange={(event) => onChange({ icon: (event.currentTarget.value || undefined) as LayerStyle['icon'] })}>
-            <option value="">{t('No icon')}</option>
-            <optgroup label={t('Included')}>
-              {layerIcons.map((icon) => <option key={icon} value={icon}>{t(iconChoices[icon].label)}</option>)}
-            </optgroup>
-            {icons.length > 0 && (
-              <optgroup label={t('This project')}>
-                {icons.map((icon) => <option key={icon.id} value={`svg:${icon.id}`}>{icon.name}</option>)}
-              </optgroup>
-            )}
-          </select>
-          <LayerSymbol slug={slug} colors={[color]} style={style} />
-        </span>
-        <small>{parameters && !parameters.fill ? t('This icon keeps its own colors.') : t('Add your own SVG icons in Project → Icons.')}</small>
+        <IconSelect slug={slug} icons={icons} value={style.icon} none={t('No icon')} shown={style} color={color}
+          onChange={(icon) => onChange({ icon, iconOutline: valueIcons.length ? style.iconOutline : undefined })} />
+        <small>{svg && !parametersOf(svg).fill ? t('This icon keeps its own colors.') : t('Add your own SVG icons in Project → Icons.')}</small>
       </label>
-      {parameters?.outline && (
+      {outlined && (
         <div className="icon-outline">
           <Field label={t('Icon outline')} type="color" required={false} value={style.iconOutline ?? '#000000'}
             hint={style.iconOutline ? undefined : t('The icon keeps its own outline until you choose a color.')}
@@ -136,6 +124,9 @@ export function LayerEditor({ slug, icons, layer, onOpacity, onSaved }: {
   const [icon, setIcon] = useState<IconStyle>({ icon: layer.style.icon, iconOutline: layer.style.iconOutline })
   const [color, setColor] = useState(layer.style.color)
   const [opacity, setOpacity] = useState(Math.round(layer.style.fillOpacity * 100))
+  const { shapes } = layer
+  const [width, setWidth] = useState(layer.style.lineWidth)
+  const shownWidth = width ?? (shapes.includes('line') ? lineWidth.line : lineWidth.outline)
   // Closing the panel discards what was not saved, on the map too.
   useEffect(() => () => onOpacity(layer.id), [layer.id, onOpacity])
 
@@ -149,13 +140,14 @@ export function LayerEditor({ slug, icons, layer, onOpacity, onSaved }: {
           visible: data.has('visible'),
           style: {
             color, fillOpacity: opacity / 100, by: choice, label,
-            outline: data.get('outline') as Outline, ...icon,
+            outline: data.get('outline') as Outline, lineWidth: width, ...icon,
           },
         }))
         return t('Layer saved.')
       }}>
         <Field label={t('Name')} name="name" maxLength={120} autoComplete="off" defaultValue={layer.name} />
-        <ColorFields layer={layer} list={list} choice={choice} onChange={setChoice} />
+        <ColorFields layer={layer} list={list} choice={choice} onChange={setChoice}
+          slug={slug} icons={icons} icon={icon} />
         <Field label={choice ? t('Color for the rest') : t('Layer color')} name="color" type="color"
           value={color} onChange={(event) => setColor(event.currentTarget.value)} />
         <Field label={t('Fill opacity: {value}%', { value: opacity })} type="range" min={0} max={100} step={1}
@@ -168,7 +160,13 @@ export function LayerEditor({ slug, icons, layer, onOpacity, onSaved }: {
           </select>
           <small>{t('Lines are always drawn. Dashed changes them too.')}</small>
         </label>
-        <IconFields slug={slug} icons={icons} color={choice?.colors[0]?.color ?? color} style={icon} onChange={setIcon} />
+        {shapes.some((shape) => shape !== 'point') && (
+          <Field label={t('Line thickness: {value} px', { value: formatNumber(shownWidth) })} type="range"
+            min={lineWidth.minimum} max={lineWidth.maximum} step={0.5} hint={t('For the lines and the outline of the areas.')}
+            value={shownWidth} onChange={(event) => setWidth(event.currentTarget.valueAsNumber)} />
+        )}
+        <IconFields slug={slug} icons={icons} color={choice?.colors[0]?.color ?? color} style={icon} onChange={setIcon}
+          valueIcons={choice?.colors.flatMap((entry) => entry.icon ?? []) ?? []} />
         <LabelFields saved={layer.style.label} label={label} list={list} onChange={setLabel} />
         <label className="check"><input type="checkbox" name="visible" defaultChecked={layer.visible} />{t('Visible when the project opens')}</label>
       </ActionForm>

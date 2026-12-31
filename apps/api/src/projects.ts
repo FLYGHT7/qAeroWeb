@@ -8,7 +8,7 @@ import { passwordHash } from './password.ts'
 import { asMapPassword } from './project-password.ts'
 import { currentUser, optionalUser, requireRole } from './auth.ts'
 import { inTransaction } from './db.ts'
-import { asName, asRecord, asUuid, HttpError, normalizeEmail } from './http.ts'
+import { asBasemap, asColor, asName, asRecord, asUuid, HttpError, normalizeEmail } from './http.ts'
 
 type Database = Pick<pg.Pool, 'query'>
 
@@ -44,8 +44,10 @@ export const managerColumn = `($2 = 'admin' OR ($2 = 'web_editor' AND p.created_
 /** `opened` is the access of whoever has none in their account but entered the password. */
 export async function readProject(db: Database, user: SessionUser | null, slug: string, opened: Access | null = null): Promise<ViewerProject> {
   const { rows: [project] } = await db.query<Omit<ViewerProject, 'layers' | 'groups' | 'icons'>>(
-    `SELECT p.slug, p.name, ${accessColumn} AS access, ${managerColumn} AS "canManage", p.public,
-       p.view_password IS NOT NULL AS "hasPassword", p.bounds, p.notice FROM projects p WHERE p.slug = $3`,
+    `SELECT p.slug, p.name, ${accessColumn} AS access, ${managerColumn} AS "canManage", p.public, p.view_password IS NOT NULL AS "hasPassword", p.bounds,
+       CASE WHEN p.notice_shown OR ${accessColumn} = 'edit' THEN p.notice ELSE '' END AS notice, p.notice_shown AS "noticeShown",
+       p.basemap, p.background
+     FROM projects p WHERE p.slug = $3`,
     [user?.id, user?.role, slug],
   )
   const access = project?.access ?? opened
@@ -107,19 +109,23 @@ export function createProjectsRouter(pool: pg.Pool, enteredBy: (req: Request) =>
     const name = body.name === undefined ? null : asName(body.name)
     const bounds = body.bounds === undefined ? null : asBounds(body.bounds)
     const notice = body.notice === undefined ? null : asNotice(body.notice)
+    const noticeShown = body.noticeShown === undefined ? null : body.noticeShown
+    if (noticeShown !== null && typeof noticeShown !== 'boolean') throw new HttpError(422, 'Say whether the notice is shown.')
     const open = body.public === undefined ? null : body.public
     if (open !== null && typeof open !== 'boolean') throw new HttpError(422, 'Say whether the project is public.')
     // Null removes it. With a password the project is not public, and a public one has no password.
     const password = body.password === undefined || body.password === null ? null : asMapPassword(body.password)
     if (open && password) throw new HttpError(422, 'A public project does not need a password.')
     const sharing = open !== null || body.password !== undefined
-    if (!name && !bounds && notice === null && !sharing) throw new HttpError(422, 'Say what you want to change.')
+    const basemap = body.basemap === undefined ? null : asBasemap(body.basemap)
+    const background = body.background === undefined ? null : asColor(body.background)
+    if (!sharing && [name, bounds, notice, noticeShown, basemap, background].every((change) => change === null)) throw new HttpError(422, 'Say what you want to change.')
     const { rowCount } = await pool.query(
-      `UPDATE projects p SET name = COALESCE($4, name), bounds = COALESCE($5, bounds), notice = COALESCE($6, notice),
-         public = COALESCE($7, public) AND $8::text IS NULL,
-         view_password = CASE WHEN $7 THEN NULL WHEN $9 THEN $8 ELSE view_password END
-       WHERE p.slug = $3 AND (NOT $10 OR ${managerColumn})`,
-      [user.id, user.role, slug, name, bounds, notice, open, password && await passwordHash(password), body.password !== undefined, sharing],
+      `UPDATE projects p SET name = COALESCE($4, name), bounds = COALESCE($5, bounds), notice = COALESCE($6, notice), public = COALESCE($7, public) AND $11::text IS NULL,
+         view_password = CASE WHEN $7 THEN NULL WHEN $12 THEN $11 ELSE view_password END,
+         notice_shown = COALESCE($8, notice_shown), basemap = COALESCE($9, basemap), background = COALESCE($10, background)
+       WHERE p.slug = $3 AND (NOT $13 OR ${managerColumn})`,
+      [user.id, user.role, slug, name, bounds, notice, open, noticeShown, basemap, background, password && await passwordHash(password), body.password !== undefined, sharing],
     )
     if (!rowCount) throw new HttpError(403, 'Only an Admin or the project creator can change who can open the link.')
     res.json(await readProject(pool, user, slug))
