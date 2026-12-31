@@ -137,7 +137,7 @@ async function regroup(db: pg.PoolClient, slug: string, change: Regroup) {
 
 /** Stops two simultaneous changes from leaving repeated positions or ids. */
 export async function lockProject(db: pg.PoolClient, slug: string) {
-  const { rowCount } = await db.query('SELECT 1 FROM projects WHERE slug = $1 FOR UPDATE', [slug])
+  const { rowCount } = await db.query('SELECT 1 FROM projects WHERE slug = $1 AND deleted_at IS NULL FOR UPDATE', [slug])
   if (!rowCount) throw new HttpError(404, 'Project not found.')
 }
 

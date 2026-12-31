@@ -38,8 +38,8 @@ export function createUsersRouter(pool: pg.Pool) {
       accounts(),
       pool.query<Omit<AdminOverview, 'accounts'>>(
         `SELECT count(*)::int AS projects, (count(*) FILTER (WHERE public))::int AS "publicProjects",
-           (SELECT count(*)::int FROM layers) AS layers
-         FROM projects`,
+           (SELECT count(*)::int FROM layers l JOIN projects p ON p.slug = l.project_slug WHERE p.deleted_at IS NULL) AS layers
+         FROM projects WHERE deleted_at IS NULL`,
       ),
     ])
     res.json({ accounts: users, ...maps } satisfies AdminOverview)

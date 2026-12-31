@@ -17,6 +17,7 @@ import { useComments } from './use-comments.ts'
 import { FeaturePanel } from './FeaturePanel.tsx'
 import type { Picked } from './FeaturePanel.tsx'
 import { messageOf } from './forms.tsx'
+import { MapPassword } from './MapPassword.tsx'
 import { LayersPanel } from './LayersPanel.tsx'
 import { savedSide, saveSide } from './layers-side.ts'
 import type { Side } from './layers-side.ts'
@@ -43,7 +44,7 @@ type PanelName = 'comments' | 'project' | 'new' | 'account' | 'admin' | null
 
 /** What the map shows when there is no project to open. */
 const emptyMap: ViewerProject = {
-  slug: '', name: '', access: 'view', canManage: false, public: false, bounds: honduras, notice: '', noticeShown: true,
+  slug: '', name: '', access: 'view', canManage: false, public: false, hasPassword: false, bounds: honduras, notice: '', noticeShown: true,
   basemap: 'streets', background: '#ffffff', layers: [], groups: [], icons: [],
 }
 
@@ -303,6 +304,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
   const [saveError, setSaveError] = useState('')
   const [error, setError] = useState('')
+  const [locked, setLocked] = useState(false)
   const [catalogLoaded, setCatalogLoaded] = useState(false)
   const [reload, setReload] = useState(0)
   const map = useRef<MapHandle | null>(null)
@@ -329,6 +331,7 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
     setProject(null)
     setPicked(null)
     setError('')
+    setLocked(false)
     openSlug.current = slug
     setSaveState('clean')
     setRemoved(new Set())
@@ -339,7 +342,8 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
       if (!abort.signal.aborted) setProject(entry)
     }).catch((reason) => {
       if (abort.signal.aborted) return
-      setError(reason instanceof ApiError && [401, 404].includes(reason.status)
+      if (reason instanceof ApiError && reason.needsPassword) setLocked(true)
+      else setError(reason instanceof ApiError && [401, 404].includes(reason.status)
         ? signedIn ? t('This project is not available to you.') : t('This map is not public. Sign in if it was shared with you.')
         : t('The project could not be loaded. Try again in a moment.'))
     })
@@ -494,6 +498,8 @@ function Workspace({ user, onSignIn, onLogout, onOwnChange }: {
           <p>{error}</p>
           <button type="button" onClick={() => setReload((current) => current + 1)}>{t('Refresh')}</button>
         </div>
+      ) : locked ? (
+        <MapPassword key={slug} slug={slug} onUnlocked={() => setReload((current) => current + 1)} onSignIn={signedIn ? undefined : onSignIn} />
       ) : shown ? (
         <ProjectMap
           key={shown.slug} project={shown} user={user} panel={panel} setPanel={setPanel} layersOpen={layersOpen} layersShown={layersShown} setLayersOpen={setLayersWanted} side={side} onSide={moveLayers} map={map}
