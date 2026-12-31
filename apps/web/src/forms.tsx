@@ -23,12 +23,22 @@ export const EmailField = (props: Partial<ComponentProps<typeof Field>>) => (
   <Field label={t('Email')} name="email" type="email" maxLength={254} autoCapitalize="none" spellCheck={false} {...props} />
 )
 
-export const NewPasswordField = ({ label, required = true }: { label: string; required?: boolean }) => (
-  <Field
-    label={label} name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128}
-    required={required} hint={t('At least 12 characters.')}
-  />
-)
+/** Asks for the new password twice. The form is not sent until both match, and only sends the first one. */
+export function NewPasswordFields({ label }: { label: string }) {
+  const password = useRef<HTMLInputElement>(null)
+  const repeated = useRef<HTMLInputElement>(null)
+  function compare() {
+    if (!password.current || !repeated.current) return
+    repeated.current.setCustomValidity(password.current.value === repeated.current.value ? '' : t('The passwords do not match.'))
+  }
+  const input = { type: 'password', autoComplete: 'new-password', maxLength: 128, onInput: compare }
+  return (
+    <>
+      <Field ref={password} label={label} name="password" minLength={12} hint={t('At least 12 characters.')} {...input} />
+      <Field ref={repeated} label={t('Repeat the password')} {...input} />
+    </>
+  )
+}
 
 interface FormProps {
   label: string

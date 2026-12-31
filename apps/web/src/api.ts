@@ -52,6 +52,7 @@ export const login = (email: string, password: string) =>
 export const register = (account: { name: string; email: string; password: string }) =>
   write<void>('POST', '/api/auth/register', account)
 export const logout = () => write<void>('POST', '/api/auth/logout')
+export const changeName = (name: string) => write<void>('POST', '/api/auth/name', { name })
 export const changePassword = (current: string, password: string) =>
   write<void>('POST', '/api/auth/password', { current, password })
 
