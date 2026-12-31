@@ -47,7 +47,8 @@ npm run admin:create
 - **One rule.** Permissions live in `apps/api/src/access.ts`, and every route uses them, including the GeoJSON. A project you cannot see answers the same as one that does not exist.
 - **Admin dashboard.** Open **Admin** in the toolbar or **Account → Admin dashboard**. The dashboard shows account and project counts, lets you search users, and lets you change their roles.
 - **New accounts.** People who use **Create account** become active WebEditors and set up two-step verification at their first sign-in. Admins can also create an account by email and share the generated password. It works for one sign-in, and the user must replace it before continuing.
-- **Two-step verification.** Required for Admin and WebEditor. Admins can require it for a Viewer from the dashboard. Each account gets ten single-use recovery codes. If someone loses their phone and codes, another Admin can reset verification in the dashboard. For the only Admin, run `npm run admin:reset-two-factor -- email@example.com` on the server.
+- **Display name.** The toolbar shows the name of who is signed in. That button opens **Account**, where they can change it.
+- **Two-step verification.** Required for Admin and WebEditor. Admins can require it for a Viewer from the dashboard. Each account gets ten single-use recovery codes, which can be copied or downloaded as a CSV file when they are created. If someone loses their phone and codes, another Admin can reset verification in the dashboard. For the only Admin, run `npm run admin:reset-two-factor -- email@example.com` on the server.
 - **`VIEWER_SECRET_KEY`** encrypts the two-step secrets. Keep it apart from the backups: if it is lost, every account has to set up verification again.
 - **Sessions** last 8 hours. Deactivating an account or resetting its password ends them.
 
@@ -57,6 +58,13 @@ The viewer opens in English. The **ES** button changes it to Spanish, and the br
 
 The English text is the key, and the Spanish is in `apps/web/src/spanish.ts` and `apps/api/src/spanish.ts`. Type checking fails if a translation is missing.
 
+## Project settings
+
+Whoever can edit a project changes these in **Project**, and saves them with **Save**.
+
+- **Initial basemap.** Streets, satellite, or none with a background color. Each person can choose another one on the map, without changing the project.
+- **Notice.** A text that opens with the project, once per session. **Show the notice** hides it without deleting it: then only the people who edit the project can read it.
+
 ## Import layers
 
 Admin and WebEditor import, order, edit and delete layers in **Layers**. A file is saved completely or not at all. **Delete several layers** marks many at once, or a whole group. A deleted layer can be brought back with **Undo** until the project is saved with **Save**.
@@ -65,11 +73,11 @@ Admin and WebEditor import, order, edit and delete layers in **Layers**. A file 
 | --- | --- | --- |
 | GeoJSON (`.geojson`, `.json`) | Geometries and attributes. Accepts a CRS declared with an EPSG code or CRS84. | Styles. |
 | Zipped Shapefile | Geometries and attributes. Needs `.shp`, `.shx` and `.dbf`. Each Shapefile becomes a layer. | `.sld` and `.lyr` symbology, and M values. |
-| KML and KMZ | Geometries, `gx:Track` paths, name, description and `ExtendedData`. Each folder with features becomes a layer, with one color. | Icons, per-feature styles, images and links to other files. |
+| KML and KMZ | Geometries, `gx:Track` paths, name, description and `ExtendedData`. Each folder with features becomes a layer, with one color. With more than 50, the whole file is one layer and the attribute `folder` says the folder of each feature. | Icons, per-feature styles, images and links to other files. |
 
 - **Choosing a file** imports it. There is no other step, unless the viewer needs its EPSG code.
 - **Coordinates** are converted to WGS 84 with seven decimals. If the file does not declare its system, or the coordinates do not fit, the viewer asks for the EPSG code instead of guessing.
-- **Heights** are kept as they come, but the map draws the layers on the ground, where a vertical line cannot be seen. Their vertical reference is neither checked nor converted.
+- **Heights** are kept as they come, but the map draws the layers on the ground, where a vertical line cannot be seen. Their vertical reference is neither checked nor converted. Vertical walls have no surface there: they are not imported, and the result says how many.
 - **Invalid geometries** are repaired. The ones that cannot be repaired are skipped, and the result says how many.
 - **Limits:** 25 MB per file, 100 MB unpacked, 50 layers and 60 seconds.
 - **Groups.** A file with several layers keeps them in a group with the name of the file. The group moves as one, and goes away with its last layer.

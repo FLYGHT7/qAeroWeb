@@ -14,11 +14,13 @@ import { getLayer } from './api.ts'
 import { maximumPicks } from './map-types.ts'
 import type { Geometry } from './label-place.ts'
 import { addLabels } from './labels.ts'
+import { FlatColor } from './flat-color.ts'
 import { loadMarkers, markerSize } from './markers.ts'
 import type { Markers } from './markers.ts'
 import { iconChooser } from './layer-icon.ts'
 import type { Basemap, Feature, LayerReport, MapHandle, MapMode, Position } from './map-types.ts'
 import { drawRuler } from './ruler.ts'
+import { followTerrain, lookPoint } from './ground.ts'
 import { useIonToken } from './ion.ts'
 import { simplify } from './simplify.ts'
 import { colorizer, drawingOf, drawnWith, hasOthers } from './symbology.ts'
@@ -81,20 +83,9 @@ function goTo(viewer: CesiumWidget, [west, south, east, north]: Bounds) {
   viewer.scene.requestRender()
 }
 
-/** Ground point at the center of the 3D view. If only sky is visible there, the one under the camera. */
-function lookPoint(viewer: CesiumWidget) {
-  const { camera, canvas, globe } = viewer.scene
-  const middle = new Cartesian2(canvas.clientWidth / 2, canvas.clientHeight / 2)
-  const ray = camera.getPickRay(middle)
-  // The globe sometimes finds no ground although it is in view. The ellipsoid gives almost the same place.
-  const ground = (ray && globe.pick(ray, viewer.scene)) ?? camera.pickEllipsoid(middle)
-  if (!ground) return { position: camera.positionCartographic, distance: camera.positionCartographic.height }
-  return { position: Cartographic.fromCartesian(ground), distance: Cartesian3.distance(camera.positionWC, ground) }
-}
-
 /** Camera position for seeing what is at the center from above, at the same distance. */
 function above(viewer: CesiumWidget) {
-  const { position, distance } = lookPoint(viewer)
+  const { position, distance } = lookPoint(viewer.scene)
   return Cartesian3.fromRadians(position.longitude, position.latitude, distance)
 }
 
@@ -122,7 +113,7 @@ function looksDown({ camera }: CesiumWidget) {
 function straighten(viewer: CesiumWidget, done: () => void) {
   const { scene, camera } = viewer
   const gestures = scene.screenSpaceCameraController
-  const { position, distance } = lookPoint(viewer)
+  const { position, distance } = lookPoint(viewer.scene)
   const center = Cartographic.toCartesian(position)
   const eye = camera.positionWC.clone()
   // With only sky at the center, the camera turns where it is.
@@ -211,7 +202,7 @@ function coverWithLastFrame(viewer: CesiumWidget) {
 
 function zoom(viewer: CesiumWidget, direction: 'in' | 'out') {
   const { camera, mode } = viewer.scene
-  const distance = mode === SceneMode.SCENE2D ? camera.getMagnitude() : lookPoint(viewer).distance
+  const distance = mode === SceneMode.SCENE2D ? camera.getMagnitude() : lookPoint(viewer.scene).distance
   if (direction === 'in') camera.zoomIn(distance / 2)
   else camera.zoomOut(distance)
   viewer.scene.requestRender()
@@ -266,16 +257,16 @@ function styleSource(
   const colorOf = colorizer(style)
   const iconOf = iconChooser(style)
   const pins = new PinBuilder()
-  // Wider lines need longer dashes to look dashed.
-  const dashLength = Math.max(12, (style.lineWidth ?? 0) * 4)
-  const styles = new Map<string, { fill: ColorMaterialProperty; line: MaterialProperty }>()
+  const styles = new Map<string, { fill: ColorMaterialProperty; flat: FlatColor; line: MaterialProperty; marker: ConstantProperty }>()
   function styleOf(css: string) {
     let entry = styles.get(css)
     if (!entry) {
       const color = Color.fromCssColorString(css)
+      const fill = new ColorMaterialProperty(color.withAlpha(style.fillOpacity))
       entry = {
-        fill: new ColorMaterialProperty(color.withAlpha(style.fillOpacity)),
-        line: style.outline === 'dashed' ? new PolylineDashMaterialProperty({ color, dashLength }) : new ColorMaterialProperty(color),
+        fill, flat: new FlatColor(fill),
+        line: style.outline === 'dashed' ? new PolylineDashMaterialProperty({ color, dashLength: 12 }) : new ColorMaterialProperty(color),
+        marker: constant(markers ? markers.draw(css) : pins.fromColor(color, 28)),
       }
       styles.set(css, entry)
     }
@@ -297,8 +288,7 @@ function styleSource(
   const heavy = style.outline !== 'none' && entities.reduce((total, entity) => total + positionsOf(entity).length, 0) > heavyOutline
 
   for (const entity of entities) {
-    const feature = properties[featureIndex(entity)]
-    const { fill, line } = styleOf(colorOf(feature))
+    const { fill, flat, line, marker } = styleOf(colorOf(properties[featureIndex(entity)]))
     if (entity.billboard) {
       const icon = iconOf(feature)
       const size = markers.get(icon)?.size
@@ -314,7 +304,8 @@ function styleSource(
       entity.polyline.width = constant(style.lineWidth ?? lineWidth.line)
     }
     if (!entity.polygon) continue
-    entity.polygon.material = fill
+    // With heights in the file, the area is not on the ground, and Cesium would shade it.
+    entity.polygon.material = entity.polygon.perPositionHeight ? flat : fill
     // Cesium does not draw the outline of a polygon clamped to the ground: it is added as a line.
     entity.polygon.outline = constant(false)
     const positions = positionsOf(entity)
@@ -332,7 +323,10 @@ function styleSource(
 
 /** Prepares how to change the opacity of the areas of a layer, once they have their colors. */
 function opacitySetter(source: GeoJsonDataSource, initial: number): SetOpacity {
-  const fills = new Set(source.entities.values.flatMap(({ polygon }) => polygon?.material instanceof ColorMaterialProperty ? [polygon.material] : []))
+  const fills = new Set(source.entities.values.flatMap(({ polygon }) => {
+    const fill = polygon?.material instanceof FlatColor ? polygon.material.fill : polygon?.material
+    return fill instanceof ColorMaterialProperty ? [fill] : []
+  }))
   const colors = [...fills].map((fill) => ({ fill, color: fill.color?.getValue(now) as Color }))
   let shown = initial
   let live = false
@@ -495,6 +489,9 @@ export default function MapView({
       viewer.camera.setView({ destination: Rectangle.fromDegrees(...initialBounds) })
       // What shows through the basemap. Cesium's own color is blue.
       viewer.scene.globe.baseColor = Color.WHITE
+      // From far away, Cesium draws the 2D map in slices of this depth, and the last two overlap: an area in both
+      // gets its color twice. With one slice deeper than any view, that cannot happen.
+      viewer.scene.nearToFarDistance2D = 1e8
     } catch (error) {
       console.error(error)
       onMapError(t('The map could not start. Check that WebGL is available.'))
@@ -629,10 +626,12 @@ export default function MapView({
     const viewer = activeViewer.current
     if (!viewer || !ionToken || sceneMode !== '3D') return
     let active = true
+    let stopFollowing: (() => void) | undefined
     Ion.defaultAccessToken = ionToken
     createWorldTerrainAsync().then((terrain) => {
       if (!active || viewer.isDestroyed()) return
       viewer.terrainProvider = terrain
+      stopFollowing = followTerrain(viewer.scene)
       renderUntilSettled(viewer)
     }, (error) => {
       console.error(error)
@@ -641,6 +640,7 @@ export default function MapView({
     return () => {
       active = false
       if (viewer.isDestroyed()) return
+      stopFollowing?.()
       viewer.terrainProvider = new EllipsoidTerrainProvider()
       viewer.scene.requestRender()
     }
@@ -675,6 +675,7 @@ export default function MapView({
     const viewer = activeViewer.current
     if (!viewer) return
     onBasemapError('')
+    if (basemap.name === 'none') return
     const provider = basemap.name === 'streets'
       ? new OpenStreetMapImageryProvider({
         url: 'https://tile.openstreetmap.org/',
@@ -705,7 +706,8 @@ export default function MapView({
   useEffect(() => {
     const viewer = activeViewer.current
     if (!viewer) return
-    viewer.imageryLayers.get(0).alpha = basemap.opacity
+    viewer.scene.globe.baseColor = basemap.name === 'none' ? Color.fromCssColorString(basemap.color) : Color.WHITE
+    if (viewer.imageryLayers.length) viewer.imageryLayers.get(0).alpha = basemap.opacity
     viewer.scene.requestRender()
   }, [basemap, slug, initialBounds])
 
