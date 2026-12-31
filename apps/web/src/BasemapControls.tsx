@@ -1,11 +1,22 @@
 import { useId, useState } from 'react'
 import { Blend, Palette } from 'lucide-react'
-import { basemaps } from '../../../shared/viewer.ts'
+import { openFreeMapStyles } from '../../../shared/viewer.ts'
+import type { BasemapName } from '../../../shared/viewer.ts'
 import { Field } from './forms.tsx'
 import type { Basemap } from './map-types.ts'
 import { t } from './language.ts'
 
-export const basemapLabels = { streets: 'Streets', satellite: 'Satellite', none: 'None' } as const
+/** The names of the OpenFreeMap styles are the same in every language. */
+export const BasemapOptions = () => (
+  <>
+    <option value="streets">{t('Streets')}</option>
+    <option value="satellite">{t('Satellite')}</option>
+    <optgroup label="OpenFreeMap">
+      {openFreeMapStyles.map((style) => <option key={style} value={style}>{style[0].toUpperCase() + style.slice(1)}</option>)}
+    </optgroup>
+    <option value="none">{t('None')}</option>
+  </>
+)
 
 export function BasemapControls({ basemap, onChange }: { basemap: Basemap; onChange: (basemap: Basemap) => void }) {
   const [open, setOpen] = useState(false)
@@ -15,9 +26,9 @@ export function BasemapControls({ basemap, onChange }: { basemap: Basemap; onCha
   return (
     <>
       <div className="glass control-group" role="group" aria-label={t('Basemap')}>
-        {basemaps.map((name) => (
-          <button key={name} type="button" aria-pressed={basemap.name === name} onClick={() => onChange({ ...basemap, name })}>{t(basemapLabels[name])}</button>
-        ))}
+        <select aria-label={t('Basemap')} value={basemap.name} onChange={(event) => onChange({ ...basemap, name: event.currentTarget.value as BasemapName })}>
+          <BasemapOptions />
+        </select>
         <button type="button" className="icon" aria-label={settings} title={settings} aria-expanded={open} aria-controls={open ? id : undefined}
           onClick={() => setOpen(!open)}>
           {basemap.name === 'none' ? <Palette aria-hidden size={16} /> : <Blend aria-hidden size={16} />}

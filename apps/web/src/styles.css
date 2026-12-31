@@ -76,6 +76,7 @@ select option { background: #24242a; }
 .control-group { display: flex; gap: 3px; padding: 3px; border-radius: 999px; }
 .control-group button:not([aria-pressed="true"]) { border-color: transparent; background: transparent; }
 .control-group button:hover:not([aria-pressed="true"]) { background: #ffffff22; }
+.basemap-source { position: fixed; top: 0; left: 0; visibility: hidden; }
 .basemap-settings { position: absolute; top: calc(100% + 6px); right: 0; width: min(240px, 100%); padding: 10px 14px; border-radius: 16px; }
 .icon, .tool { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 /* The name of the account may be long. From 1100 px up there is little room to spare. */

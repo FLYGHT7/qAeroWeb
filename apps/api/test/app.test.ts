@@ -231,6 +231,7 @@ test('a project keeps the basemap it opens with', async () => {
   // Each one is kept when only the other changes.
   await editor.send('PATCH', path, { basemap: 'satellite' })
   assert.deepEqual(await read(), ['satellite', '#1a2b3c'])
+  for (const basemap of ['dark', 'streets']) assert.equal((await editor.send('PATCH', path, { basemap })).body.basemap, basemap)
   for (const basemap of ['terrain', '', null, 1, 'toString']) assert.equal((await editor.send('PATCH', path, { basemap })).status, 422, String(basemap))
   for (const background of ['red', '#fff', null, 0]) assert.equal((await editor.send('PATCH', path, { background })).status, 422, String(background))
   assert.equal((await viewer.send('PATCH', path, { basemap: 'none' })).status, 403)
